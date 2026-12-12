@@ -13,4 +13,12 @@ public interface ResponseWriter<T> {
 
     /** La operación fue rechazada o fallo; el cliente debe verla como error. */
     T failure(Map<String, Object> response);
+
+    /**
+     * Falla interna del servidor. {@code detail} es el detalle técnico (puede tener rutas del host):
+     * por defecto se descarta y se responde como cualquier fallo; solo lo usa quien lo registra.
+     */
+    default T internalFailure(Map<String, Object> response, String detail) {
+        return failure(response);
+    }
 }

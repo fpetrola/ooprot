@@ -9,33 +9,36 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.github.fpetrola.ooprot.operation.query.DescribeModel;
+import com.github.fpetrola.ooprot.outcome.OperationId;
 
 class OperationCatalogTest {
+
+    private static final OperationId DESCRIBE_MODEL = new OperationId("describeModel");
 
     private final OperationCatalog catalogo = OperationCatalog.standard();
 
     @Test
     void conoceDescribeModel() {
-        assertThat(catalogo.named("describeModel")).isPresent();
+        assertThat(catalogo.named(DESCRIBE_MODEL)).isPresent();
     }
 
     @Test
     void laOperacionEncontradaRespondeASuNombre() {
-        assertThat(catalogo.named("describeModel"))
-                .hasValueSatisfying(operacion -> assertThat(operacion.answersTo("describeModel")).isTrue());
+        assertThat(catalogo.named(DESCRIBE_MODEL))
+                .hasValueSatisfying(operacion -> assertThat(operacion.answersTo(DESCRIBE_MODEL)).isTrue());
     }
 
     @Test
     void rechazaUnNombreDesconocido() {
-        assertThat(catalogo.named("writeFile")).isEmpty();
+        assertThat(catalogo.named(new OperationId("writeFile"))).isEmpty();
     }
 
     @Test
     void recorreTodasSusOperaciones() {
-        List<String> nombres = new ArrayList<>();
+        List<OperationId> nombres = new ArrayList<>();
         catalogo.forEach(operacion -> nombres.add(operacion.describeOn((nombre, descripcion, parametros) -> nombre)));
 
-        assertThat(nombres).containsExactly("describeModel");
+        assertThat(nombres).containsExactly(DESCRIBE_MODEL);
     }
 
     @Test

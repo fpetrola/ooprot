@@ -1,0 +1,127 @@
+package com.github.fpetrola.ooprot.parser;
+
+import java.util.Map;
+import java.util.function.Function;
+
+import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.model.Selector;
+import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RejectedException;
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParseResult;
+import com.github.javaparser.ParseStart;
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.Providers;
+import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.expr.AnnotationExpr;
+import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.type.Type;
+
+/**
+ * Convierte los strings que manda el agente en nodos AST o value objects, exigiendo que el texto
+ * se consuma completo y que el resultado sea del tipo esperado. Es la defensa contra inyección:
+ * un cuerpo que cierra la llave y abre otro método no parsea como bloque. Todo fallo es un rechazo
+ * {@code INVALID_INPUT} que nombra el argumento. Rechaza todo fragmento con escapes Unicode
+ * ({@code \\uXXXX}): javac los traduce antes de tokenizar y JavaParser no, así que el mismo texto
+ * sería para uno un comentario o un literal y para el otro código (D-030, E-025).
+ */
+public final class SnippetParser {
+
+    private static final int SHOWN_PREFIX = 120;
+
+    private final ParserConfiguration configuration;
+
+    public SnippetParser(int javaRelease) {
+        this.configuration = new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.valueOf("JAVA_" + javaRelease));
+    }
+
+    /** Las sentencias de un cuerpo de método, sin las llaves. */
+    public ParsedBody body(String argument, String statements) {
+        rejectUnicodeEscapes(argument, statements);
+        BlockStmt block = parse(argument, statements, ParseStart.BLOCK, "{\n" + statements + "\n}",
+                "las sentencias de un cuerpo de método, sin llaves exteriores ni declaraciones de otros miembros");
+        return new ParsedBody(block);
+    }
+
+    public ParsedType type(String argument, String typeText) {
+        rejectUnicodeEscapes(argument, typeText);
+        String expected = "un tipo Java y nada más, sin anotaciones, void ni var (por ejemplo Dinero o Map<Libro, Dinero>)";
+        Type type = parse(argument, typeText, ParseStart.TYPE, typeText.strip(), expected);
+        if (!type.findAll(AnnotationExpr.class).isEmpty()) {
+            throw invalid(argument, typeText, expected, "tiene anotaciones");
+        }
+        if (type.isVoidType() || type.isVarType() || "var".equals(type.asString())) {
+            throw invalid(argument, typeText, expected, "void y var no son tipos de un valor; cada operación"
+                    + " que acepte void (como tipo de retorno) lo pide aparte");
+        }
+        return new ParsedType(type);
+    }
+
+    public Selector selector(String argument, String text) {
+        rejectUnicodeEscapes(argument, text);
+        return valueObject(argument, text, Selector::new, "un identificador Java (por ejemplo precioDe)");
+    }
+
+    public ClassName className(String argument, String text) {
+        rejectUnicodeEscapes(argument, text);
+        return valueObject(argument, text, ClassName::new,
+                "un nombre de clase simple, sin paquete, que empiece con mayúscula (por ejemplo Carrito)");
+    }
+
+    private <N extends Node> N parse(String argument, String original, ParseStart<N> start, String source,
+            String expected) {
+        ParseResult<N> result;
+        try {
+            result = new JavaParser(configuration).parse(start, Providers.provider(source));
+        } catch (StackOverflowError e) {
+            throw invalid(argument, original, expected, "anidamiento demasiado profundo");
+        }
+        if (!result.isSuccessful() || result.getResult().isEmpty()) {
+            String problem = result.getProblems().isEmpty() ? "no parsea" : result.getProblem(0).getVerboseMessage();
+            throw invalid(argument, original, expected, problem);
+        }
+        return result.getResult().get();
+    }
+
+    private <V> V valueObject(String argument, String text, Function<String, V> constructor, String expected) {
+        try {
+            return constructor.apply(text);
+        } catch (IllegalArgumentException e) {
+            throw invalid(argument, text, expected, e.getMessage());
+        }
+    }
+
+    private static void rejectUnicodeEscapes(String argument, String text) {
+        new UnicodeEscapes(text).firstPosition().ifPresent(position -> {
+            throw new RejectedException(Rejection.of(Rejection.INVALID_INPUT,
+                            "El argumento '" + argument + "' contiene un escape Unicode (\\u...) en la posición "
+                                    + position + ". No se aceptan: javac los traduce antes de leer el código y"
+                                    + " cambiarían el significado del fragmento.")
+                    .withSubcode("UNICODE_ESCAPE")
+                    .withEvidence(Map.of("argument", argument, "position", position, "value", shown(text)))
+                    .requiring("Reenviar '" + argument + "' escribiendo los caracteres directamente, sin \\u.")
+                    .notValid("usar \\u en comentarios o literales", "repetir la u (\\uu...)"));
+        });
+    }
+
+    private static RejectedException invalid(String argument, String text, String expected, String problem) {
+        return new RejectedException(Rejection.of(Rejection.INVALID_INPUT,
+                        "El argumento '" + argument + "' no es " + expected + ": " + firstLine(problem))
+                .withEvidence(Map.of("argument", argument, "value", shown(text)))
+                .requiring("Reenviar la operación con '" + argument + "' como " + expected + ".")
+                .notValid("incluir código fuera del fragmento pedido", "partir el fragmento en varios argumentos"));
+    }
+
+    private static String firstLine(String problem) {
+        int end = problem.indexOf('\n');
+        return end < 0 ? problem : problem.substring(0, end);
+    }
+
+    private static String shown(String text) {
+        StringBuilder shown = new StringBuilder();
+        text.codePoints().limit(SHOWN_PREFIX).forEach(c -> shown.append(Character.isISOControl(c) && c != '\n'
+                ? String.format("\\u%04x", c) : Character.toString(c)));
+        return text.codePointCount(0, text.length()) > SHOWN_PREFIX ? shown + "..." : shown.toString();
+    }
+}

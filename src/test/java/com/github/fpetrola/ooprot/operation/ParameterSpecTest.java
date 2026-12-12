@@ -3,10 +3,13 @@ package com.github.fpetrola.ooprot.operation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+
+import com.github.fpetrola.ooprot.outcome.RejectedException;
 
 class ParameterSpecTest {
 
@@ -59,5 +62,45 @@ class ParameterSpecTest {
         assertThatThrownBy(() -> propiedades.clear()).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> propiedad.put("type", "integer")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> requeridos.add("otro")).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    private final ParameterSpec claseYCuerpo = ParameterSpec.none()
+            .withRequiredText("name", "Nombre de la clase.")
+            .withOptionalText("body", "Sentencias.");
+
+    @Test
+    void validaUnPedidoConLosArgumentosDeclarados() {
+        claseYCuerpo.validate(new OperationRequest(Map.of("name", "Carrito", "body", "return;")));
+        claseYCuerpo.validate(new OperationRequest(Map.of("name", "Carrito")));
+    }
+
+    @Test
+    void unOpcionalNuloCuentaComoAusente() {
+        Map<String, Object> argumentos = new HashMap<>();
+        argumentos.put("name", "Carrito");
+        argumentos.put("body", null);
+
+        claseYCuerpo.validate(new OperationRequest(argumentos));
+    }
+
+    @Test
+    void rechazaUnObligatorioAusente() {
+        assertThatThrownBy(() -> claseYCuerpo.validate(new OperationRequest(Map.of("body", "return;"))))
+                .isInstanceOf(RejectedException.class)
+                .hasMessageContaining("INVALID_INPUT").hasMessageContaining("name");
+    }
+
+    @Test
+    void rechazaUnArgumentoDeOtroTipo() {
+        assertThatThrownBy(() -> claseYCuerpo.validate(new OperationRequest(Map.of("name", 42))))
+                .isInstanceOf(RejectedException.class)
+                .hasMessageContaining("INVALID_INPUT").hasMessageContaining("name");
+    }
+
+    @Test
+    void rechazaUnArgumentoNoDeclarado() {
+        assertThatThrownBy(() -> claseYCuerpo.validate(new OperationRequest(Map.of("name", "Carrito", "extra", "x"))))
+                .isInstanceOf(RejectedException.class)
+                .hasMessageContaining("INVALID_INPUT").hasMessageContaining("extra");
     }
 }

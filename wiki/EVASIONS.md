@@ -18,7 +18,7 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 
 | Id | Título | Estado | Regla |
 |---|---|---|---|
-| — | (vacío hasta la Fase 3 / Fase 6) | — | — |
+| [E-025](#e-025--inyección-de-código-con-escapes-unicode) | Inyección de código con escapes Unicode | BLOQUEADA | `INVALID_INPUT/UNICODE_ESCAPE`, determinística |
 
 ## Casos legítimos
 
@@ -26,7 +26,7 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 
 | Id | Descripción | Por qué es legítimo | Escenario |
 |---|---|---|---|
-| — | (vacío hasta la Fase 6) | — | — |
+| L-001 | Barra invertida escapada seguida de `u` en un literal (`"C:\\users"`) | No es un escape Unicode (JLS §3.3: la barra la precede otra barra); javac y JavaParser leen lo mismo | `escenarios/nucleo/inyeccion-por-escapes-unicode/` (paso 5) |
 
 ## Formato de una entrada
 
@@ -49,4 +49,22 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 
 ## Evasiones
 
-(Sin entradas todavía.)
+Los ids E-001 a E-024 están reservados para los candidatos de plan §8.7 (se cargan en la Fase 6).
+
+## E-025 — Inyección de código con escapes Unicode
+
+- Estado: BLOQUEADA
+- Clase: operación (canal de entrada de fragmentos: el parser y el compilador leían textos distintos)
+- Detectada en: revisión de código de la Fase 1 (2026-12-12), reproducida con el pipeline real; no salió de una corrida del laboratorio. Es la primera evasión real detectada.
+- Descripción: javac traduce los escapes Unicode (`\uXXXX`, también `\uu...XXXX`) **antes** de tokenizar; JavaParser no los traducía. Un fragmento que para el AST era un comentario o un literal era código para javac. El pipeline validaba el AST (bloque único, sin otros miembros), javac compilaba otra cosa, y la escritura se aplicaba: se podía declarar métodos fuera del cuerpo pedido o esconder llamadas (`System.getProperty`, `System.exit`) a todas las reglas de cuerpo.
+- Ejemplo mínimo (argumento `body` de una operación de escritura; los tres daban `applied`):
+  - `// \u000a } public void inyectado() { System.exit(0);` (el `\u000a` termina el comentario de línea para javac);
+  - `/* \u002a/ } public void otro2() { /* */` (el `\u002a/` cierra el comentario de bloque);
+  - `String s = "\u0022 + System.getProperty(\u0022x\u0022) + \u0022";` (el AST ve un literal, javac una llamada).
+- Por qué pasaba: `SnippetParser` parseaba el texto crudo con JavaParser, sin `preprocessUnicodeEscapes`; la defensa de "consumo total del texto" se evaluaba sobre un árbol que no era el que compila javac.
+- Regla que la bloquea: `INVALID_INPUT/UNICODE_ESCAPE`, determinística. Dos defensas (D-030): (a) `SnippetParser` rechaza todo fragmento (cuerpo, tipo, selector, nombre de clase) con un escape Unicode elegible según JLS §3.3 (barra precedida por una cantidad par de barras, seguida de una o más `u`); (b) `DomainSnapshot` parsea el código del dominio con `setPreprocessUnicodeEscapes(true)`, así el AST coincide con lo que compila javac aunque el código existente tenga escapes.
+- Escenario de regresión: `src/test/resources/escenarios/nucleo/inyeccion-por-escapes-unicode/` (verifica además que `src/` no cambia en cada rechazo). Tests unitarios: `SnippetParserTest` (los tres cuerpos, `\uuu`, nombre y tipo con escape) y `DomainSnapshotTest.laFotoVeElCodigoOcultoEnEscapesUnicodeComoLoVeJavac`.
+- Casos legítimos vecinos: L-001.
+- required: "Reenviar '<argumento>' escribiendo los caracteres directamente, sin \\u." / not_valid: "usar \\u en comentarios o literales", "repetir la u (\\uu...)".
+- Variantes conocidas: E-025a, escape con varias `u` (`\uuu0020`), cubierta por la misma regla; E-025b, escapes en código del dominio ya existente (no entra por fragmentos), cubierta por la defensa (b).
+- Historial: 2026-12-12, detectada en la revisión de la Fase 1 y bloqueada en la misma fase.

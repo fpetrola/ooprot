@@ -1,5 +1,7 @@
 package com.github.fpetrola.ooprot.operation;
 
+import com.github.fpetrola.ooprot.outcome.OperationId;
+
 /**
  * Recibe la descripción pública de una {@link Operation} (nombre, propósito y parámetros) y
  * produce con ella lo que necesite quien la pide, por ejemplo una herramienta MCP.
@@ -7,5 +9,5 @@ package com.github.fpetrola.ooprot.operation;
 @FunctionalInterface
 public interface OperationDescriber<T> {
 
-    T describe(String name, String description, ParameterSpec parameters);
+    T describe(OperationId name, String description, ParameterSpec parameters);
 }

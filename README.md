@@ -6,11 +6,11 @@ Servidor MCP por stdio, en Java 25, que es el único canal de escritura sobre el
 - Plan de implementación: [`wiki/plans/oop-protocol-mcp-plan.md`](wiki/plans/oop-protocol-mcp-plan.md)
 - Operaciones: [`wiki/OPERACIONES.md`](wiki/OPERACIONES.md) · Decisiones: [`wiki/DECISIONS.md`](wiki/DECISIONS.md) · Evasiones: [`wiki/EVASIONS.md`](wiki/EVASIONS.md)
 
-**Estado: Fase 0 (esqueleto andante).** El servidor habla MCP por stdio y publica una sola herramienta, `describeModel`, que por ahora responde `{"op":"describeModel","status":"ok","classes":[]}`.
+**Estado: Fase 1 (núcleo de escritura).** El servidor habla MCP por stdio y publica una sola herramienta, `describeModel`, que por ahora responde `{"op":"describeModel","status":"ok","classes":[]}`. El pipeline de escritura (parseo seguro de fragmentos, precondiciones, transformación AST en memoria, javac en memoria, escritura atómica y bitácora) está completo y probado con una operación de prueba de los tests; las operaciones de escritura del protocolo llegan con la Fase 4.
 
 ## Requisitos
 
-- JDK 25 (un JDK, no un JRE: a partir de la Fase 1 el servidor compila en memoria con `javax.tools`).
+- JDK 25 (un JDK, no un JRE: el servidor compila en memoria con `javax.tools`). Sin javac, `serve` falla al arrancar con código 1.
 - Maven 3.9+.
 
 ## Construcción
@@ -33,8 +33,9 @@ java -jar target/oopprotocol.jar serve --workspace <ruta del proyecto gobernado>
 ```
 
 - `stdout` queda reservado al protocolo (JSON-RPC, una línea por mensaje). Los mensajes del servidor y los logs van a `stderr`.
-- El workspace tiene que ser un directorio existente. Sin argumentos válidos, el comando imprime el uso en `stderr` y sale con código 2.
-- El servidor atiende hasta que el cliente cierra la entrada estándar. Las líneas vacías o que no son mensajes JSON-RPC se descartan con un aviso en `stderr`.
+- El workspace tiene que ser un directorio existente. Sin argumentos válidos, el comando imprime el uso en `stderr` y sale con código 2. Sin JDK, con una `.oop-protocol/config.json` inválida o si la entrada termina por un error de lectura, sale con código 1.
+- El servidor atiende hasta que el cliente cierra la entrada estándar. Las líneas vacías, las que no son mensajes JSON-RPC y las de más de 4 MiB se descartan con un aviso en `stderr`.
+- Configuración opcional del proyecto gobernado en `.oop-protocol/config.json` (solo la editan humanos): `domainPackage` (por defecto `com.empresa.proyecto.domain`), `sourceDirectory` (por defecto `src/main/java`) y `languageLevel` (por defecto 25). El servidor solo escribe dentro del paquete de dominio y en `.oop-protocol/audit.jsonl`.
 - **Limitación del SDK MCP 2.2.1** ([D-017](wiki/DECISIONS.md#d-017--fin-de-la-sesión-stdio-y-líneas-inválidas)): al cerrarse stdin, el SDK descarta las respuestas que todavía no escribió, a veces incluso la de `initialize`. Para probar a mano por pipe hay que mantener stdin abierto hasta recibir las respuestas:
 
   ```bash
@@ -73,6 +74,13 @@ Paquete base `com.github.fpetrola.ooprot`:
 | Paquete | Responsabilidad |
 |---|---|
 | `cli` | Punto de entrada (`Main`) y subcomandos (`ServeCommand`). |
-| `protocol` | Adaptador MCP: único paquete que conoce el SDK. `McpServerBootstrap` arma el servidor; `ToolAdapter` presenta cada operación como herramienta; `JsonRpcInputFilter` descarta las líneas de entrada que no son JSON-RPC. |
-| `operation` | `Operation`, `OperationCatalog`, `OperationRequest`, `ParameterSpec`. Subpaquete `query`: `DescribeModel`. |
-| `outcome` | `Outcome` (por ahora solo `Ok`) y `ResponseWriter`. |
+| `protocol` | Adaptador MCP: único paquete que conoce el SDK. `McpServerBootstrap` arma el servidor; `ToolAdapter` presenta cada operación como herramienta (y una excepción como `INTERNAL_ERROR`); `JsonRpcInputFilter` descarta las líneas de entrada que no son JSON-RPC o que superan el tope. |
+| `operation` | `Operation`, `OperationCatalog`, `OperationRequest`, `ParameterSpec`, `WriteOperation`, `Precondition`. Subpaquete `query`: `DescribeModel`. |
+| `pipeline` | `WritePipeline` y sus etapas (`GuardStage`, `ParameterParsingStage`, `PreconditionStage`, `TransformationStage`, `RuleStage`, `CompilationStage`, `CommitStage`); `PipelinedOperation` publica una `WriteOperation` como `Operation`. |
+| `workspace` | `Workspace` (el proyecto gobernado; no sigue enlaces simbólicos con `NoLinksPath`), `DomainSnapshot` (foto inmutable del dominio con tipos resueltos), `ChangeSet`, `AtomicWriter`. |
+| `parser` | `SnippetParser` (fragmentos del agente → AST, sin inyección ni escapes Unicode: `UnicodeEscapes`), `ParsedBody`, `ParsedType`, `SnapshotTypeSolver`. |
+| `model` | Value objects: `ClassName`, `Selector`, `TypeName`. |
+| `compile` | `InMemoryCompiler` (javac en memoria, aislado del classpath del servidor) y `CompilationDiagnostics`. |
+| `audit` | `OperationJournal` y `JournalEntry`: la bitácora `.oop-protocol/audit.jsonl`. |
+| `config` | `ProtectedConfig`: `.oop-protocol/config.json`, de solo lectura. |
+| `outcome` | `Outcome` (`Ok`, `Applied`, `Rejected`, `ServerFault`), `Rejection`, `RejectedException`, `Timings`, `OperationId` y `ResponseWriter`. |

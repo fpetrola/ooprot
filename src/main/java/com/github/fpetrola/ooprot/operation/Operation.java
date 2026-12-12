@@ -1,13 +1,16 @@
 package com.github.fpetrola.ooprot.operation;
 
+import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.Outcome;
+import com.github.fpetrola.ooprot.workspace.Workspace;
 
 /** Una operación OOP del protocolo: la única forma de leer o modificar el dominio gobernado. */
 public interface Operation {
 
-    boolean answersTo(String name);
+    boolean answersTo(OperationId name);
 
     <T> T describeOn(OperationDescriber<T> describer);
 
-    Outcome execute(OperationRequest request);
+    /** Ejecuta la operación sobre el proyecto gobernado con los argumentos del agente. */
+    Outcome execute(Workspace workspace, OperationRequest request);
 }

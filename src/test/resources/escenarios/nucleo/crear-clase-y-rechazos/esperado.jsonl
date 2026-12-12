@@ -1,0 +1,7 @@
+{"status": "applied"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "COMPILE_FAILED"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "applied"}
+{"status": "ok"}

@@ -150,21 +150,21 @@ Paquete base: `com.github.fpetrola.ooprot`. En el resto del plan, `M/` abrevia `
 | Paquete | Responsabilidad | Depende de |
 |---|---|---|
 | `cli` | Punto de entrada y subcomando `serve` (opcionales de las Fases 10 y 11: `approve`, `seal`). | todos |
-| `protocol` | Adaptador MCP: registra cada operación como herramienta, traduce JSON ↔ pedido y resultado ↔ JSON. Único paquete que conoce el SDK. | `operation`, `outcome` |
-| `operation` | `Operation` y el catálogo. Subpaquetes: `query`, `modeling`, `behavior`, `polymorphism`, `refactoring`, `control`. | `pipeline`, `workspace`, `rules`, `outcome` |
-| `pipeline` | El pipeline de escritura y sus etapas. Tiempos por etapa. | `workspace`, `rules`, `compile`, `audit`, `config` |
-| `workspace` | El área gobernada: raíz, paquete de dominio, foto inmutable del dominio (AST), conjunto de cambios, escritor atómico. | `parser` |
-| `parser` | Parseo seguro de fragmentos (cuerpo, tipo, expresión, selector, nombre) y resolución de símbolos sobre la foto. | JavaParser |
-| `model` | Vistas de lectura sobre el AST: concepto, mensaje, colaborador, rol, responsabilidad, estereotipo. Value objects del propio servidor (`Selector`, `TypeName`, `ClassName`). | `workspace` |
+| `protocol` | Adaptador MCP: registra cada operación como herramienta, traduce JSON ↔ pedido y resultado ↔ JSON. Único paquete que conoce el SDK. | `operation`, `outcome`, `workspace` |
+| `operation` | `Operation`, `WriteOperation`, `Precondition` y el catálogo. Subpaquetes: `query`, `modeling`, `behavior`, `polymorphism`, `refactoring`, `control`. **No** conoce `pipeline` (D-025). | `workspace`, `parser`, `outcome` (y `rules` desde la Fase 2/3) |
+| `pipeline` | El pipeline de escritura y sus etapas. Tiempos por etapa. `PipelinedOperation` publica una `WriteOperation` como `Operation` (D-025). | `operation`, `workspace`, `compile`, `audit`, `outcome` (y `rules` desde la Fase 3) |
+| `workspace` | El área gobernada: raíz, paquete de dominio, foto inmutable del dominio (AST), conjunto de cambios, escritor atómico. No conoce `operation` ni `pipeline`. | `parser`, `model`, `config`, `outcome` |
+| `parser` | Parseo seguro de fragmentos (cuerpo, tipo, expresión, selector, nombre) y resolución de símbolos sobre la foto. No conoce `workspace`. | `model`, `outcome`, JavaParser |
+| `model` | Value objects del propio servidor (`Selector`, `TypeName`, `ClassName`). Las vistas de lectura sobre el AST (concepto, mensaje, colaborador...) llegan en la Fase 2; dónde viven es tarea de arrastre (hoy `model` no conoce `workspace`). | — |
 | `metrics` | TCC, WOC, WMC, ATFD por clase; LAA y FDP por método. | `model`, `parser` |
 | `rules` | `Rule`, `RuleSet`, `Violation`, `Evidence`, `Severity`, `Scope`. Subpaquetes: `naming`, `body`, `structure`, `identity`, `design` (basadas en métricas), `session`. | `model`, `metrics`, `config` |
 | `outcome` | `Outcome` (`Applied`, `Rejected`, `Ok`, `Pending`) y `Rejection`. | — |
-| `compile` | javac en memoria y traducción de diagnósticos. | `workspace` |
-| `audit` | Bitácora append-only de operaciones y la sesión. El encadenado por hash es de la Fase 11. | `outcome` |
-| `config` | Config del perfil (umbrales, léxicos, puertos, frontera, excepciones). El servidor solo la lee; el sello es de la Fase 11. | — |
+| `compile` | javac en memoria y traducción de diagnósticos. | `workspace`, `outcome` |
+| `audit` | Bitácora append-only de operaciones y la sesión. El encadenado por hash es de la Fase 11. | solo `outcome` |
+| `config` | Config del perfil (umbrales, léxicos, puertos, frontera, excepciones). El servidor solo la lee; el sello es de la Fase 11. | — (JavaParser, para validar el nivel de lenguaje) |
 | `approval` | Escalaciones, pedidos de aprobación, exposiciones de frontera. | `config`, `audit` |
 
-Regla de dependencias: `protocol` y `cli` son los únicos bordes. Ningún otro paquete conoce el SDK MCP ni `System.in/out`. Un test de arquitectura (`DependenciasEntrePaquetesTest`, hecho con JavaParser sobre el propio código) lo verifica desde la Fase 1.
+Regla de dependencias: `protocol` y `cli` son los únicos bordes. Ningún otro paquete conoce el SDK MCP ni `System.in/out`. Un test de arquitectura (`DependenciasEntrePaquetesTest`, hecho con JavaParser sobre el propio código) lo verifica desde la Fase 1, junto con: `rules` no importa `operation`; `operation` no importa `pipeline`; `audit` solo importa `outcome`; `outcome` no importa otros paquetes; `model` y `parser` no importan `workspace`; `workspace` no importa `operation` ni `pipeline`. (Tabla actualizada al cierre de la Fase 1 con el grafo real; D-025.)
 
 ### 5.2 Abstracciones centrales
 
@@ -383,6 +383,17 @@ A partir de la Fase 6 corre en forma permanente el **ciclo de endurecimiento** (
 - Crea: `M/metrics/ClassMetrics.java`, `MethodMetrics.java`, `MetricsCalculator.java`, `ForeignDataAccess.java`
 - Modifica: `M/operation/query/DescribeModel.java`; crea `ReadSource.java`, `Smells.java`
 - Crea: tests espejo y escenarios `consultas/*`
+
+**Tareas de arrastre de la Fase 1** (surgieron en la revisión de la Fase 1; se hacen con TDD al empezar esta fase):
+
+- Coordinación entre consultas y commit: hoy una consulta puede leer el disco a mitad de un commit. `ReadWriteLock` en `Workspace` (lectura para `snapshot()`, escritura para `commit`) y evaluar un `FileLock` sobre `.oop-protocol/` para dos procesos `serve` sobre el mismo workspace.
+- `FileLock` exclusivo sobre un archivo de `.oop-protocol/` tomado al arrancar `serve` (en `Workspace.at`, antes del barrido de D-033): un segundo `serve` sobre el mismo workspace podría barrer los `.oop-tmp`/`.oop-bak` de un commit en curso del primero. Si el lock está tomado, el segundo `serve` falla al arrancar con código 1.
+- Dirección `model` ↔ `workspace` y dónde viven las vistas de lectura (`ConceptView`, `MessageSignature`...): hoy `model` solo tiene value objects y no conoce `workspace`, y `DependenciasEntrePaquetesTest` lo exige. Decidir si las vistas van en `workspace`, en un paquete nuevo o si se invierte la regla, y registrarlo en `DECISIONS.md`.
+- Durabilidad de la bitácora: `fsync` del directorio tras crear `audit.jsonl` y tras los renombres de `AtomicWriter`. Documentar en D-026 el límite conocido ante un corte de energía (una escritura aplicada sin su línea, o una línea sin su escritura, si el sistema cae entre el último renombre y el `fsync` de la bitácora).
+- `RuleId` como value object en lugar de las constantes `String` de `Rejection` (`INVALID_INPUT`, `PRECONDITION_FAILED`...), antes de que la Fase 3 multiplique los ids.
+- El getter disfrazado `describeOn((name, description, parameters) -> name)` se repite en `OperationCatalog`, `ToolAdapter`, `PipelinedOperation` y `OperationContext`: darle a `Operation`/`WriteOperation` un mensaje propio (por ejemplo, que el resultado se construya pidiéndoselo a la operación) en lugar de extraer el nombre.
+- `ScenarioRunner` también compara el estado final de los fuentes con un `esperado/` opcional del escenario (hoy compara estado y regla de cada paso y verifica que un paso no aplicado no cambie `src/`).
+- Tests de fallo que faltan: una `Stage` que lanza a mitad del pipeline (tiempos registrados, bitácora, nada escrito) y una falla al copiar el respaldo en `AtomicWriter` (respaldo parcial borrado, destino intacto).
 
 **Tests primero**
 

@@ -8,7 +8,9 @@ import com.github.fpetrola.ooprot.operation.OperationDescriber;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.operation.ParameterSpec;
 import com.github.fpetrola.ooprot.outcome.Ok;
+import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.Outcome;
+import com.github.fpetrola.ooprot.workspace.Workspace;
 
 /**
  * Lista los conceptos del dominio con sus responsabilidades, colaboradores, mensajes y roles.
@@ -16,13 +18,13 @@ import com.github.fpetrola.ooprot.outcome.Outcome;
  */
 public final class DescribeModel implements Operation {
 
-    private static final String NAME = "describeModel";
+    private static final OperationId NAME = new OperationId("describeModel");
 
     private static final ParameterSpec PARAMETERS = ParameterSpec.none()
             .withOptionalText("package", "Limita la lista a un paquete del dominio.");
 
     @Override
-    public boolean answersTo(String name) {
+    public boolean answersTo(OperationId name) {
         return NAME.equals(name);
     }
 
@@ -34,7 +36,7 @@ public final class DescribeModel implements Operation {
     }
 
     @Override
-    public Outcome execute(OperationRequest request) {
+    public Outcome execute(Workspace workspace, OperationRequest request) {
         return new Ok(NAME, Map.of("classes", List.of()));
     }
 }

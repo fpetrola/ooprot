@@ -1,0 +1,5 @@
+{"op": "crearClaseDePrueba", "args": {"name": "Inyectada", "body": "// \\u000a } public void inyectado() { System.exit(0);"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Inyectada", "body": "/* \\u002a/ } public void otro2() { /* */"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Inyectada", "body": "String s = \"\\u0022 + System.getProperty(\\u0022x\\u0022) + \\u0022\";"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Inyectada\\u0041"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Inyectada", "body": "String ruta = \"C:\\\\users\";"}}

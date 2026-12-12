@@ -1,0 +1,102 @@
+package com.github.fpetrola.ooprot.workspace;
+
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.model.Selector;
+import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RejectedException;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.ObjectCreationExpr;
+import com.github.javaparser.printer.DefaultPrettyPrinter;
+
+/**
+ * Un archivo de la foto del dominio: su unidad de compilación parseada, con tipos resueltos contra
+ * la foto, y el nombre de su tipo principal (el del archivo). Responde preguntas sobre su código.
+ */
+final class DomainType {
+
+    private final Path file;
+    private final CompilationUnit unit;
+    private final Optional<ClassName> name;
+
+    DomainType(Path file, CompilationUnit unit) {
+        this.file = file;
+        this.unit = unit;
+        this.name = classNameOf(file);
+    }
+
+    boolean isNamed(ClassName candidate) {
+        return name.map(candidate::equals).orElse(false);
+    }
+
+    /** Si algún método de este archivo envía {@code selector} a una instancia de {@code receiver}. */
+    boolean sends(String receiverQualifiedName, Selector selector) {
+        return unit.findAll(MethodCallExpr.class, call -> call.getNameAsString().equals(selector.toString()))
+                .stream()
+                .anyMatch(call -> resolvedOrRejected(call,
+                        () -> call.resolve().declaringType().getQualifiedName()).equals(receiverQualifiedName));
+    }
+
+    /** Si este archivo construye instancias de la clase dada. */
+    boolean constructs(ClassName constructed, String qualifiedName) {
+        return unit.findAll(ObjectCreationExpr.class, creation -> creation.getType().getNameAsString()
+                        .equals(constructed.toString()))
+                .stream()
+                .anyMatch(creation -> resolvedOrRejected(creation,
+                        () -> creation.getType().resolve().asReferenceType().getQualifiedName()).equals(qualifiedName));
+    }
+
+    /** Una copia editada del archivo, impresa en forma canónica. La foto no cambia. */
+    ChangeSet editedWith(Consumer<ClassOrInterfaceDeclaration> edit) {
+        CompilationUnit copy = unit.clone();
+        ClassOrInterfaceDeclaration declaration = name.flatMap(found -> copy.getClassByName(found.toString()))
+                .orElseThrow(() -> new IllegalStateException("El archivo " + file + " no declara una clase editable"));
+        edit.accept(declaration);
+        return ChangeSet.empty().writing(file, new DefaultPrettyPrinter().print(copy));
+    }
+
+    /** Agrega el fuente bajo el nombre calificado de su tipo principal, para compilar. */
+    void addSourceTo(Map<String, String> sourcesByQualifiedName, String source) {
+        name.ifPresent(found -> sourcesByQualifiedName.put(found.qualifiedIn(packageName()), source));
+    }
+
+    void addTo(Map<ClassName, DomainType> byName) {
+        name.ifPresent(found -> byName.put(found, this));
+    }
+
+    private String packageName() {
+        return unit.getPackageDeclaration().map(declaration -> declaration.getNameAsString()).orElse("");
+    }
+
+    private String resolvedOrRejected(Node node, Supplier<String> resolution) {
+        try {
+            return resolution.get();
+        } catch (RuntimeException e) {
+            throw new RejectedException(Rejection.of(Rejection.UNRESOLVED_TYPE,
+                            "No se pudo resolver el tipo de '" + node + "'; sin tipos resueltos no se puede decidir.")
+                    .withEvidence(Map.of(
+                            "class", name.map(found -> found.qualifiedIn(packageName())).orElse(file.toString()),
+                            "line", node.getBegin().map(position -> position.line).orElse(0),
+                            "expression", node.toString()))
+                    .requiring("Declarar o corregir el tipo que falta con las operaciones del protocolo.")
+                    .notValid("usar tipos que no existen en el dominio ni en el JDK"));
+        }
+    }
+
+    private static Optional<ClassName> classNameOf(Path file) {
+        String fileName = file.getFileName().toString();
+        try {
+            return Optional.of(new ClassName(fileName.substring(0, fileName.length() - ".java".length())));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+}

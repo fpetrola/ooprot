@@ -10,6 +10,8 @@ import java.io.InputStreamReader;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -19,8 +21,17 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import com.github.fpetrola.ooprot.operation.Operation;
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
+import com.github.fpetrola.ooprot.operation.OperationDescriber;
+import com.github.fpetrola.ooprot.operation.OperationRequest;
+import com.github.fpetrola.ooprot.operation.ParameterSpec;
+import com.github.fpetrola.ooprot.operation.query.DescribeModel;
+import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.outcome.Outcome;
+import com.github.fpetrola.ooprot.workspace.Workspace;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,6 +53,9 @@ class ServidorPorStdioTest {
     private BufferedReader desdeElServidor;
     private Thread servidor;
 
+    @TempDir
+    Path workspace;
+
     @BeforeEach
     void levantarServidor() throws IOException {
         stdoutOriginal = System.out;
@@ -53,7 +67,10 @@ class ServidorPorStdioTest {
         PipedOutputStream servidorEscribe = new PipedOutputStream(salidaDelServidor);
         desdeElServidor = new BufferedReader(new InputStreamReader(salidaDelServidor, StandardCharsets.UTF_8));
 
-        McpServerBootstrap bootstrap = new McpServerBootstrap(OperationCatalog.standard());
+        OperationCatalog catalogo = new OperationCatalog(List.of(new DescribeModel(),
+                new OperacionQueFalla("romperse", new IllegalStateException("falla de prueba")),
+                new OperacionQueFalla("desbordarse", new StackOverflowError("pila agotada de prueba"))));
+        McpServerBootstrap bootstrap = new McpServerBootstrap(catalogo, Workspace.at(workspace));
         servidor = Thread.ofPlatform().name("servidor-mcp-de-prueba")
                 .start(() -> bootstrap.serve(entradaDelServidor, servidorEscribe));
     }
@@ -185,6 +202,71 @@ class ServidorPorStdioTest {
         });
     }
 
+    @Test
+    void unaExcepcionDeLaOperacionSeRespondeComoErrorInternoSinEscribirNada() {
+        assertTimeoutPreemptively(LIMITE, () -> {
+            inicializar();
+
+            JsonNode respuesta = pedir(3, "tools/call", Map.of("name", "romperse", "arguments", Map.of()));
+
+            JsonNode resultado = respuesta.path("result");
+            assertThat(resultado.path("isError").asBoolean()).isTrue();
+            assertThat(resultado.path("structuredContent").path("op").asString()).isEqualTo("romperse");
+            assertThat(resultado.path("structuredContent").path("status").asString()).isEqualTo("error");
+            assertThat(resultado.path("structuredContent").path("rule").asString()).isEqualTo("INTERNAL_ERROR");
+            assertThat(resultado.path("structuredContent").path("reason").asString()).isNotBlank()
+                    .doesNotContain("falla de prueba").doesNotContain("bitácora");
+            assertThat(resultado.path("structuredContent").path("opId").asString()).isNotBlank();
+            assertThat(json.readTree(resultado.path("content").get(0).path("text").asString()))
+                    .isEqualTo(resultado.path("structuredContent"));
+            try (var archivos = Files.list(workspace)) {
+                assertThat(archivos).isEmpty();
+            }
+        });
+    }
+
+    @Test
+    void unDesbordeDePilaDeLaOperacionTambienSeRespondeComoErrorInterno() {
+        assertTimeoutPreemptively(LIMITE, () -> {
+            inicializar();
+
+            JsonNode respuesta = pedir(3, "tools/call", Map.of("name", "desbordarse", "arguments", Map.of()));
+
+            assertThat(respuesta.path("result").path("isError").asBoolean()).isTrue();
+            assertThat(respuesta.path("result").path("structuredContent").path("rule").asString()).isEqualTo("INTERNAL_ERROR");
+        });
+    }
+
+    @Test
+    void unArgumentoMayorQueElBufferDelPipeNoTrabaAlServidor() {
+        assertTimeoutPreemptively(LIMITE, () -> {
+            inicializar();
+            String paqueteEnorme = "x".repeat(200 * 1024);
+
+            JsonNode respuesta = pedir(3, "tools/call",
+                    Map.of("name", "describeModel", "arguments", Map.of("package", paqueteEnorme)));
+
+            assertThat(respuesta.path("id").asInt()).isEqualTo(3);
+            assertThat(respuesta.path("result").has("structuredContent")).isTrue();
+        });
+    }
+
+    @Test
+    void unaLineaQueSuperaElTopeSeDescartaYLaSesionSigue() {
+        assertTimeoutPreemptively(LIMITE, () -> {
+            inicializar();
+            String excedida = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{\"relleno\":\""
+                    + "x".repeat(JsonRpcInputFilter.MAX_LINE_BYTES) + "\"}}";
+            enviarTexto(excedida);
+
+            JsonNode respuesta = pedir(2, "ping", Map.of());
+
+            assertThat(respuesta.path("id").asInt()).isEqualTo(2);
+            terminarSesion();
+            assertThat(lineasRecibidas).hasSize(2);
+        });
+    }
+
     private JsonNode inicializar() throws IOException {
         JsonNode respuesta = pedir(1, "initialize", Map.of(
                 "protocolVersion", "2025-06-18",
@@ -213,6 +295,36 @@ class ServidorPorStdioTest {
     private void terminarSesion() throws IOException, InterruptedException {
         haciaElServidor.close();
         servidor.join();
+    }
+
+    /** Operación de prueba cuya ejecución falla con un {@code Throwable} inesperado. */
+    private static final class OperacionQueFalla implements Operation {
+
+        private final OperationId nombre;
+        private final Throwable falla;
+
+        OperacionQueFalla(String nombre, Throwable falla) {
+            this.nombre = new OperationId(nombre);
+            this.falla = falla;
+        }
+
+        @Override
+        public boolean answersTo(OperationId name) {
+            return nombre.equals(name);
+        }
+
+        @Override
+        public <T> T describeOn(OperationDescriber<T> describer) {
+            return describer.describe(nombre, "Falla siempre.", ParameterSpec.none());
+        }
+
+        @Override
+        public Outcome execute(Workspace workspace, OperationRequest request) {
+            if (falla instanceof Error error) {
+                throw error;
+            }
+            throw (RuntimeException) falla;
+        }
     }
 
     private static JsonNode herramientaLlamada(JsonNode herramientas, String nombre) {

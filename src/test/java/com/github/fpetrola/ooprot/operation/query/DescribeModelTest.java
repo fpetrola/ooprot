@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 import java.util.List;
+import java.nio.file.Path;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.github.fpetrola.ooprot.operation.OperationRequest;
+import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.ResponseWriter;
+import com.github.fpetrola.ooprot.workspace.Workspace;
 
 class DescribeModelTest {
 
@@ -17,8 +21,8 @@ class DescribeModelTest {
 
     @Test
     void respondeASuNombreYANingunOtro() {
-        assertThat(operacion.answersTo("describeModel")).isTrue();
-        assertThat(operacion.answersTo("readSource")).isFalse();
+        assertThat(operacion.answersTo(new OperationId("describeModel"))).isTrue();
+        assertThat(operacion.answersTo(new OperationId("readSource"))).isFalse();
     }
 
     @Test
@@ -30,8 +34,8 @@ class DescribeModelTest {
     }
 
     @Test
-    void enEstaFaseRespondeOkSinClases() {
-        Map<String, Object> respuesta = operacion.execute(new OperationRequest(Map.of())).renderOn(new ResponseWriter<>() {
+    void enEstaFaseRespondeOkSinClases(@TempDir Path raiz) {
+        Map<String, Object> respuesta = operacion.execute(Workspace.at(raiz), new OperationRequest(Map.of())).renderOn(new ResponseWriter<>() {
             @Override
             public Map<String, Object> success(Map<String, Object> response) {
                 return response;

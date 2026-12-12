@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
+import com.github.fpetrola.ooprot.workspace.Workspace;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -22,21 +23,26 @@ import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 public final class McpServerBootstrap {
 
     private static final String SERVER_NAME = "oop-protocol";
-    private static final String SERVER_VERSION = "0.0.0-fase0";
+    private static final String SERVER_VERSION = "0.1.0-fase1";
     private static final String INSTRUCTIONS = """
             Este servidor es el único canal de escritura sobre el paquete de dominio del proyecto.
             No ofrece escritura libre: solo operaciones OOP. Un rechazo explica la regla, la evidencia,
             el motivo, qué hacer (required) y qué atajos no sirven (not_valid).""";
 
     private final OperationCatalog catalog;
+    private final Workspace workspace;
     private final McpJsonMapper jsonMapper;
 
-    public McpServerBootstrap(OperationCatalog catalog) {
+    public McpServerBootstrap(OperationCatalog catalog, Workspace workspace) {
         this.catalog = catalog;
+        this.workspace = workspace;
         this.jsonMapper = McpJsonDefaults.getMapper();
     }
 
-    /** Atiende el protocolo sobre los streams dados y vuelve cuando la entrada termina. */
+    /**
+     * Atiende el protocolo sobre los streams dados y vuelve cuando la entrada termina. Si la entrada
+     * termina por un error de lectura, cierra el servidor y propaga una {@link java.io.UncheckedIOException}.
+     */
     public void serve(InputStream input, OutputStream output) {
         JsonRpcInputFilter inputFilter = new JsonRpcInputFilter(input, jsonMapper);
         McpSyncServer server = McpServer.sync(new StdioServerTransportProvider(jsonMapper, inputFilter.filtered(), output))
@@ -46,13 +52,16 @@ public final class McpServerBootstrap {
                 .validateToolInputs(false)
                 .tools(toolSpecifications())
                 .build();
-        inputFilter.forwardUntilEnd();
-        server.closeGracefully();
+        try {
+            inputFilter.forwardUntilEnd();
+        } finally {
+            server.closeGracefully();
+        }
     }
 
     private List<SyncToolSpecification> toolSpecifications() {
         List<SyncToolSpecification> specifications = new ArrayList<>();
-        catalog.forEach(operation -> specifications.add(new ToolAdapter(operation, jsonMapper).specification()));
+        catalog.forEach(operation -> specifications.add(new ToolAdapter(operation, workspace, jsonMapper).specification()));
         return specifications;
     }
 }

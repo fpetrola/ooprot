@@ -1,0 +1,42 @@
+package com.github.fpetrola.ooprot.pipeline;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
+
+import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
+import com.github.fpetrola.ooprot.operation.OperationRequest;
+import com.github.fpetrola.ooprot.operation.WriteOperation;
+import com.github.fpetrola.ooprot.outcome.Outcome;
+import com.github.fpetrola.ooprot.workspace.Workspace;
+
+/**
+ * El pipeline de escritura: guarda, parseo, precondición, transformación, reglas, compilación y
+ * escritura atómica con bitácora. Si una etapa rechaza, no se escribe nada. Las escrituras se
+ * ejecutan de a una (D-007); cada etapa se mide.
+ */
+public final class WritePipeline {
+
+    private final List<Stage> stages;
+    private final Clock clock;
+    private final ReentrantLock writeLock = new ReentrantLock(true);
+
+    public WritePipeline(InMemoryCompiler compiler) {
+        this(compiler, Clock.systemUTC());
+    }
+
+    WritePipeline(InMemoryCompiler compiler, Clock clock) {
+        this.stages = List.of(new GuardStage(), new ParameterParsingStage(), new PreconditionStage(),
+                new TransformationStage(), new RuleStage(), new CompilationStage(compiler), new CommitStage());
+        this.clock = clock;
+    }
+
+    public <I> Outcome run(WriteOperation<I> operation, Workspace workspace, OperationRequest request) {
+        writeLock.lock();
+        try {
+            return new OperationContext<>(operation, workspace, request, clock.instant()).runThrough(stages);
+        } finally {
+            writeLock.unlock();
+        }
+    }
+}

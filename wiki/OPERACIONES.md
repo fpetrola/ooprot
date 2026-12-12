@@ -37,11 +37,14 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 - El SDK no valida los argumentos (D-012): los valida el pipeline y, si son inválidos, responde `rejected` con `INVALID_INPUT`.
 - Un `tools/call` sin `arguments` equivale a `arguments: {}`.
 - Un `tools/call` de una herramienta que no existe no llega al protocolo: el SDK responde un error JSON-RPC `-32602` (`"Unknown tool: invalid_tool_name"`, con el nombre en `data`) (D-019).
-- Por stdio, cada mensaje es una línea JSON-RPC. Las líneas vacías o que no son mensajes JSON-RPC se descartan (se registran en stderr) y la sesión sigue (D-017).
-- Los nombres de clase pueden ser simples (`Carrito`) o calificados; las respuestas usan el nombre calificado.
+- Por stdio, cada mensaje es una línea JSON-RPC. Las líneas vacías, las que no son mensajes JSON-RPC y las de más de 4 MiB se descartan (se registran en stderr) y la sesión sigue (D-017, D-023).
+- Los nombres de clase en los argumentos son **simples** (`Carrito`): un identificador Java que empieza con mayúscula, sin paquete ni caracteres de control; el paquete lo pone el servidor (D-024). Las respuestas usan el nombre calificado.
 - Los cuerpos de método son strings con **solo las sentencias** del cuerpo. Se parsean con JavaParser exigiendo consumo total del texto (un cuerpo que cierra la llave y abre otro método no parsea).
+- Ningún fragmento (cuerpo, tipo, selector, nombre) puede contener escapes Unicode (`\uXXXX`): `INVALID_INPUT` con subcódigo `UNICODE_ESCAPE` (D-030, E-025). Los tipos no admiten anotaciones, `void` ni `var` (una operación que acepte `void` como tipo de retorno lo pide aparte).
 - Toda escritura recorre el pipeline *guarda → parseo → precondición → transformación AST → reglas y métricas → javac en memoria → escritura atómica + bitácora*. Si algo falla, no se escribe nada.
 - Las escrituras se procesan de a una (D-007). Las consultas no escriben ni agregan entradas a la bitácora.
+- Los argumentos de una escritura se validan contra el esquema publicado: faltan obligatorios, sobran argumentos no declarados o un valor no es del tipo declarado → `rejected` con `INVALID_INPUT` y una violación por problema (D-028).
+- Cada escritura, aplicada, rechazada o con error interno, agrega una línea a `.oop-protocol/audit.jsonl` (ver §2, "Bitácora").
 - Ejemplos con el dominio TusLibros, paquete `com.empresa.proyecto.domain`.
 
 ## 2. Formas de respuesta
@@ -62,7 +65,8 @@ La escritura se aplicó. `isError: false`.
 
 - `files[]`: archivos escritos, relativos al workspace.
 - `metrics.before` / `metrics.after`: por clase calificada, `tcc`, `woc`, `wmc`, `atfd`.
-- `timings`: milisegundos por etapa del pipeline.
+- `timings`: milisegundos por etapa del pipeline: `guard`, `parse`, `precondition`, `transform`, `rules`, `compile`, `commit`.
+- Mientras no haya métricas (Fase 2), `metrics.before` y `metrics.after` van vacíos.
 - `signals[]` (opcional): violaciones de severidad advertencia o revisión humana que no bloquearon.
 
 ### `rejected`
@@ -81,6 +85,34 @@ No se escribió nada. `isError: true` (D-009).
   "violations": [ ... ] }
 ```
 
+### `error`
+
+Falla interna del servidor (una excepción inesperada). No es un rechazo del protocolo y **no escribe nada**. `isError: true` (D-009).
+
+```json
+{ "op": "defineConcept", "status": "error", "rule": "INTERNAL_ERROR",
+  "reason": "Falla interna del servidor; no se escribió nada. El detalle quedó en el log del servidor y en la bitácora con opId 3c2f41ce-....",
+  "opId": "3c2f41ce-..." }
+```
+
+El mensaje de la excepción no viaja al cliente (puede tener rutas del host): queda en stderr y en el campo `detail` de la bitácora (D-031).
+
+### Bitácora
+
+`.oop-protocol/audit.jsonl`, una línea JSON por escritura (D-026):
+
+```json
+{ "opId": "3c2f41ce-...", "at": "2026-12-12T10:15:30Z", "op": "defineConcept",
+  "args": { "name": "Catalogo", "...": "..." }, "status": "applied", "rule": null,
+  "files": ["src/main/java/com/empresa/proyecto/domain/Catalogo.java"],
+  "timings": { "guard": 0, "parse": 4, "precondition": 24, "transform": 26, "rules": 0, "compile": 119 } }
+```
+
+- `opId` identifica la **ejecución** (UUID), no la operación; `op` es el nombre de la operación (D-022).
+- `status` es `applied`, `rejected` o `error`; `rule` es la regla principal del rechazo (o `INTERNAL_ERROR`), nula si se aplicó.
+- `detail` (solo con `status: "error"`): clase y mensaje de la excepción.
+- La línea de una escritura aplicada es el último paso del commit atómico: si no se puede escribir, la escritura se deshace y la respuesta es `INTERNAL_ERROR`. Sus `timings` no incluyen `commit`.
+
 ### Reglas de sistema
 
 No son de diseño: `INVALID_INPUT`, `PRECONDITION_FAILED` (con `subcode`), `COMPILE_FAILED`, `NOT_AVAILABLE_IN_PHASE`, `UNRESOLVED_TYPE`, `INTERNAL_ERROR` (este último con `status: "error"`; nunca escribe). Con la Fase 11: `CONFIG_TAMPERED`, `AUDIT_TAMPERED`, `EXTERNAL_WRITE_DETECTED`.
@@ -96,7 +128,7 @@ Lista los conceptos del dominio, sus responsabilidades, colaboradores, mensajes 
 - **Entrada**: `package` — string — opcional — limita la lista a un paquete del dominio.
 - **Salida**: `ok` con `classes[]`: `class`, `name`, `package`, `kind` (`CLASS` / `INTERFACE`), `responsibility`, `extends`, `implements`, `collaborators`, `messages[{selector, arity, params, returns, static}]`.
 - **Estado (Fase 0)**: todavía no lee el dominio; responde siempre `classes: []` e ignora `package`.
-- **Rechazos típicos**: `INVALID_INPUT` (desde la Fase 1).
+- **Rechazos típicos**: `INVALID_INPUT` (desde la Fase 2; en la Fase 1 solo las escrituras validan sus argumentos).
 
 Solicitud: `{}`
 

@@ -1,0 +1,7 @@
+{"op": "crearClaseDePrueba", "args": {"name": "Editorial"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Editorial"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Autor", "body": "return 1;"}}
+{"op": "crearClaseDePrueba", "args": {"name": "a.B"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Autor", "body": "return 1; } public void otro() {"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Autor", "body": "Dinero precio = new Dinero(java.math.BigDecimal.ONE);"}}
+{"op": "describeModel", "args": {}}

@@ -6,6 +6,10 @@ import java.io.PrintStream;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 
 /** Punto de entrada: {@code java -jar oopprotocol.jar <comando> [argumentos]}. Despacha al subcomando. */
 public final class Main {
@@ -16,7 +20,12 @@ public final class Main {
     private final PrintStream err;
 
     public Main(InputStream in, OutputStream out, PrintStream err) {
-        this.commands = List.of(new ServeCommand(in, out, err));
+        this(in, out, err, ToolProvider::getSystemJavaCompiler);
+    }
+
+    /** Permite simular un entorno sin JDK: {@code systemCompiler} devuelve nulo si solo hay un JRE. */
+    Main(InputStream in, OutputStream out, PrintStream err, Supplier<JavaCompiler> systemCompiler) {
+        this.commands = List.of(new ServeCommand(in, out, err, systemCompiler));
         this.err = err;
     }
 
