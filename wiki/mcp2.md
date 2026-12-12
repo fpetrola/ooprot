@@ -1,0 +1,606 @@
+# OOP Protocol MCP - Resumen
+
+## Qué es
+
+Es un servidor MCP (Model Context Protocol). Es el único canal por el que un agente de IA puede crear o modificar código en el paquete de dominio de un sistema Java (com.empresa.proyecto.domain).
+
+El servidor no ofrece escritura libre: no hay writeFile, patch ni nada equivalente. Ofrece operaciones OOP de alto nivel: definir conceptos, value objects, mensajes, roles y refactorings. Cada operación valida el resultado antes de escribirlo. El objetivo es que el agente no pueda escribir código procedural en el dominio aunque lo intente.
+
+## De dónde sale
+
+Los agentes de IA tienden a generar código procedural:
+- clases Service sin estado;
+- DTOs con getters y setters;
+- switch sobre tipos;
+- getters encadenados;
+- ids en lugar de referencias.
+
+Revisar después no alcanza. La idea es cambiar el canal de escritura para que la única forma de construir sea con piezas que ya tienen forma OOP. Sobre el código legacy, solo se permiten refactorings que lo acerquen a OOP.
+
+Bases conceptuales:
+
+| Fuente | Uso en el servidor |
+|---|---|
+| Fowler, Refactoring; Opdyke (precondiciones) | Las operaciones de refactoring y sus precondiciones |
+| Lanza y Marinescu, Object-Oriented Metrics in Practice | Las métricas LAA, ATFD, TCC, WOC y WMC, y la detección de Feature Envy, Data Class y God Class |
+| Ley de Deméter y Tell, Don't Ask | Las reglas sobre a quién se le envían mensajes y sobre qué se decide |
+| Patrón Role Object (Baumer, Riehle) | La guía para modelar pertenencias sin ids |
+
+## Qué se tuvo en cuenta para diseñarlo
+
+1. El agente va a intentar evadirlo. Busca la forma más barata de que una operación sea aceptada. Por eso cada regla mira dónde vive el comportamiento y quién usa qué datos, no palabras clave. Cada regla documenta su evasión más barata y cómo la bloquea; el catálogo está en EVASIONS.md.
+2. El punto débil es el cuerpo de los métodos. Ahí se esconde el código procedural. [PARCIAL EN LA FOTO]
+3. El código fuente es la fuente de verdad. El servidor opera sobre el AST de los archivos (JavaParser) y no mantiene un modelo paralelo.
+4. Cada operación es atómica. Se aplica completa o no se aplica.
+5. Los rechazos guían. Cada rechazo devuelve la regla, la evidencia, el motivo y qué hacer.
+6. Las decisiones humanas se protegen. Las reglas, los umbrales y las excepciones viven en un required. También lista las evasiones que no sirven (not_valid). [PARCIAL EN LA FOTO]
+7. Nunca se debilita una regla para que pase un test. Si una regla rechaza un caso OOP legítimo, se refina la regla y el caso se agrega a los tests.
+8. Simplicidad. El servidor no hace commits, no usa Maven y no corre los tests del usuario (D-046). Valida, compila en memoria y escribe. El control final lo hace el CI con el comando check, que vuelve a validar todo el dominio.
+
+Las decisiones están registradas en DECISIONS.md (D-001 a D-049).
+
+## Cómo funciona
+
+Cada operación de escritura sigue este pipeline:
+
+```text
+1. Guarda      - la config protegida no cambió; el log de auditoría está íntegro
+2. Parseo      - los parámetros se validan con JavaParser (sin inyección de código)
+3. Precondición - chequeos propios de la operación (la clase existe, el rol cubre los mensajes...)
+4. Transformación AST en memoria
+5. Reglas      - reglas de cuerpo y de clase, y métricas, sobre el modelo resultante
+6. Compilación - javac en memoria
+7. Escritura  - atómica (todos los archivos o ninguno) + log de auditoría
+```
+
+Si un paso falla, no se escribe nada y se devuelve un rechazo:
+
+```json
+{ "op": "defineMessage", "status": "rejected", "rule": "FEATURE_ENVY",
+  "evidence": [ {"class": "Cajero", "method": "total", "LAA": 0.0, "ATFD": 4} ],
+  "reason": "El método usa 4 datos de 'Carrito' y ninguno propio.",
+  "required": "moveMethod(Cajero, total, Carrito) o defineMessage(Carrito, 'total', ...)",
+  "not_valid": ["pasar los datos como parámetros sueltos o como Map/DTO", "crear otra clase sin estado"] }
+```
+
+Las escrituras se procesan de a una. Una operación típica tarda unos 0,3 s.
+
+## Operaciones
+
+Formas comunes de respuesta (detalle en [OPERACIONES.md](OPERACIONES.md) §2):
+
+- applied: la escritura se aplicó. Trae files, `metrics.before`/`metrics.after` (TCC, WOC, WMC, ATFD por clase) y timings (ms por etapa).
+- rejected: no se escribió nada. Trae rule, evidence, reason, required (qué hacer), not_valid (atajos que no sirven) y violations (todas las violaciones).
+- ok: respuesta de una consulta o de un validateSession que pasa, con campos propios.
+
+Los ejemplos usan el dominio TusLibros y son respuestas reales abreviadas (...).
+
+### Consultas (solo lectura)
+
+#### describeModel
+
+Lista los conceptos, sus responsabilidades, colaboradores, mensajes y roles.
+
+Entrada: package - string - opcional - limita la lista a un paquete del dominio.
+
+Salida: ok con classes[]: class, name, package, kind (CLASS / INTERFACE), responsibility, extends, implements, collaborators, messages[{selector, arity, params, returns, static}].
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{}
+```
+
+Respuesta:
+
+```json
+{ "op": "describeModel", "status": "ok", "classes": [
+    { "name": "Cajero", "kind": "CLASS", "responsibility": "Cobra el total de un carrito con un medio de pago.",
+      "messages": [{ "selector": "cobrar", "arity": 2, "params": ["Carrito", "MedioDePago"], "returns": "Dinero", "static": false}], ... }, ... ] }
+```
+
+#### readSource
+
+Devuelve el código de una clase del dominio.
+
+Entrada: class - string - obligatorio - nombre de la clase.
+
+Salida: ok con class (nombre calificado) y source (texto del archivo). Una clase fuera del dominio responde INVALID_INPUT.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "SesionDeCarrito" }
+```
+
+Respuesta:
+
+```json
+{ "op": "readSource", "status": "ok", "class": "com.empresa.proyecto.domain.SesionDeCarrito", "source": "..." }
+```
+
+#### smells
+
+Lista los problemas de una clase y el refactoring que resuelve cada uno.
+
+Entrada: class - string - obligatorio - nombre de la clase.
+
+Salida: ok con smells[]; cada uno trae smell (la regla), subcode, member, evidence, reason y suggestion{refactoring, target, hint}.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "SesionDeCarrito" }
+```
+
+Respuesta:
+
+```json
+{ "op": "smells", "status": "ok", "class": "com.empresa.proyecto.domain.SesionDeCarrito", "smells": [] }
+```
+
+### Modelado
+
+#### defineConcept
+
+Crea un concepto: una clase final con una responsabilidad, sus colaboradores y sus mensajes.
+
+Entrada:
+- name - string - obligatorio - sustantivo del dominio (no "Service", "Manager", "Helper").
+- responsibility - string - obligatorio - una oración corta, sin conectores.
+- collaborators - [{name, type, internal?, initial?}] - obligatorio (puede ser []) - tipos del dominio, `java.time.*` o colecciones de ellos. internal lo hace estado propio, no parámetro del constructor.
+- messages - [{selector, params, returnType, body, visibility?}] - opcional - mensajes iniciales. Sin mensajes, el concepto queda incompleto.
+- package - string - opcional.
+
+Salida: applied con el archivo nuevo. Rechazos típicos: NAMING, PRIMITIVE_COLLABORATOR, ANTI_FRAGMENTATION.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "name": "Catalogo", "responsibility": "Conoce el precio de cada libro que vende la librería.",
+  "collaborators": [{ "name": "precios", "type": "Map<Libro, Dinero>", "internal": true }],
+  "messages": [{ "selector": "registrar", "params": ["Libro"], "returnType": "void", "body": "precios.put(libro, precio);" },
+               { "selector": "precio", "params": [{ "name": "precio", "type": "Libro" }], "returnType": "Dinero", "body": "return precios.get(libro);" }] }
+```
+
+Respuesta:
+
+```json
+{ "op": "defineConcept", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Catalogo.java"],
+    "metrics": {"before": {}, "after": {"...Catalogo": {"tcc": 1.0, "woc": 1.0, "wmc": 4, "atfd": 0, ...}}}, "timings": {} }
+```
+
+#### defineValueObject
+
+Crea un value object inmutable, con igualdad por valor, invariantes y al menos una operación real.
+
+Entrada:
+- name - string - obligatorio.
+- fields - [{name, type}] - obligatorio - campos (pueden ser primitivos, String, BigDecimal).
+- invariants - [string] - obligatorio (puede ser []) - expresiones booleanas que valida el constructor.
+- operations - [{selector, params, returnType, body, visibility?}] - obligatorio - al menos una que no sea accesor ni comparación.
+- constants - [{name, args}] - opcional - constantes public static final.
+- factories - [{selector, params, body}] - opcional - métodos de fábrica estáticos.
+- package - string - opcional.
+
+Salida: applied con el archivo nuevo. Rechazos típicos: EMPTY_VALUE_OBJECT, NAMING, PRECONDITION_FAILED (MUTABLE_VO_FIELD).
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "name": "Dinero", "fields": [{ "name": "monto", "type": "BigDecimal" }], "invariants": ["monto.signum() >= 0"],
+  "operations": [{ "selector": "sumar", "params": [{ "name": "otro", "type": "Dinero" }], "returnType": "Dinero",
+                 "body": "return new Dinero(monto.add(otro.monto));" }],
+  "constants": [{ "name": "CERO", "args": ["BigDecimal.ZERO"] }] }
+```
+
+Respuesta:
+
+```json
+{ "op": "defineValueObject", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Dinero.java"],
+    "metrics": {"before": {}, "after": {"...Dinero": {"tcc": 1.0, "woc": 1.0, "wmc": 5, "atfd": 0, ... }}}, "timings": {} }
+```
+
+#### addCollaborator
+
+Agrega un colaborador a una clase y reescribe los `new Clase(...)` que la construyen.
+
+Entrada:
+- class - string - obligatorio - clase destino.
+- name - string - obligatorio - nombre del campo.
+- type - string - obligatorio - mismas reglas que en defineConcept.
+- constructorArgs - {dueño: expresión} - opcional - argumento para cada punto de llamada; la clave es la clase (o el archivo) que contiene el new.
+- internal - boolean - opcional - estado propio, sin parámetro de constructor.
+- initial - string - opcional - solo con internal sobre un tipo del dominio (Tipo.CONSTANTE o new Tipo(literales)).
+
+Salida: applied con la clase y los archivos de los puntos de llamada. Rechazos típicos: PRIMITIVE_COLLABORATOR, PRECONDITION_FAILED (falta constructorArgs), COMPILE_FAILED.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "SesionDeCarrito", "name": "cajero", "type": "Cajero", "constructorArgs": {"Libreria": "cajero"} }
+```
+
+Respuesta:
+
+```json
+{ "op": "addCollaborator", "status": "applied",
+    "files": ["src/main/java/com/empresa/proyecto/domain/Libreria.java", "src/main/java/com/empresa/proyecto/domain/SesionDeCarrito.java"],
+    "metrics": {"after": {"...Libreria": {"tcc": 1.0, "wmc": 2, ... }, "...SesionDeCarrito": {"tcc": 1.0, "wmc": 3, ... }}}, ... }
+```
+
+### Comportamiento
+
+#### defineMessage
+
+Agrega un mensaje (método) a una clase. El cuerpo pasa por toda la validación. No existe una operación para agregar getters o setters.
+
+Entrada:
+- class - string - obligatorio - clase destino.
+- selector - string - obligatorio - verbo de negocio (no `get*`/`set*`/`is*`, equals, hashCode, toString).
+- params - [{name, type}] - obligatorio (puede ser []).
+- returnType - string - obligatorio - void o un tipo.
+- body - string - obligatorio - solo las sentencias del cuerpo.
+- visibility - public | private - obligatorio.
+
+Salida: applied con la clase modificada. Rechazos típicos: RESERVED_SELECTOR, LAW_OF_DEMETER, COMPILE_FAILED.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Carrito", "selector": "total", "params": [], "returnType": "Dinero", "visibility": "public",
+  "body": "Dinero total = Dinero.CERO;\nfor (Libro libro : cantidades.keySet()) {\n    total = total.sumar(cantidades.get(libro).totalPara(catalogo.precioDe(libro)));\n}\nreturn total;" }
+```
+
+Respuesta:
+
+```json
+{ "op": "defineMessage", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Carrito.java"],
+    "metrics": {"before": {"...Carrito": {}}, "after": {"...Carrito": {"tcc": 1.0, "woc": 1.0, "wmc": 5, "atfd": 0}}}, ... }
+```
+
+#### exposeForBoundary
+
+Genera un accesor getX() solo en una clase de frontera aprobada (boundary.classes). Registra la exposición para revisión humana.
+
+Entrada:
+- class - string - obligatorio - clase de frontera.
+- field - string - obligatorio - campo de instancia.
+- justification - string - obligatorio - una línea, hasta 500 caracteres.
+
+Salida: applied con la clase y `.oop-protocol/boundary-exposures.jsonl` (entrada con "review": "pending"). Rechazo típico: PRECONDITION_FAILED (la clase no es de frontera).
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Dinero", "field": "monto", "justification": "El adaptador REST serializa importes en JSON." }
+```
+
+Respuesta:
+
+```json
+{ "op": "exposeForBoundary", "status": "applied",
+    "files": [".oop-protocol/boundary-exposures.jsonl", "src/main/java/com/empresa/proyecto/domain/Dinero.java"], ... }
+```
+
+### Polimorfismo
+
+#### defineRole
+
+Crea un rol (interfaz). Necesita al menos 2 implementadores, salvo que sea un puerto aprobado (roles.approvedPorts).
+
+Entrada:
+- name - string - obligatorio - sin prefijo I ni sufijo Impl.
+- messages - [{selector, params, returnType}] - obligatorio - al menos un mensaje.
+- port - boolean - opcional - true para un puerto (rol hacia el exterior).
+- package - string - opcional.
+
+Salida: applied con el archivo del rol. Rechazos típicos: NAMING, RESERVED_SELECTOR, PORT_NOT_APPROVED.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "name": "Reloj", "port": true, "messages": [{ "selector": "ahora", "params": [], "returnType": "Instant" }] }
+```
+
+Respuesta:
+
+```json
+{ "op": "defineRole", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Reloj.java"], ... }
+```
+
+#### addImplementor
+
+Hace que una clase implemente un rol. Agrega cuerpos nuevos o adopta métodos existentes de igual firma.
+
+Entrada:
+- role - string - obligatorio - rol.
+- class - string - obligatorio - clase.
+- implementations - [{selector, body}] - opcional - exactamente los mensajes del rol que la clase todavía no define.
+
+Salida: applied con la clase modificada; completa un concepto incompleto y un rol pendiente. Rechazos típicos: PRECONDITION_FAILED (faltan o sobran implementaciones) y las reglas de cuerpo de defineMessage.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "role": "MedioDePago", "class": "ValeDeRegalo", "implementations": [{ "selector": "admite", "body": "return saldo.cubre(importe);" }] }
+```
+
+Respuesta:
+
+```json
+{ "op": "addImplementor", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/ValeDeRegalo.java"], ... }
+```
+
+### Refactorings
+
+#### generalizeCollaborator
+
+Cambia el tipo de un colaborador de la clase concreta al rol que implementa. Los puntos de llamada no cambian.
+
+Entrada:
+- class - string - obligatorio - clase que tiene el campo.
+- field - string - obligatorio - campo privado de instancia.
+- role - string - obligatorio - rol que implementa el tipo actual del campo.
+
+Salida: applied con la clase modificada. Rechazo típico: PRECONDITION_FAILED (el tipo no implementa el rol, o el campo se usa para algo más que enviarle mensajes del rol).
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Cliente", "field": "medioPreferido", "role": "MedioDePago" }
+```
+
+Respuesta:
+
+```json
+{ "op": "generalizeCollaborator", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Cliente.java"], ... }
+```
+
+#### removeMethod
+
+Borra un método que nadie envía y que no implementa un mensaje de rol o supertipo.
+
+Entrada:
+- class - string - obligatorio - clase.
+- selector - string - obligatorio - selector.
+- arity - integer >= 0 - opcional - obligatorio si el selector está sobrecargado.
+
+Salida: applied con la clase modificada. Rechazo típico: PRECONDITION_FAILED (el método tiene emisores; `evidence.items` los lista).
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Carrito", "selector": "contiene" }
+```
+
+Respuesta:
+
+```json
+{ "op": "removeMethod", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Carrito.java"],
+    "metrics": {"before": {"...Carrito": {"wmc": 6, ...}}, "after": {"...Carrito": {"wmc": 5, ...}}}, ... }
+```
+
+Las cinco operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate.
+
+#### moveMethod
+
+Mueve un método a la clase dueña de los datos que usa.
+
+Entrada: sourceClass - string - obligatorio; method - string (selector o selector/aridad) - obligatorio; targetClass - string - obligatorio.
+
+Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "sourceClass": "Cajero", "method": "total", "targetClass": "Carrito" }
+```
+
+Respuesta:
+
+```json
+{ "op": "moveMethod", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE",
+    "reason": "La operación moveMethod todavía no está disponible.",
+    "required": "Usar una operación disponible; no existe una vía alternativa de escritura.", ... }
+```
+
+#### extractClass
+
+Separa campos y métodos de una clase en una clase nueva.
+
+Entrada: sourceClass - string - obligatorio; newName - string - obligatorio; fields - [string] - obligatorio; methods - [string] - obligatorio; responsibility - string - obligatorio.
+
+Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "sourceClass": "Carrito", "newName": "Renglones", "fields": ["cantidades"], "methods": ["agregar"],
+  "responsibility": "Conoce cuántas unidades de cada libro hay en el carrito." }
+```
+
+Respuesta:
+
+```json
+{ "op": "extractClass", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
+```
+
+#### replaceConditionalWithPolymorphism
+
+Reemplaza un condicional por tipo con un rol y una implementación por caso.
+
+Entrada: class - string - obligatorio; method - string - obligatorio; discriminator - string - obligatorio; roleName - string - opcional.
+
+Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Cajero", "method": "cobrar", "discriminator": "medio", "roleName": "MedioDePago" }
+```
+
+Respuesta:
+
+```json
+{ "op": "replaceConditionalWithPolymorphism", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
+```
+
+#### replacePrimitiveWithObject
+
+Reemplaza un campo primitivo por un value object.
+
+Entrada: class - string - obligatorio; field - string - obligatorio; valueObjectName - string - obligatorio; operatorMapping - {operador: selector} - opcional (p. ej. {"+": "sumar"}).
+
+Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Cantidad", "field": "unidades", "valueObjectName": "Unidades", "operatorMapping": {"+": "sumar"} }
+```
+
+Respuesta:
+
+```json
+{ "op": "replacePrimitiveWithObject", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
+```
+
+#### replaceTypeCodeWithState
+
+Reemplaza un campo código de tipo por un rol de estado.
+
+Entrada: class - string - obligatorio; field - string - obligatorio; stateRoleName - string - obligatorio.
+
+Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "SesionDeCarrito", "field": "estado", "stateRoleName": "EstadoDeSesion" }
+```
+
+Respuesta:
+
+```json
+{ "op": "replaceTypeCodeWithState", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
+```
+
+### Control
+
+#### validateSession
+
+Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin comportamiento, roles con menos de 2 implementadores (salvo puertos aprobados) o clases que no cumplen las reglas.
+
+Entrada: ninguna ({}).
+
+Salida: ok con touched (clases tocadas) y session: "closed"; o rejected con PRECONDITION_FAILED (INCOMPLETE_CONCEPT) o SINGLE_IMPLEMENTOR_ROLE en violations.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{}
+```
+
+Respuesta:
+
+```json
+{ "op": "validateSession", "status": "ok", "touched": ["...Cajero", "...Carrito", "...Catalogo", ..., "...ValeDeRegalo"], "session": "closed" }
+```
+
+#### escalate
+
+Pide revisión humana cuando el protocolo no alcanza. Registra la propuesta y no toca código.
+
+Entrada:
+- reason - string - obligatorio - por qué hace falta.
+- proposedChange - string - obligatorio - qué cambio propone.
+
+Salida: applied con otra forma: file (`.oop-protocol/escalations/<utc>-<opId>.json`, con `status: "pending"`) y opId. Rechazo típico: INVALID_INPUT (texto vacío, largo o con caracteres de control).
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "reason": "Hace falta notificar cada venta a contabilidad y el puerto Notificador no está aprobado.",
+  "proposedChange": "Agregar Notificador a roles.approvedPorts y definir el rol con avisarVenta(Dinero importe)." }
+```
+
+Respuesta:
+
+```json
+{ "op": "escalate", "status": "applied", "file": ".oop-protocol/escalations/20261211T203443Z-3c2f41ce-....json", "opId": "3c2f41ce-..." }
+```
+
+#### requestApproval
+
+Pide un permiso: una excepción a una regla, para un objetivo, un puerto aprobado o una clase de frontera. Nunca concede por sí misma: rige solo si el usuario lo confirma en el diálogo del cliente o con approve en la terminal.
+
+Entrada:
+- kind - exception | port | boundaryClass - obligatorio - qué se pide.
+- rule - string - opcional; se usa con exception - regla a exceptuar.
+- target - string - opcional; se usa con exception - Clase o Clase#miembro.
+- name - string - opcional; se usa con port y boundaryClass - nombre simple del tipo.
+- justification - string - obligatorio - no vacío, hasta 500 caracteres.
+
+Salida: {op, status, id, kind}; status es approved, rejected, cancelled, already_approved o pending. Con pending (cliente sin elicitation), crea `.oop-protocol/approvals/pending/<id>.json` y agrega instrucciones. Una entrada inválida responde rejected con INVALID_INPUT.
+
+Ejemplo (PasarelaDePagos ya está en `roles.approvedPorts`; respuesta según el código, no ejecutada):
+
+Solicitud:
+
+```json
+{ "kind": "port", "name": "PasarelaDePagos", "justification": "Adaptador de cobro externo del PSP." }
+```
+
+Respuesta:
+
+```json
+{ "op": "requestApproval", "status": "already_approved", "id": "...", "kind": "port" }
+```
+
+## Qué queda fuera del servidor
+
+- Código fuera del dominio, como adaptadores, infraestructura y la traducción de ids externos a objetos. Lo escribe el agente con sus herramientas normales.
+- Tests y commits. Los hacen el usuario, el IDE o el CI.
+- Config protegida: reglas, umbrales y excepciones. Solo la edita un humano.
+- CI. El comando `java -jar oopprotocol.jar check` vuelve a validar todo el dominio y falla si algo no cumple.
+
+Más detalle y ejemplos de cada operación: [OPERACIONES.md](OPERACIONES.md).
