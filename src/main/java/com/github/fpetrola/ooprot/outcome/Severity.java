@@ -1,4 +1,4 @@
-package com.github.fpetrola.ooprot.rules;
+package com.github.fpetrola.ooprot.outcome;
 
 /**
  * Qué tan fuerte es una violación (mcp1.md, "Validación"): un error bloquea la operación; una

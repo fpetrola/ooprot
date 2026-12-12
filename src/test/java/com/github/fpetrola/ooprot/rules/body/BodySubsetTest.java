@@ -75,8 +75,8 @@ class BodySubsetTest {
         "new Thread(() -> { }).start(); return monto;                                      | CONCURRENCY",
         "synchronized (this) { return monto; }                                             | CONCURRENCY",
         "java.util.concurrent.Executors.newSingleThreadExecutor(); return monto;           | CONCURRENCY",
-        "return null;                                                                      | NULL_RETURN",
-        "java.util.function.Supplier<Dinero> nada = () -> null; return monto;              | NULL_RETURN",
+        "return null;                                                                      | NULL_VALUE",
+        "java.util.function.Supplier<Dinero> nada = () -> null; return monto;              | NULL_VALUE",
         "return new Dinero(java.util.UUID.randomUUID().hashCode());                        | STATIC_CALL",
         "return new Dinero(java.nio.file.Files.exists(java.nio.file.Path.of(\"x\")) ? 1 : 0); | STATIC_CALL",
         "return new Dinero(java.util.concurrent.ThreadLocalRandom.current().nextInt());    | CONCURRENCY"
@@ -99,11 +99,13 @@ class BodySubsetTest {
         "new java.util.Timer().cancel(); return monto;                                                  | CONCURRENCY",
         "java.util.List.of(monto).parallelStream().count(); return monto;                               | CONCURRENCY",
         "try { wait(); } catch (InterruptedException e) { } return monto;                               | CONCURRENCY",
-        "return (null);                                                                                 | NULL_RETURN",
-        "return medio == null ? null : monto;                                                           | NULL_RETURN",
-        "Dinero d = null; return d;                                                                     | NULL_RETURN",
-        "return java.util.Optional.<Dinero>empty().orElse(null);                                        | NULL_RETURN",
-        "java.util.function.Supplier<Dinero> s = () -> { Dinero d = null; return d; }; return monto;    | NULL_RETURN"
+        "return (null);                                                                                 | NULL_VALUE",
+        "return medio == null ? null : monto;                                                           | NULL_VALUE",
+        "Dinero d = null; return d;                                                                     | NULL_VALUE",
+        "return java.util.Optional.<Dinero>empty().orElse(null);                                        | NULL_VALUE",
+        "java.util.function.Supplier<Dinero> s = () -> { Dinero d = null; return d; }; return monto;    | NULL_VALUE",
+        // arrastre de la Fase 3: sin retorno también es un valor nulo (el subcódigo era NULL_RETURN)
+        "Dinero d = java.util.Optional.<Dinero>empty().orElse(null); return d != null ? monto : monto; | NULL_VALUE"
     })
     void rechazaReferenciasYMensajesDeApisProhibidasYNullDisfrazado(String cuerpo, String subcodigo) {
         assertThat(codigos(violaciones(cajeroCon(cuerpo)))).contains("BODY_SUBSET/" + subcodigo);
@@ -191,6 +193,79 @@ class BodySubsetTest {
                         """));
 
         assertThat(codigos(dominio.violaciones("Precio", regla))).contains("BODY_SUBSET/INSTANCEOF");
+    }
+
+    /** Arrastre de la Fase 3: el equals clásico con getClass() comparado con el del otro y el cast al propio tipo. */
+    @Test
+    void elEqualsClasicoConGetClassYCastAlPropioTipoSeAcepta() {
+        DominioDePrueba dominio = DominioDePrueba.con(raiz, Map.of("Medio", MEDIO, "Tarjeta", TARJETA, "Dinero", DINERO,
+                "Precio", """
+                        public final class Precio {
+                            private final int monto;
+
+                            public Precio(int monto) {
+                                this.monto = monto;
+                            }
+
+                            public Precio doble() {
+                                return new Precio(monto * 2);
+                            }
+
+                            @Override
+                            public boolean equals(Object otro) {
+                                if (this == otro) {
+                                    return true;
+                                }
+                                if (otro == null || getClass() != otro.getClass()) {
+                                    return false;
+                                }
+                                Precio precio = (Precio) otro;
+                                return monto == precio.monto;
+                            }
+
+                            @Override
+                            public int hashCode() {
+                                return monto;
+                            }
+                        }
+                        """));
+
+        assertThat(codigos(dominio.violaciones("Precio", com.github.fpetrola.ooprot.rules.Profile.DOMAIN
+                .rulesWith(DominioDePrueba.PERFIL)))).isEmpty();
+    }
+
+    @Test
+    void elEqualsClasicoQueCasteaAOtroTipoSigueRechazado() {
+        DominioDePrueba dominio = DominioDePrueba.con(raiz, Map.of("Medio", MEDIO, "Tarjeta", TARJETA, "Dinero", DINERO,
+                "Precio", """
+                        public final class Precio {
+                            private final int monto;
+
+                            public Precio(int monto) {
+                                this.monto = monto;
+                            }
+
+                            public Precio doble() {
+                                return new Precio(monto * 2);
+                            }
+
+                            @Override
+                            public boolean equals(Object otro) {
+                                if (otro == null || getClass() != otro.getClass()) {
+                                    return false;
+                                }
+                                Tarjeta tarjeta = (Tarjeta) otro;
+                                return tarjeta.equals(this);
+                            }
+
+                            @Override
+                            public int hashCode() {
+                                return monto;
+                            }
+                        }
+                        """));
+
+        assertThat(codigos(dominio.violaciones("Precio", regla))).contains("BODY_SUBSET/CAST");
     }
 
     @Test

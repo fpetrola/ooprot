@@ -56,13 +56,34 @@ public final class RuleVerdict {
 
     /**
      * Lo que este veredicto agrega respecto de uno anterior de la misma clase: las violaciones que no
-     * estaban (misma regla, subcódigo y miembro) y el símbolo sin resolver solo si antes resolvía todo.
+     * estaban, contadas (cada hallazgo anterior cubre uno solo; ver {@link Violation#sameFindingAs}), y el
+     * símbolo sin resolver salvo que antes no resolviera la misma expresión (D-067).
      * Es lo que una escritura introduce en una clase que no tocó (D-051).
      */
     public RuleVerdict introducedSince(RuleVerdict earlier) {
-        return new RuleVerdict(violations.stream()
-                .filter(violation -> earlier.violations.stream().noneMatch(violation::sameFindingAs)).toList(),
-                earlier.unresolved.isPresent() ? Optional.empty() : unresolved);
+        List<Violation> pending = new ArrayList<>(earlier.violations);
+        List<Violation> introduced = new ArrayList<>();
+        for (Violation violation : violations) {
+            Optional<Violation> same = pending.stream().filter(violation::sameFindingAs).findFirst();
+            same.ifPresentOrElse(pending::remove, () -> introduced.add(violation));
+        }
+        return new RuleVerdict(introduced, unresolved.filter(symbol -> earlier.unresolved
+                .filter(symbol::sameSymbolAs).isEmpty()));
+    }
+
+    /**
+     * Las mismas violaciones, con las que ya estaban en {@code earlier} marcadas como deuda anterior
+     * ({@link Violation#asPreexistingDebt()}): para las clases que la escritura toca.
+     */
+    public RuleVerdict markingPreexistingFrom(RuleVerdict earlier) {
+        List<Violation> pending = new ArrayList<>(earlier.violations);
+        List<Violation> marked = new ArrayList<>();
+        for (Violation violation : violations) {
+            Optional<Violation> same = pending.stream().filter(violation::sameFindingAs).findFirst();
+            same.ifPresent(pending::remove);
+            marked.add(same.isPresent() ? violation.asPreexistingDebt() : violation);
+        }
+        return new RuleVerdict(marked, unresolved);
     }
 
     /** Solo las violaciones sobre una clase (nombre calificado). */
@@ -114,6 +135,11 @@ public final class RuleVerdict {
         unresolved.ifPresent(e -> {
             throw e.asRejection();
         });
+    }
+
+    /** Las violaciones que no bloquean (advertencias y revisiones humanas), para {@code signals[]} de una escritura aplicada. */
+    public List<Rejection> signals() {
+        return violations.stream().filter(violation -> !violation.blocks()).map(Violation::asRejection).toList();
     }
 
     /** Si alguna violación bloquea (o hay un rechazo al final), rechaza con todas, en orden, y el final. */

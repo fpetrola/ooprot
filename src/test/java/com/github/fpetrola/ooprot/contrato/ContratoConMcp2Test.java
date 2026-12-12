@@ -17,21 +17,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
 import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.fixture.Dominios;
 import com.github.fpetrola.ooprot.fixture.Respuesta;
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.pipeline.WritePipeline;
 import com.github.fpetrola.ooprot.rules.Profile;
+import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Test de contrato (plan, Fase 2): las respuestas de las consultas coinciden en forma con los
- * ejemplos JSON de {@code wiki/mcp2.md}. Se toma de cada sección la solicitud y la respuesta de
+ * Test de contrato (plan, Fases 2 y 4): las respuestas de las consultas y de las escrituras de
+ * modelado y comportamiento coinciden en forma con los ejemplos JSON de {@code wiki/mcp2.md}. Se toma de cada sección la solicitud y la respuesta de
  * ejemplo, se quitan las elisiones ({@code ...}) y se verifica que la respuesta real tenga cada campo
  * del ejemplo con el mismo tipo JSON, recursivamente; {@code op} y {@code status} tienen que ser iguales.
  */
@@ -42,7 +45,10 @@ class ContratoConMcp2Test {
     private static final Pattern ELISION = Pattern.compile(",\\s*\\.\\.\\.(?=\\s*[}\\]])");
 
     private final JsonMapper json = JsonMapper.builder().build();
-    private final OperationCatalog catalogo = OperationCatalog.standard(Profile.DOMAIN.rulesWith(RuleSettings.defaults()));
+    private static final RuleSet REGLAS = Profile.DOMAIN.rulesWith(RuleSettings.defaults());
+
+    private final OperationCatalog catalogo = OperationCatalog.production(REGLAS,
+            new WritePipeline(new InMemoryCompiler(), REGLAS));
 
     @TempDir
     Path raiz;
@@ -90,6 +96,112 @@ class ContratoConMcp2Test {
         assertThat(real.path("smells")).isEqualTo(ejemplo.respuesta().path("smells"));
     }
 
+    // --- Fase 4: los cuatro ejemplos de modelado y comportamiento y el rechazo FEATURE_ENVY de "Cómo funciona" ---
+
+    @Test
+    void defineValueObjectTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace modelado = dominio("contrato-modelado")) {
+            Ejemplo ejemplo = ejemploDe("defineValueObject");
+            JsonNode real = responderEn(modelado, "defineValueObject", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+        }
+    }
+
+    @Test
+    void defineConceptTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace modelado = dominio("contrato-modelado")) {
+            responderEn(modelado, "defineValueObject", ejemploDe("defineValueObject").solicitud(), true);
+            Ejemplo ejemplo = ejemploDe("defineConcept");
+            JsonNode real = responderEn(modelado, "defineConcept", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+        }
+    }
+
+    @Test
+    void defineMessageTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace modelado = dominio("contrato-modelado")) {
+            responderEn(modelado, "defineValueObject", ejemploDe("defineValueObject").solicitud(), true);
+            responderEn(modelado, "defineConcept", ejemploDe("defineConcept").solicitud(), true);
+            responderEn(modelado, "defineValueObject", json.readTree("""
+                    { "name": "Cantidad", "fields": [{ "name": "unidades", "type": "int" }], "invariants": ["unidades > 0"],
+                      "operations": [{ "selector": "totalPara", "params": [{ "name": "precio", "type": "Dinero" }],
+                        "returnType": "Dinero",
+                        "body": "Dinero total = Dinero.CERO; for (int vez = 0; vez < unidades; vez++) { total = total.sumar(precio); } return total;" }] }
+                    """), true);
+            responderEn(modelado, "defineConcept", json.readTree("""
+                    { "name": "Carrito", "responsibility": "Junta los libros que un cliente quiere comprar.",
+                      "collaborators": [{ "name": "catalogo", "type": "Catalogo" },
+                                        { "name": "cantidades", "type": "Map<Libro, Cantidad>", "internal": true }],
+                      "messages": [{ "selector": "agregar", "params": ["Libro", "Cantidad"], "returnType": "void",
+                                     "body": "cantidades.put(libro, cantidad);" }] }
+                    """), true);
+            Ejemplo ejemplo = ejemploDe("defineMessage");
+            JsonNode real = responderEn(modelado, "defineMessage", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+        }
+    }
+
+    @Test
+    void addCollaboratorTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace colaborador = dominio("contrato-colaborador")) {
+            Ejemplo ejemplo = ejemploDe("addCollaborator");
+            JsonNode real = responderEn(colaborador, "addCollaborator", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+        }
+    }
+
+    @Test
+    void elRechazoPorEnvidiaTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace envidia = dominio("contrato-envidia")) {
+            JsonNode real = responderEn(envidia, "defineMessage", json.readTree("""
+                    { "class": "Cajero", "selector": "total", "params": ["Carrito"], "returnType": "Dinero", "visibility": "public",
+                      "body": "return carrito.subtotal().sumar(carrito.impuestos()).sumar(carrito.envio()).sumar(carrito.recargo());" }
+                    """), false);
+            JsonNode ejemplo = bloqueCon("\"rule\": \"FEATURE_ENVY\"");
+
+            assertThat(diferenciasDeForma(ejemplo, real, "$")).isEmpty();
+            assertThat(real.path("rule")).isEqualTo(ejemplo.path("rule"));
+            assertThat(real.path("reason")).isEqualTo(ejemplo.path("reason"));
+            assertThat(real.path("evidence").get(0).path("ATFD")).isEqualTo(ejemplo.path("evidence").get(0).path("ATFD"));
+            assertThat(real.path("evidence").get(0).path("LAA")).isEqualTo(ejemplo.path("evidence").get(0).path("LAA"));
+            assertThat(real.path("required").asString()).contains("defineMessage(Carrito, 'total'");
+            assertThat(real.path("not_valid").toString()).contains(ejemplo.path("not_valid").get(0).asString(),
+                    ejemplo.path("not_valid").get(1).asString());
+        }
+    }
+
+    private Workspace dominio(String nombre) throws IOException {
+        return Workspace.at(new Dominios(Files.createTempDirectory(raiz, nombre)).con(nombre));
+    }
+
+    private JsonNode responderEn(Workspace destino, String operacion, JsonNode solicitud, boolean exito) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> argumentos = json.convertValue(solicitud, Map.class);
+        Respuesta respuesta = Respuesta.de(catalogo.named(new OperationId(operacion)).orElseThrow()
+                .execute(destino, new OperationRequest(argumentos)));
+        assertThat(respuesta.exito()).as("respuesta de " + operacion + ": " + respuesta.campos()).isEqualTo(exito);
+        return json.valueToTree(respuesta.campos());
+    }
+
+    /** El bloque JSON de mcp2.md que contiene el texto dado (los ejemplos fuera de las secciones de operación). */
+    private JsonNode bloqueCon(String texto) throws IOException {
+        Matcher bloques = BLOQUE_JSON.matcher(Files.readString(MCP2));
+        while (bloques.find()) {
+            if (bloques.group(1).contains(texto)) {
+                return json.readTree(ELISION.matcher(bloques.group(1)).replaceAll(""));
+            }
+        }
+        throw new AssertionError("mcp2.md no tiene un bloque JSON con " + texto);
+    }
+
     private JsonNode responder(String operacion, JsonNode solicitud) {
         @SuppressWarnings("unchecked")
         Map<String, Object> argumentos = json.convertValue(solicitud, Map.class);
@@ -108,10 +220,11 @@ class ContratoConMcp2Test {
         }
         if (ejemplo.isObject()) {
             for (String campo : ejemplo.propertyNames()) {
-                if (!real.has(campo)) {
+                String presente = campoReal(real, campo);
+                if (presente == null) {
                     diferencias.add(ruta + "." + campo + ": falta");
                 } else {
-                    diferencias.addAll(diferenciasDeForma(ejemplo.path(campo), real.path(campo), ruta + "." + campo));
+                    diferencias.addAll(diferenciasDeForma(ejemplo.path(campo), real.path(presente), ruta + "." + campo));
                 }
             }
             if (ruta.equals("$")) {
@@ -132,6 +245,21 @@ class ContratoConMcp2Test {
             }
         }
         return diferencias;
+    }
+
+    /**
+     * El campo de la respuesta real que corresponde al del ejemplo; un campo abreviado {@code "...Catalogo"}
+     * (un nombre calificado elidido) corresponde al que termina en {@code .Catalogo}.
+     */
+    private static String campoReal(JsonNode real, String campo) {
+        if (real.has(campo)) {
+            return campo;
+        }
+        if (campo.startsWith("...")) {
+            String sufijo = "." + campo.substring(3);
+            return real.propertyNames().stream().filter(nombre -> nombre.endsWith(sufijo)).findFirst().orElse(null);
+        }
+        return null;
     }
 
     private static JsonNode conNombre(JsonNode clases, String nombre) {

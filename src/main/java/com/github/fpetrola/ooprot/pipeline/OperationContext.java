@@ -3,9 +3,11 @@ package com.github.fpetrola.ooprot.pipeline;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -126,19 +128,27 @@ final class OperationContext<I> {
     }
 
     /**
-     * Las reglas sobre la foto resultante: las clases que toca el cambio y las que dependen de ellas, y
-     * las reglas del dominio entero en lo que dicen de esas clases (una violación preexistente en otra
-     * parte del dominio no bloquea esta escritura). Si todo resolvió y alguna violación bloquea, rechaza; si algo no
+     * Las reglas sobre la foto resultante: las clases que toca el cambio tienen que quedar bien; de las que
+     * las nombran o dependen de ellas solo cuenta lo que el cambio introduce (D-051, D-068: la deuda
+     * preexistente de una clase no tocada no bloquea); y las reglas del dominio entero en lo que dicen de
+     * esas clases (una violación preexistente en otra parte del dominio no bloquea esta escritura). Si todo resolvió y alguna violación bloquea, rechaza; si algo no
      * resolvió, el veredicto espera a javac (D-042). Las reglas no miran la foto de partida.
      */
     void checkWith(RuleSet rules) {
-        Map<String, RuleVerdict> affected = after.inspectAffected(changes, rules::evaluate);
-        Map<String, RuleVerdict> dependents = after.inspectContractDependents(before, changes, rules::evaluate);
-        Map<String, RuleVerdict> previously = before.inspectQualified(dependents.keySet(), rules::evaluate);
-        dependents.forEach((qualified, found) -> verdict = verdict.plus(
+        Map<String, RuleVerdict> touched = after.inspectTouched(changes, rules::evaluate);
+        Map<String, RuleVerdict> mentioning = after.inspectMentioning(changes, rules::evaluate);
+        Map<String, RuleVerdict> untouched = new LinkedHashMap<>(mentioning);
+        untouched.putAll(after.inspectContractDependents(before, changes, rules::evaluate));
+        Set<String> evaluatedBefore = new LinkedHashSet<>(untouched.keySet());
+        evaluatedBefore.addAll(touched.keySet());
+        Map<String, RuleVerdict> previously = before.inspectQualified(evaluatedBefore, rules::evaluate);
+        untouched.forEach((qualified, found) -> verdict = verdict.plus(
                 found.introducedSince(previously.getOrDefault(qualified, RuleVerdict.clean()))));
-        verdict = verdict.plus(RuleVerdict.combining(affected.values()))
-                .plus(after.inspectModel(rules::evaluateModel).aboutAny(affected.keySet()));
+        Set<String> affected = new LinkedHashSet<>(touched.keySet());
+        affected.addAll(mentioning.keySet());
+        verdict = verdict.plus(RuleVerdict.combining(touched.entrySet().stream().map(entry -> entry.getValue()
+                        .markingPreexistingFrom(previously.getOrDefault(entry.getKey(), RuleVerdict.clean()))).toList()))
+                .plus(after.inspectModel(rules::evaluateModel).aboutAny(affected));
         verdict.enforceBeforeCompiling();
     }
 
@@ -159,7 +169,7 @@ final class OperationContext<I> {
     }
 
     private Applied applied() {
-        return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings);
+        return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings, verdict.signals());
     }
 
     private Map<String, Map<String, Object>> metricsOf(DomainSnapshot snapshot, TypeInspector<Map<String, Object>> metrics) {

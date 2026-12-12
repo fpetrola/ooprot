@@ -613,3 +613,146 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   - **`BODY_SUBSET`** pasa a ser también `ClassRule` (registrada una vez en cada familia; `RuleSet.forEachRule` no la repite): un tipo que extiende o implementa una API prohibida (`Thread`, `TimerTask`...), un método `synchronized`, un `import static` de una API prohibida (E-060) y un segundo tipo de primer nivel (`SECONDARY_TYPE`). En los cuerpos decide por el **tipo que declara** cada método invocado o referido, de instancia o estático (`metodo.invoke(x)`, `tipo.isInstance(x)`, `ejecutor.submit(...)`, `System::exit`, `Object::getClass`, `Thread::new`), por el tipo creado y sus ancestros (`new Hilo()`, `new Timer()`), por los campos estáticos de esas APIs (`System.out`), `wait`/`notify`/`notifyAll`, `parallelStream`/`parallel` (E-054, E-055, E-056). `CONCURRENCY` incluye `Timer`, `TimerTask` y `ThreadGroup`; `SYSTEM`, `Process` y `ProcessHandle`. Un literal `Foo.class` de un enum del dominio pasado a `EnumMap`/`EnumSet` no es reflexión. `NULL_RETURN` ve `(null)`, una rama de ternario, una local que guarda `null` y `orElse(null)` (E-057). La exención de `equals(Object)` (E-058) exige que solo compare (sin asignaciones, incrementos, creaciones ni mensajes que no sean de comparar) y que la pregunta de tipo sea por el propio tipo.
   - **`PRIMITIVE_COLLABORATOR`**: un tipo crudo (`List`, `Map`) o con comodín sin cota (`List<?>`) cuenta como colección de `Object` (E-061) y un tipo que extiende una colección o un mapa del JDK se rechaza con `COLLECTION_SUPERTYPE` (E-063).
 - **Consecuencias**: lo fijan `NamingTest`, `BodySubsetTest` y `PrimitiveCollaboratorTest` (sección de la revisión de la Fase 3). D-050 sigue valiendo con estos refinamientos.
+
+## D-056 — Parámetros estructurados de las operaciones de modelado
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Contexto**: las operaciones de la Fase 4 reciben listas de objetos (`fields`, `collaborators`, `messages`, `operations`, `constants`, `factories`) y mapas (`constructorArgs`); `ParameterSpec` solo describía textos.
+- **Decisión**: `ParameterSpec` describe objetos, listas de objetos y mapas (con su esquema JSON para `tools/list`) y `OperationRequest` los lee con rechazos `INVALID_INPUT` que nombran el argumento (`fields[1].type`). Cada pieza de código pasa por `SnippetParser`: `typeName`, `returnType` (admite `void`), `variableName`, `expression`, `condition` (forma booleana, `BooleanShape`), `methodBody` y `responsibility` (una línea, sin `*/`, sin escapes unicode ni caracteres de control, ≤ 500 caracteres). Un parámetro de mensaje es `"Libro"` (nombre derivado: `libro`) o `{"name", "type"}`.
+- **Consecuencias**: no hay inyección por ningún campo (lo fijan `SnippetParserTest` y los tests de cada operación); los cuerpos generados pasan por todas las reglas en la etapa `rules`.
+
+## D-057 — Imports completados por el servidor y edición de cualquier tipo
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Contexto**: los fragmentos usan nombres simples (`BigDecimal`, `Map<Libro, Dinero>`); pedirle a la LLM los imports abre otra puerta de entrada de código.
+- **Decisión**: `workspace.MissingImports` agrega, al crear o editar un archivo, el import de cada nombre simple usado y no declarado: primero tipos del dominio de otros subpaquetes, después `java.util`, `java.math`, `java.time`, `java.util.function` y `java.util.stream` (por el classloader de la plataforma). `DomainSnapshot.newClass` crea en un subpaquete gobernado (si no, `PACKAGE_OUTSIDE_DOMAIN`); `DomainSnapshot.edit` recibe un `Consumer<TypeDeclaration<?>>`, así que `defineMessage` agrega mensajes a records y enums. Toda impresión de un archivo existente pasa por `DomainType.editedWith` (D-052). `ChangeSet.followedBy` encadena cambios de varios archivos (la última versión gana, orden por ruta).
+- **Consecuencias**: un nombre ambiguo (dos tipos con el mismo nombre simple) lo sigue rechazando javac o `UNIQUE_SIMPLE_NAMES`.
+
+## D-058 — Accesores disfrazados en las métricas (E-026 a E-033)
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Contexto**: D-036 solo reconocía `return f;` y `this.f = p;`; los getters con paréntesis, parámetros ignorados, variable intermedia, envoltorio o campo heredado escapaban de ATFD y WOC.
+- **Decisión**: un getter es un método cuyo cuerpo es `return E;` o `T v = E; return v;` con `E` un campo propio, componente de record o campo de instancia heredado (con fuente), envuelto o no por `TrivialWrapper` (paréntesis, casts, `x+0`, `x*1`, `""+x`, `Objects.requireNonNull`, `Optional.of/ofNullable`, `List/Set/Map.copyOf`, `Collections.unmodifiable*`, `new ArrayList<>(x)`, `x.clone()`, `x.get(literal)`), con parámetros sin uso. Un setter solo asigna parámetros (envueltos trivialmente) a campos con `=`, y puede terminar en `return this;`. `+=` acumula: es comportamiento. Un getter delegado (`return carrito.total();`) es un mensaje y no un accesor (E-033 queda abierta). `defineMessage` y los mensajes de `defineConcept`/`defineValueObject` rechazan un accesor con `PRECONDITION_FAILED/ACCESSOR` antes de generar.
+- **Consecuencias**: E-026 a E-030 y E-032 bloqueadas, E-031 parcial. Lo fijan `AccesoresDisfrazadosTest` y `DefineMessageTest`.
+
+## D-059 — Value objects generados por el servidor
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Decisión**: `defineValueObject` genera una clase `final` con campos `private final`, un constructor que valida cada invariante (`if (!(inv)) { throw new IllegalArgumentException("Dinero: no se cumple inv"); }`), `equals` con patrón (`objeto instanceof Dinero comparado && Objects.equals(this.f, comparado.f)`) y `hashCode` con `Objects.hash`, constantes `public static final` (`[A-Z][A-Z0-9_]*`) y fábricas estáticas. Un campo de tipo mutable (colecciones, arreglos, `Date`, `StringBuilder`...) o una operación que asigna o incrementa un campo es `PRECONDITION_FAILED/MUTABLE_VO_FIELD`. La invariante pasa por `SnippetParser.condition`.
+- **Consecuencias**: la LLM no escribe `equals`/`hashCode` (no hay lugar para esconder preguntas de tipo, E-058). Lo fija `DefineValueObjectTest` y `escenarios/operaciones/defineValueObject`.
+
+## D-060 — Catálogo de producción con las operaciones de escritura
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Decisión**: `operation.WritePublisher` (`<I> Operation publish(WriteOperation<I>)`) separa la publicación del pipeline: `OperationCatalog.production(RuleSet, WritePublisher)` agrega `defineConcept`, `defineValueObject`, `addCollaborator` y `defineMessage` al catálogo estándar; `WritePipeline` implementa `WritePublisher` y `cli.ServeCommand` arma el catálogo de producción (D-025). `operation` sigue sin depender de `pipeline`.
+- **Consecuencias**: `tools/list` del jar publica las cuatro operaciones; no hay escritura libre. Lo fijan `OperationCatalogTest`, `MainTest` y `DependenciasEntrePaquetesTest`.
+
+## D-061 — Umbrales de Lanza y Marinescu calibrados con el corpus (P-10)
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Decisión**: los umbrales viven en la config protegida (`rules.featureEnvy`, `rules.godClass`, `rules.dataClass`, `rules.antiFragmentation`), con los valores de *Object-Oriented Metrics in Practice* y las cotas del corpus: FEW = 2 para la envidia (ATFD > 2, FDP ≤ 2), LAA < 1/3; `GOD_CLASS` con ATFD > 5 (FEW de clase), WMC ≥ 47 (VERY HIGH) y TCC < 1/3; `DATA_CLASS` con WOC < 1/3 y (datos públicos > 2 y WMC < 31) o (datos públicos > 5 y WMC < 47); `ANTI_FRAGMENTATION` admite hasta 2 privados triviales usados una vez. Las fracciones se escriben como `1/3` o decimales en (0, 1].
+- **Calibración**: `CalibracionConElCorpusTest` corre las cuatro reglas sobre todos los dominios legítimos de `dominios/` y los `dominio/`/`esperado/` de los escenarios (más de 20 dominios, incluido el recorrido de TusLibros): ningún hallazgo. Quedan fuera los dominios armados con deuda a propósito (`metricas`, `contrato-envidia` y los dominios iniciales de los escenarios de las reglas de diseño). Los efectos de D-049 (WMC con anidados, constructores e inicializadores) no adelantaron `GOD_CLASS` en el corpus.
+- **Consecuencias**: `GOD_CLASS` exige las tres condiciones; su evasión más barata es E-044.
+
+## D-062 — Envidia transitiva y proveedor dominante (E-040, E-042)
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Decisión**: el ATFD, el LAA y el FDP con que se juzga la envidia de un método incluyen los datos que leen los métodos propios que llama, transitivamente (`metrics.OwnCallClosure`); el JSON de métricas sigue informando los valores propios del método. Además de "ATFD > FEW con FDP ≤ FEW", es envidia un proveedor del que se leen más de FEW datos aunque haya otros (`dominantProvider`). La evidencia sigue la forma de mcp2.md (`class`, `method`, `LAA`, `ATFD`, `FDP`, `provider`, `foreignData`) y el `required` nombra `defineMessage` sobre la clase dueña de los datos (y `moveMethod` cuando exista).
+- **Consecuencias**: E-040 y E-042 bloqueadas; E-041 (subir el LAA con lecturas propias) sigue abierta, y la evasión más barata de la regla es pasar los datos como parámetros sueltos (E-015).
+
+## D-063 — `DATA_CLASS` sobre la interfaz efectiva (E-045, E-046, E-065)
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Decisión**: la interfaz de una clase es todo lo no privado (métodos y campos de instancia), no solo lo `public` (E-045). WOC = métodos funcionales / interfaz; un método que solo devuelve constantes no es funcional (E-046 en parte). Solo se juzgan conceptos (los value objects y los roles exponen datos por diseño). Un campo de instancia no privado en un concepto o value object es `DATA_CLASS/PUBLIC_FIELD`, determinista (E-065 en parte).
+- **Consecuencias**: queda abierta una operación trivial sobre un dato (cuenta como funcional).
+
+## D-064 — Blanqueo del extraño por métodos propios en `LAW_OF_DEMETER` (E-049, E-069)
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Contexto**: el plan proponía cerrar E-049 y E-069 con `FEATURE_ENVY`; pero son procedencias y `LAW_OF_DEMETER` ya sigue la procedencia (D-050, D-054), de forma determinista.
+- **Decisión**: en `rules.body.MessageSend`, el resultado de un mensaje a sí mismo vale lo peor de lo que devuelve el método propio (fuera de lambdas anidadas, con corte de recursión); un parámetro de método vale lo peor de lo que le pasan las llamadas propias a ese método en su tipo; el parámetro de una lambda que va a un método propio vale lo peor de los demás argumentos de la llamada. El método propio se identifica por nombre y aridad en el tipo (con sobrecargas, por el solver).
+- **Consecuencias**: E-049 y E-069 bloqueadas en `LAW_OF_DEMETER` (desvío respecto del plan, que las asignaba a `FEATURE_ENVY`). La evasión que queda es pasarle el extraño a otro objeto (E-071). Un método propio que recibe campos o parámetros propios sigue siendo amigo (`LawOfDemeterTest.unMetodoPropioQueRecibeParametrosYCamposPropiosSigueSiendoAmigo`).
+
+## D-065 — E-070 evaluada junto con `GOD_CLASS`
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Decisión**: no se agrega una regla estructural para E-070. Contar mensajes públicos o medir la cohesión no distingue de forma determinista un concepto con dos responsabilidades de uno con una responsabilidad rica (en el corpus, `Carrito` y `Catalogo` tienen varios mensajes y TCC bajo sin ser dos responsabilidades). `GOD_CLASS` la ve cuando la clase además es compleja y usa datos ajenos.
+- **Consecuencias**: E-070 sigue abierta; candidata para la Fase 8 con una heurística de `human_review`.
+
+## D-066 — Corrección del ejemplo `Catalogo` de mcp2.md
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Contexto**: el ejemplo de `defineConcept Catalogo` de mcp2.md no compilaba: `registrar` usaba `precio` sin declararlo como parámetro y `precio(Libro precio)` usaba `libro`, que no existía (corregido en la revisión de la Fase 4; la justificación anterior, "era un accesor del mapa interno", no era la razón).
+- **Decisión**: el ejemplo pasa a los mensajes `registrar(["Libro", {"name": "precio", "type": "Dinero"}])` y `precioDe(["Libro"])`, en `wiki/mcp2.md` y `wiki/OPERACIONES.md`. `ContratoConMcp2Test` y el recorrido de TusLibros usan la versión corregida.
+
+## D-067 — Arrastres de la Fase 3 en el motor
+
+- **Fecha**: 2026-12-12 (Fase 4)
+- **Decisión**:
+  - `NAMING/CONNECTOR`: después de "y la/las/los", un homógrafo de verbo que cierra la oración o va seguido de "de"/"del" es un sustantivo ("Calcula el total y la factura."); "y la envía al cliente" sigue siendo conector.
+  - `Violation.sameFindingAs` incluye la expresión y el tipo del receptor de la evidencia (no la línea) y `RuleVerdict.introducedSince` compara por cantidad de hallazgos; un símbolo sin resolver se compara por clase y expresión (`UnresolvedSymbolException.sameSymbolAs`).
+  - La sugerencia de `LAW_OF_DEMETER` apunta al tipo del colaborador directo del que sale el extraño (`rules.body.DirectCollaborator`), no al extraño.
+  - `BODY_SUBSET/NULL_RETURN` pasa a `NULL_VALUE`: también ve `orElse(null)` que no se devuelve.
+  - `map(Map.Entry::getKey).sorted((uno, otro) -> uno.ordenRespectoDe(otro))` resuelve: `metrics.StreamElement` sigue la cadena de un stream cuando el solver deja el elemento como variable de tipo, y una referencia a un método de instancia de un tipo que se encadena (`Map.Entry::getKey`) conserva la procedencia del stream.
+  - El `equals` clásico con `getClass()` y cast al propio tipo ya pasaba (D-055); quedan tests de regresión (`BodySubsetTest.elEqualsClasicoConGetClassYCastAlPropioTipoSeAcepta` y su vecino con cast a otro tipo).
+  - §5.3: `Severity` pasa a `outcome` y `Rejection.withSeverity` recibe el tipo; la sugerencia de `Violation` es un objeto (`Suggestion`); `InspectedType.declaration()` se reemplaza por mensajes (`isMain`, `simpleName`, `hasUnreadableLocalTypes`, `topLevelTypesInFile`, `staticImports`); las cadenas de `instanceof` de `MessageSend.kindOf`, `BodySubset.outsideSubset` e `InspectedType.collectBodiesOf` pasan a visitors. Quedan helpers `private static` en `rules/` y `metrics/` (unos 50, sobre todo en `BodySubset`, `DataAccesses` y `Lexicon`): se mueven a objetos cuando se toquen.
+- **Consecuencias**: lo fijan `NamingTest`, `RuleVerdictTest`, `LawOfDemeterTest`, `BodySubsetTest` y los tests de arquitectura.
+
+## D-068 — La deuda de una clase que solo nombra a la tocada no bloquea
+
+- **Fecha**: 2026-12-12 (Fase 4, prueba con el jar)
+- **Contexto**: la etapa `rules` evaluaba completas las clases tocadas y las que las nombran. Con las reglas de diseño, una clase heredada con deuda (un `Pedido` que es `DATA_CLASS` y nombra a `Carrito`) bloqueaba cualquier escritura sobre `Carrito`, aunque la escritura no empeorara a `Pedido`.
+- **Decisión**: las clases tocadas tienen que quedar bien (como antes); de las que las nombran sin ser tocadas, como de las dependientes por contrato (D-051), solo cuenta lo que la escritura introduce (`RuleVerdict.introducedSince`, contado y con la expresión en la clave, D-067). Las reglas de modelo siguen mirando las tocadas y las que las nombran.
+- **Consecuencias**: lo fija `DefineMessageTest.laDeudaPreexistenteDeUnaClaseQueSoloMencionaALaTocadaNoBloquea` (y su vecino: tocar la clase con deuda exige dejarla bien). Un cambio que hace que la clase que nombra empiece a violar (E-068) sigue bloqueando.
+
+## D-069 — Accesores por procedencia, no por forma (E-072 a E-074)
+
+- **Fecha**: 2026-12-12 (Fase 4, revisión)
+- **Contexto**: la revisión probó 54 getters disfrazados contra el jar (`rev/s4.py`) y pasaban 43: el accesor se reconocía por la forma (`return campo;`, una variable intermedia, un envoltorio trivial).
+- **Decisión**: un método no `void` es accesor si todo lo que devuelve proviene de un campo propio o es relleno neutro (literal o constante), con al menos un campo propio, sin importar las demás sentencias. `metrics.FieldProvenance` sigue alias locales (declarados, reasignados, `+=` fuera de bucles), ternarios, `switch`, `if`/`throw`, `try`/`finally`, `Supplier` locales, envoltorios (`Optional.of`, `List.of`, `Stream.of`, `Arrays.asList`, `Map.of`, `Objects.requireNonNull*`, `String.valueOf`, `Collections.unmodifiable*`, `copyOf`, `valueOf`), identidades neutras (`x + 0`, `x * 1`, `-(-x)`, `add(ZERO)`, `multiply(ONE)`, `negate().negate()`, `Math.max(x, x)`), vistas (`get`, `getFirst`, `orElseThrow`, `stream().toList()`, `entrySet`, `keySet`, `values`, `collect(toList())`, copias con `new ArrayList<>(campo)`), y `toString()`/`trim()`/`strip()`/`setScale`/`xxxValue`. Un valor elegido por un `if` dentro de un bucle es una búsqueda y no un getter; un parámetro no es relleno. Calcular un valor nuevo con el campo (`monto.multiply(cantidad)`, `catalogo.precioDe(libro)`, `cantidades.get(libro)`) es comportamiento. Se aplica a `ACCESSOR` (`defineMessage`, `defineConcept`, `defineValueObject`) y a las métricas (WOC, interfaz efectiva de `DATA_CLASS`, ATFD de los emisores).
+- **Desvíos**: el pedido era "algún valor que devuelve proviene de un campo propio"; se tomó "todos" (con relleno neutro), porque "alguno" convertía en getter a `return existe ? campo : otro.calcular()`. `catalogo != null ? catalogo : porDefecto` (con parámetro) queda abierto en E-072. La procedencia vive en `metrics` y no reusa `rules.body.MessageSend` porque `metrics` no puede depender de `rules` (`DependenciasEntrePaquetesTest`).
+- **Consecuencias**: lo fijan `AccesoresDisfrazadosTest` (71 casos), `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa` (48 formas de `s4.py`), `DefineMessageTest.calcularConElCampoNoEsUnGetter` y `DefineConceptTest.unaOrdenAnemicaConGettersPorAliasNoSePuedeGenerar` (`s6.py`). La calibración del corpus no cambió.
+
+## D-070 — Entradas de `addCollaborator` y de `defineValueObject` más estrictas (E-079, E-080)
+
+- **Fecha**: 2026-12-12 (Fase 4, revisión)
+- **Decisión**:
+  - `null` en `constructorArgs` o en `initial`, en cualquier lugar de la expresión (paréntesis, cast, ternario, argumento de una llamada), es `INVALID_INPUT/NULL_VALUE` (`SnippetParser.nonNullExpression`).
+  - `addCollaborator` busca construcciones de la clase en todo `src/` (la aplicación y los tests, solo lectura: `workspace.OutsideSources`). Un `new Clase(` o `Clase::new` fuera del paquete de dominio es `PRECONDITION_FAILED/CONSTRUCTION_OUTSIDE_DOMAIN` con los `archivo:línea`; en el dominio, un `Clase::new`, una subclase anónima o una subclase con `super(...)` es `PRECONDITION_FAILED/UNSUPPORTED_CONSTRUCTION` con los sitios (antes era `COMPILE_FAILED`). Fuera del dominio se compara por nombre simple, sin resolver (falla cerrado).
+  - `MUTABLE_VO_FIELD` decide por lista de permitidos sobre el tipo escrito: primitivos y envoltorios, `String`, `BigDecimal`, `BigInteger`, los inmutables de `java.time`, `UUID`, `Currency`, el propio value object y los value objects, records y enums del dominio. Un nombre calificado, un genérico (`Optional<String>`, `Iterable<String>`), un arreglo, `Object` o un concepto del dominio se rechazan.
+  - Dos mensajes (u operaciones) con el mismo selector y aridad en un pedido son `INVALID_INPUT` (antes `COMPILE_FAILED`).
+  - El campo agregado por `addCollaborator` (también un `internal`) queda con los demás campos, antes de los constructores.
+- **Consecuencias**: lo fijan `AddCollaboratorTest` y `DefineValueObjectTest`.
+
+## D-071 — `TRIVIAL_PRIVATE_METHODS` pide revisión humana (provisoria)
+
+- **Fecha**: 2026-12-12 (Fase 4, revisión). **Provisoria**: decidida por el coordinador, pendiente de confirmación del usuario.
+- **Contexto**: el Composed Method de Beck (pasos con nombre de una línea, usados una vez; `Deposito` de `rev/s7.py`) tiene la misma forma que la fragmentación, y la evasión es rellenar a dos sentencias (E-078).
+- **Decisión**: `ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS` baja a `human_review` y no bloquea. Las violaciones que no bloquean viajan en `signals[]` de la respuesta `applied` (`Violation.withSeverity`, `RuleVerdict.signals`).
+- **Consecuencias**: el corpus incluye `dominios/composed-method`, que se puede escribir y produce exactamente esa señal (`CalibracionConElCorpusTest`); el escenario `ANTI_FRAGMENTATION/rechaza-privados-triviales-y-calculadora` aplica el paso 2 con la señal.
+
+## D-072 — `STATELESS_CONCEPT` ignora el adorno; coordinador sin estado en revisión humana
+
+- **Fecha**: 2026-12-12 (Fase 4, revisión)
+- **Decisión**: para `STATELESS_CONCEPT` no cuentan los campos que ningún método lee ni los parámetros que el cuerpo no nombra (E-077). Un concepto sin estado que les manda mensajes a dos o más objetos del dominio que recibe (`Facturador.facturar(Orden, FichaDeCliente)`) se parece a un Service renombrado, pero no hay un criterio determinista que lo separe de un coordinador: `ANTI_FRAGMENTATION/STATELESS_COORDINATOR` con `human_review` (provisoria, como D-071). El coordinador que le habla a un solo objeto (`Mostrador.cobrar(Medio, int)`, `Cajero.cobrar(Carrito)`) no se señala.
+- **`Calendario.abre(LocalDate)`**: no es un falso positivo y sigue rechazado. La política de días de apertura es estado del concepto (`Set<DayOfWeek> diasDeApertura`, interno con valor inicial o colaborador); escrita como constante dentro de un cálculo sin estado, es una función suelta.
+- **Consecuencias**: lo fija `AntiFragmentationTest`.
+
+## D-073 — `GOD_CLASS` con ATFD es inalcanzable; variante sin datos ajenos (provisoria)
+
+- **Fecha**: 2026-12-12 (Fase 4, revisión). **Provisoria**: pendiente de confirmación del usuario.
+- **Contexto**: en un dominio gobernado por el protocolo, una clase no llega a leer más de cinco datos ajenos: cada lectura choca antes con `ACCESSOR` (no hay getters), `FEATURE_ENVY` o `DATA_CLASS`. La regla de Lanza y Marinescu queda como red para dominios heredados.
+- **Decisión**: se agrega `GOD_CLASS/WITHOUT_FOREIGN_DATA`: WMC ≥ 47, TCC < 1/3 y al menos `rules.godClass.manyPublicMessages` (10) mensajes públicos, con ATFD ≤ 5; severidad `human_review`, no bloquea. El umbral de mensajes (sin valor en el libro) se calibró con el corpus: ninguna clase legítima lo dispara; `Tienda` de la revisión (30 mensajes, WMC alto, TCC bajo) sí.
+- **Consecuencias**: lo fijan `GodClassTest` (y sus vecinos: compleja y cohesiva; compleja con pocos mensajes públicos) y `ProtectedConfigTest`. E-070 y E-081 siguen abiertas para la Fase 8.
+
+## D-074 — La deuda anterior de una clase tocada ofrece `escalate`
+
+- **Fecha**: 2026-12-12 (Fase 4, revisión)
+- **Decisión**: cuando una escritura toca una clase que ya violaba una regla, la violación sigue bloqueando (D-051), pero se marca con `preexisting: true` en la evidencia y su `required` agrega `escalate` como salida si la deuda no se puede saldar con las operaciones del protocolo (`RuleVerdict.markingPreexistingFrom`).
+- **Consecuencias**: lo fija `WritePipelineTest.laDeudaPreviaBloqueaEnLasAfectadasYSeToleraEnLasDependientesPorContrato`.
+
+## D-075 — `this::metodo` sigue la procedencia de los métodos propios (E-069 reabierta)
+
+- **Fecha**: 2026-12-12 (Fase 4, revisión)
+- **Decisión**: en `MessageSend.kindOfReferenceResult`, una referencia `this::metodo` vale lo peor de lo que devuelven los métodos propios con ese nombre (como el resultado de un mensaje a sí mismo, D-064). `Optional.of(carrito).map(this::suCatalogo).orElseThrow().precioDe(libro)` es `LAW_OF_DEMETER`.
+- **Consecuencias**: lo fija `LawOfDemeterTest.blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo`.

@@ -1,0 +1,1 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero cobrar(Carrito carrito) { return carrito.subtotal().sumar(cobrado); }"}}

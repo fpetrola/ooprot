@@ -37,15 +37,14 @@ final class ClassCode {
         Map<MethodDeclaration, DataAccesses> accessesByMethod = new LinkedHashMap<>();
         List<MethodMetrics> methods = new ArrayList<>();
         CodeTotals totals = new CodeTotals();
-        for (MethodDeclaration method : type.getMethods()) {
-            DataAccesses accesses = accessesOf(method);
-            accessesByMethod.put(method, accesses);
-            methods.add(totals.addMethod(new MemberName("", type, method), cyclomaticComplexityOf(method), accesses));
-        }
+        type.getMethods().forEach(method -> accessesByMethod.put(method, accessesOf(method)));
+        OwnCallClosure closure = new OwnCallClosure(accessesByMethod);
+        accessesByMethod.forEach((method, accesses) -> methods.add(totals.addMethod(new MemberName("", type, method),
+                cyclomaticComplexityOf(method), accesses, closure.reachedFrom(method))));
         addSupportingCodeOf(type, totals);
         nestedMembersOf(type, "").forEach(nested -> nested.addTo(methods, totals));
         return totals.metricsWith(new TightClassCohesion(type, accessesByMethod).ratio(), new WeightOfClass(type).ratio(),
-                methods);
+                methods, new EffectiveInterface(type));
     }
 
     /** Constructores, bloques de inicialización e inicializadores de campos de un tipo. */
@@ -101,15 +100,19 @@ final class ClassCode {
 
         void addTo(List<MethodMetrics> methods, CodeTotals totals) {
             if (declaration instanceof TypeDeclaration<?> nestedType) {
-                nestedType.getMethods().forEach(method -> methods.add(totals.addMethod(
-                        new MemberName(prefix, nestedType, method), cyclomaticComplexityOf(method), accessesOf(method))));
+                nestedType.getMethods().forEach(method -> {
+                    DataAccesses accesses = accessesOf(method);
+                    methods.add(totals.addMethod(new MemberName(prefix, nestedType, method), cyclomaticComplexityOf(method),
+                            accesses, List.of(accesses)));
+                });
                 addSupportingCodeOf(nestedType, totals);
                 nestedMembersOf(nestedType, prefix).forEach(inner -> inner.addTo(methods, totals));
             } else if (declaration instanceof EnumConstantDeclaration constant) {
                 constant.getClassBody().forEach(member -> {
                     if (member instanceof MethodDeclaration method) {
+                        DataAccesses accesses = accessesOf(method);
                         methods.add(totals.addMethod(new MemberName(prefix, constant, method),
-                                cyclomaticComplexityOf(method), accessesOf(method)));
+                                cyclomaticComplexityOf(method), accesses, List.of(accesses)));
                     }
                 });
             }

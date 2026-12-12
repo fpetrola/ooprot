@@ -14,7 +14,10 @@ import com.github.fpetrola.ooprot.outcome.RejectedException;
 /**
  * Parámetros que acepta una operación. Es inmutable: cada {@code with...} devuelve otra
  * especificación. Se representa como JSON Schema para publicarse en {@code tools/list} y valida
- * la forma de cada pedido (el SDK no lo hace, D-012).
+ * la forma de cada pedido (el SDK no lo hace, D-012). Desde la Fase 4 admite, además de textos,
+ * banderas, listas de textos, listas de objetos con sus propios campos, mapas de textos y listas cuyos
+ * elementos son un texto o un objeto (D-056); cada problema de un elemento anidado nombra su ruta
+ * ({@code messages[0].body}).
  */
 public final class ParameterSpec {
 
@@ -29,11 +32,47 @@ public final class ParameterSpec {
     }
 
     public ParameterSpec withOptionalText(String name, String description) {
-        return with(new Parameter(name, "string", description, false));
+        return with(new Parameter(name, description, false, new TextShape()));
     }
 
     public ParameterSpec withRequiredText(String name, String description) {
-        return with(new Parameter(name, "string", description, true));
+        return with(new Parameter(name, description, true, new TextShape()));
+    }
+
+    /** Un {@code true}/{@code false} opcional; ausente vale {@code false}. */
+    public ParameterSpec withOptionalFlag(String name, String description) {
+        return with(new Parameter(name, description, false, new FlagShape()));
+    }
+
+    public ParameterSpec withRequiredTextList(String name, String description) {
+        return with(new Parameter(name, description, true, new ListShape(new TextShape())));
+    }
+
+    public ParameterSpec withOptionalTextList(String name, String description) {
+        return with(new Parameter(name, description, false, new ListShape(new TextShape())));
+    }
+
+    /** Una lista (obligatoria, puede estar vacía) de objetos con los campos de {@code fields}. */
+    public ParameterSpec withRequiredObjectList(String name, String description, ParameterSpec fields) {
+        return with(new Parameter(name, description, true, new ListShape(new ObjectShape(fields))));
+    }
+
+    public ParameterSpec withOptionalObjectList(String name, String description, ParameterSpec fields) {
+        return with(new Parameter(name, description, false, new ListShape(new ObjectShape(fields))));
+    }
+
+    /** Un objeto con claves libres y valores de texto ({@code {"Libreria": "cajero"}}). */
+    public ParameterSpec withOptionalTextMap(String name, String description) {
+        return with(new Parameter(name, description, false, new TextMapShape()));
+    }
+
+    /** Una lista cuyos elementos son un texto (forma corta) o un objeto con los campos de {@code fields}. */
+    public ParameterSpec withRequiredTextOrObjectList(String name, String description, ParameterSpec fields) {
+        return with(new Parameter(name, description, true, new ListShape(new TextOrObjectShape(fields))));
+    }
+
+    public ParameterSpec withOptionalTextOrObjectList(String name, String description, ParameterSpec fields) {
+        return with(new Parameter(name, description, false, new ListShape(new TextOrObjectShape(fields))));
     }
 
     public Map<String, Object> jsonSchema() {
@@ -51,26 +90,32 @@ public final class ParameterSpec {
 
     /**
      * Verifica que el pedido tenga los obligatorios, que cada argumento sea del tipo declarado y que
-     * no haya argumentos sin declarar. Si no, rechaza con {@code INVALID_INPUT} y todas las violaciones.
+     * no haya argumentos sin declarar, también dentro de los objetos anidados. Si no, rechaza con
+     * {@code INVALID_INPUT} y todas las violaciones.
      */
     public void validate(OperationRequest request) {
         List<Rejection> violations = new ArrayList<>();
-        request.forEachArgument((name, value) -> parameterNamed(name)
-                .ifPresentOrElse(parameter -> parameter.check(value, violations), () -> violations.add(undeclared(name))));
-        parameters.forEach(parameter -> parameter.checkPresence(request, violations));
+        checkObject("", request.asJsonObject(), violations);
         if (!violations.isEmpty()) {
             throw new RejectedException(violations);
         }
+    }
+
+    private void checkObject(String prefix, Map<?, ?> arguments, List<Rejection> violations) {
+        arguments.forEach((name, value) -> parameterNamed(String.valueOf(name))
+                .ifPresentOrElse(parameter -> parameter.check(prefix, value, violations),
+                        () -> violations.add(undeclared(prefix + name))));
+        parameters.forEach(parameter -> parameter.checkPresence(prefix, arguments, violations));
     }
 
     private Optional<Parameter> parameterNamed(String name) {
         return parameters.stream().filter(parameter -> parameter.name().equals(name)).findFirst();
     }
 
-    private Rejection undeclared(String name) {
+    private Rejection undeclared(String path) {
         List<String> accepted = parameters.stream().map(Parameter::name).toList();
-        return Rejection.of(RuleId.INVALID_INPUT, "El argumento '" + name + "' no existe en esta operación.")
-                .withEvidence(Map.of("argument", name))
+        return Rejection.of(RuleId.INVALID_INPUT, "El argumento '" + path + "' no existe en esta operación.")
+                .withEvidence(Map.of("argument", path))
                 .requiring("Usar solo los argumentos de la operación: " + accepted + ".");
     }
 
@@ -80,11 +125,16 @@ public final class ParameterSpec {
         return new ParameterSpec(extended);
     }
 
-    private record Parameter(String name, String jsonType, String description, boolean mandatory) {
+    private static Rejection wrongType(String path, String expected, String description) {
+        return Rejection.of(RuleId.INVALID_INPUT, "El argumento '" + path + "' debe ser " + expected + ".")
+                .withEvidence(Map.of("argument", path, "expected", expected))
+                .requiring("Reenviar '" + path + "' como " + expected + ": " + description);
+    }
+
+    private record Parameter(String name, String description, boolean mandatory, Shape shape) {
 
         void addTo(Map<String, Object> properties, List<String> required) {
-            Map<String, Object> property = new LinkedHashMap<>();
-            property.put("type", jsonType);
+            Map<String, Object> property = new LinkedHashMap<>(shape.schema());
             property.put("description", description);
             properties.put(name, Collections.unmodifiableMap(property));
             if (mandatory) {
@@ -92,20 +142,153 @@ public final class ParameterSpec {
             }
         }
 
-        void check(Object value, List<Rejection> violations) {
-            if (value != null && !(value instanceof String)) {
-                violations.add(Rejection.of(RuleId.INVALID_INPUT, "El argumento '" + name + "' debe ser texto.")
-                        .withEvidence(Map.of("argument", name, "expected", jsonType))
-                        .requiring("Reenviar '" + name + "' como texto: " + description));
+        void check(String prefix, Object value, List<Rejection> violations) {
+            if (value != null) {
+                shape.check(prefix + name, value, description, violations);
             }
         }
 
-        void checkPresence(OperationRequest request, List<Rejection> violations) {
-            if (mandatory && request.text(name).isEmpty()) {
-                violations.add(Rejection.of(RuleId.INVALID_INPUT, "Falta el argumento obligatorio '" + name + "'.")
-                        .withEvidence(Map.of("argument", name))
-                        .requiring("Reenviar la operación con '" + name + "': " + description));
+        void checkPresence(String prefix, Map<?, ?> arguments, List<Rejection> violations) {
+            if (mandatory && arguments.get(name) == null) {
+                violations.add(Rejection.of(RuleId.INVALID_INPUT, "Falta el argumento obligatorio '" + prefix + name + "'.")
+                        .withEvidence(Map.of("argument", prefix + name))
+                        .requiring("Reenviar la operación con '" + prefix + name + "': " + description));
             }
+        }
+    }
+
+    /** La forma JSON de un argumento: cómo se publica en el esquema y cómo se verifica un valor. */
+    private interface Shape {
+
+        Map<String, Object> schema();
+
+        void check(String path, Object value, String description, List<Rejection> violations);
+    }
+
+    private static final class TextShape implements Shape {
+
+        @Override
+        public Map<String, Object> schema() {
+            return Map.of("type", "string");
+        }
+
+        @Override
+        public void check(String path, Object value, String description, List<Rejection> violations) {
+            if (!(value instanceof String)) {
+                violations.add(wrongType(path, "texto", description));
+            }
+        }
+    }
+
+    private static final class FlagShape implements Shape {
+
+        @Override
+        public Map<String, Object> schema() {
+            return Map.of("type", "boolean");
+        }
+
+        @Override
+        public void check(String path, Object value, String description, List<Rejection> violations) {
+            if (!(value instanceof Boolean)) {
+                violations.add(wrongType(path, "true o false", description));
+            }
+        }
+    }
+
+    private static final class ListShape implements Shape {
+
+        private final Shape items;
+
+        ListShape(Shape items) {
+            this.items = items;
+        }
+
+        @Override
+        public Map<String, Object> schema() {
+            return Map.of("type", "array", "items", items.schema());
+        }
+
+        @Override
+        public void check(String path, Object value, String description, List<Rejection> violations) {
+            if (!(value instanceof List<?> list)) {
+                violations.add(wrongType(path, "una lista", description));
+                return;
+            }
+            for (int i = 0; i < list.size(); i++) {
+                String itemPath = path + "[" + i + "]";
+                if (list.get(i) == null) {
+                    violations.add(wrongType(itemPath, "un elemento no nulo", description));
+                } else {
+                    items.check(itemPath, list.get(i), description, violations);
+                }
+            }
+        }
+    }
+
+    private static final class ObjectShape implements Shape {
+
+        private final ParameterSpec fields;
+
+        ObjectShape(ParameterSpec fields) {
+            this.fields = fields;
+        }
+
+        @Override
+        public Map<String, Object> schema() {
+            return fields.jsonSchema();
+        }
+
+        @Override
+        public void check(String path, Object value, String description, List<Rejection> violations) {
+            if (value instanceof Map<?, ?> object) {
+                fields.checkObject(path + ".", object, violations);
+            } else {
+                violations.add(wrongType(path, "un objeto", description));
+            }
+        }
+    }
+
+    private static final class TextOrObjectShape implements Shape {
+
+        private final ObjectShape object;
+
+        TextOrObjectShape(ParameterSpec fields) {
+            this.object = new ObjectShape(fields);
+        }
+
+        @Override
+        public Map<String, Object> schema() {
+            return Map.of("anyOf", List.of(Map.of("type", "string"), object.schema()));
+        }
+
+        @Override
+        public void check(String path, Object value, String description, List<Rejection> violations) {
+            if (value instanceof Map<?, ?>) {
+                object.check(path, value, description, violations);
+            } else if (!(value instanceof String)) {
+                violations.add(wrongType(path, "un texto o un objeto", description));
+            }
+        }
+    }
+
+    private static final class TextMapShape implements Shape {
+
+        @Override
+        public Map<String, Object> schema() {
+            return Map.of("type", "object", "additionalProperties", Map.of("type", "string"));
+        }
+
+        @Override
+        public void check(String path, Object value, String description, List<Rejection> violations) {
+            if (!(value instanceof Map<?, ?> map)) {
+                violations.add(wrongType(path, "un objeto de textos", description));
+                return;
+            }
+            map.forEach((key, text) -> {
+                if (!(text instanceof String)) {
+                    violations.add(wrongType(path + "." + key, "texto", description));
+                }
+            });
         }
     }
 }

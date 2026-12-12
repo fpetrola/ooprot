@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 
 import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
+import com.github.fpetrola.ooprot.operation.Operation;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.operation.WriteOperation;
+import com.github.fpetrola.ooprot.operation.WritePublisher;
 import com.github.fpetrola.ooprot.outcome.Outcome;
 import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.workspace.Workspace;
@@ -16,7 +18,7 @@ import com.github.fpetrola.ooprot.workspace.Workspace;
  * escritura atómica con bitácora. Si una etapa rechaza, no se escribe nada. Las escrituras se
  * ejecutan de a una (D-007); cada etapa se mide.
  */
-public final class WritePipeline {
+public final class WritePipeline implements WritePublisher {
 
     private final List<Stage> stages;
     private final Clock clock;
@@ -36,6 +38,11 @@ public final class WritePipeline {
     WritePipeline(List<Stage> stages, Clock clock) {
         this.stages = List.copyOf(stages);
         this.clock = clock;
+    }
+
+    @Override
+    public <I> Operation publish(WriteOperation<I> write) {
+        return new PipelinedOperation<>(write, this);
     }
 
     public <I> Outcome run(WriteOperation<I> operation, Workspace workspace, OperationRequest request) {

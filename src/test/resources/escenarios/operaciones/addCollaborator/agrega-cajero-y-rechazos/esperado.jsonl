@@ -1,0 +1,4 @@
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "applied"}
+{"status": "rejected", "rule": "PRIMITIVE_COLLABORATOR"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}

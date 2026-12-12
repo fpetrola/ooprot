@@ -15,7 +15,7 @@ import com.github.fpetrola.ooprot.rules.CodeBody;
 import com.github.fpetrola.ooprot.rules.RuleDescription;
 import com.github.fpetrola.ooprot.rules.RuleKind;
 import com.github.fpetrola.ooprot.rules.Scope;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.rules.TypeList;
 import com.github.fpetrola.ooprot.rules.Violation;
 import com.github.javaparser.ast.Node;
@@ -40,9 +40,11 @@ import com.github.javaparser.resolution.types.ResolvedType;
  * por tipos resueltos y por el flujo de las variables, no por la forma de la cadena: la cadena partida en
  * variables locales es la misma (E-014). Recorre todo el código del tipo. Determinística.
  *
- * <p><b>Evasión más barata</b>: partir la cadena en variables locales (E-014), bloqueada. La que queda
- * (E-049, abierta) es blanquear al extraño pasándolo como argumento a un método propio, donde es un
- * parámetro; la atacan {@code FEATURE_ENVY} (Fase 4) y el origen de los argumentos en los emisores.
+ * <p><b>Evasión más barata</b>: partir la cadena en variables locales (E-014) y blanquear al extraño con un
+ * método propio que lo recibe, lo devuelve o se lo pasa a una lambda (E-049, E-069), bloqueadas: un
+ * parámetro vale lo peor que le pasan las llamadas propias y el resultado de un mensaje a sí mismo, lo peor
+ * que devuelve (D-064). La que queda (E-071, abierta) es pasarle el extraño como argumento a otro objeto,
+ * que lo recibe como parámetro y le habla.
  */
 public final class LawOfDemeter implements BodyRule {
 
@@ -50,8 +52,8 @@ public final class LawOfDemeter implements BodyRule {
             "Un método solo envía mensajes a this, a sus campos, a sus parámetros, a los objetos que crea y a los"
                     + " resultados de mensajes a sí mismo; no a los objetos que le devuelven otros.",
             Scope.METHOD, Severity.ERROR, RuleKind.DETERMINISTIC,
-            "E-014: partir la cadena en variables locales (bloqueada: la procedencia se sigue por el flujo). Queda E-049:"
-                    + " pasar el extraño como argumento a un método propio (abierta; Fase 4).");
+            "E-014, E-049 y E-069 bloqueadas (la procedencia se sigue por el flujo y por los métodos propios). Queda E-071:"
+                    + " pasarle el extraño como argumento a otro objeto, que le habla como a un parámetro.");
 
     private final TypeList fluentTypes;
 
@@ -123,7 +125,8 @@ public final class LawOfDemeter implements BodyRule {
         if (!instanceMethod || !types.isDomainObject(element)) {
             return Optional.empty();
         }
-        return Optional.of(violation(body, reference, "cada elemento de " + chain.get(), element, reference.getIdentifier()));
+        return Optional.of(violation(body, reference, "cada elemento de " + chain.get(), element, reference.getIdentifier(),
+                new DirectCollaborator(sends, types).of(chain.get())));
     }
 
     private Optional<Violation> toStranger(CodeBody body, ReceiverTypes types, MessageSend sends, ReceiverKind kind,
@@ -136,15 +139,18 @@ public final class LawOfDemeter implements BodyRule {
         if (types.toleratesStrangers(type)) {
             return Optional.empty();
         }
-        Violation violation = violation(body, message, receiverText, type, selector);
+        Violation violation = violation(body, message, receiverText, type, selector,
+                new DirectCollaborator(sends, types).of(receiver));
         Optional<Node> contamination = sends.contaminationOf(receiver);
         return Optional.of(contamination.map(source -> violation.withEvidence(Map.of(
                 "contaminatedBy", source.toString(),
                 "line", source.getBegin().map(position -> position.line).orElse(0)))).orElse(violation));
     }
 
-    private Violation violation(CodeBody body, Node node, String receiver, ResolvedType type, String selector) {
-        String typeName = type.isReferenceType() ? simpleName(type.asReferenceType().getQualifiedName()) : type.describe();
+    private Violation violation(CodeBody body, Node node, String receiver, ResolvedType type, String selector,
+            Optional<ResolvedType> directCollaborator) {
+        String typeName = nameOf(type);
+        String target = directCollaborator.filter(ResolvedType::isReferenceType).map(this::nameOf).orElse(typeName);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("receiver", receiver);
         data.put("receiverType", type.describe());
@@ -160,11 +166,15 @@ public final class LawOfDemeter implements BodyRule {
                         + ") y enviarle ese mensaje.")
                 .notValid("partir la cadena en variables locales", "guardar el " + typeName + " ajeno en un campo propio",
                         "pasar el " + typeName + " ajeno como argumento a un método propio")
-                .suggesting("defineMessage", typeName, "El colaborador directo ofrece el mensaje y delega en su " + typeName
-                        + ".");
+                .suggesting("defineMessage", target, "El colaborador directo (" + target + ") ofrece el mensaje y delega en su "
+                        + typeName + ".");
     }
 
-    private static String simpleName(String qualifiedName) {
+    private String nameOf(ResolvedType type) {
+        if (!type.isReferenceType()) {
+            return type.describe();
+        }
+        String qualifiedName = type.asReferenceType().getQualifiedName();
         return qualifiedName.substring(qualifiedName.lastIndexOf('.') + 1);
     }
 }

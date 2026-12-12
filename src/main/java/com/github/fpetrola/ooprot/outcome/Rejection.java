@@ -14,17 +14,15 @@ import java.util.Map;
  */
 public final class Rejection {
 
-    private static final String ERROR = "error";
-
     private final RuleId rule;
-    private final String severity;
+    private final Severity severity;
     private final String subcode;
     private final List<Map<String, Object>> evidence;
     private final String reason;
     private final String required;
     private final List<String> notValid;
 
-    private Rejection(RuleId rule, String severity, String subcode, List<Map<String, Object>> evidence, String reason,
+    private Rejection(RuleId rule, Severity severity, String subcode, List<Map<String, Object>> evidence, String reason,
             String required, List<String> notValid) {
         this.rule = rule;
         this.severity = severity;
@@ -36,7 +34,7 @@ public final class Rejection {
     }
 
     public static Rejection of(RuleId rule, String reason) {
-        return new Rejection(rule, ERROR, "", List.of(), reason, "", List.of());
+        return new Rejection(rule, Severity.ERROR, "", List.of(), reason, "", List.of());
     }
 
     public Rejection withSubcode(String newSubcode) {
@@ -47,13 +45,13 @@ public final class Rejection {
      * La misma violación con otra severidad ({@code warning}, {@code human_review}): viaja en
      * {@code violations[]} pero no puede ser la principal de un rechazo.
      */
-    public Rejection withSeverity(String newSeverity) {
+    public Rejection withSeverity(Severity newSeverity) {
         return new Rejection(rule, newSeverity, subcode, evidence, reason, required, notValid);
     }
 
     /** Si es de severidad {@code error} (la que bloquea). */
     boolean isError() {
-        return ERROR.equals(severity);
+        return severity.blocks();
     }
 
     /** Agrega un elemento de evidencia (clase, miembro, línea, datos del AST...). */
@@ -89,7 +87,7 @@ public final class Rejection {
         Map<String, Object> violation = new LinkedHashMap<>();
         violation.put("rule", rule.toString());
         violation.put("subcode", subcode);
-        violation.put("severity", severity);
+        violation.put("severity", severity.toString());
         violation.put("evidence", evidence);
         violation.put("reason", reason);
         violation.put("required", required);

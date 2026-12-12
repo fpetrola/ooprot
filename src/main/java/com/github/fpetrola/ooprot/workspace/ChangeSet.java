@@ -31,6 +31,16 @@ public final class ChangeSet {
         return with(new FileChange.Delete(file.normalize()));
     }
 
+    /**
+     * Este conjunto seguido de otro propuesto sobre la foto que resulta de aplicar este: si los dos tocan el
+     * mismo archivo, queda la versión del segundo. Los archivos quedan ordenados por ruta.
+     */
+    public ChangeSet followedBy(ChangeSet later) {
+        Map<Path, FileChange> merged = new java.util.TreeMap<>(changes);
+        merged.putAll(later.changes);
+        return new ChangeSet(new LinkedHashMap<>(merged));
+    }
+
     public boolean isEmpty() {
         return changes.isEmpty();
     }

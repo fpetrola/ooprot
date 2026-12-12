@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.outcome.RuleId;
 
 /**

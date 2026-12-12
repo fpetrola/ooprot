@@ -47,4 +47,39 @@ class OperationRequestTest {
         assertThat(json).containsExactly(Map.entry("name", "Carrito"));
         assertThatThrownBy(() -> json.put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
     }
+
+    // --- Fase 4: argumentos estructurados ---
+
+    @Test
+    void entregaLosObjetosDeUnaListaComoPedidosAnidadosQueNombranSuRuta() {
+        OperationRequest pedido = new OperationRequest(Map.of("collaborators",
+                java.util.List.of(Map.of("name", "precios", "internal", true), Map.of("name", "catalogo"))));
+
+        java.util.List<OperationRequest> colaboradores = pedido.objects("collaborators");
+
+        assertThat(colaboradores).hasSize(2);
+        assertThat(colaboradores.get(0).requiredText("name")).isEqualTo("precios");
+        assertThat(colaboradores.get(0).flag("internal")).isTrue();
+        assertThat(colaboradores.get(1).flag("internal")).isFalse();
+        assertThat(colaboradores.get(1).pathOf("type")).isEqualTo("collaborators[1].type");
+        assertThatThrownBy(() -> colaboradores.get(1).requiredText("type"))
+                .isInstanceOf(RejectedException.class).hasMessageContaining("collaborators[1].type");
+        assertThat(pedido.objects("otro")).isEmpty();
+    }
+
+    @Test
+    void entregaListasDeTextosMapasDeTextosYTextosUObjetos() {
+        OperationRequest pedido = new OperationRequest(Map.of(
+                "invariants", java.util.List.of("a > 0", "b > 0"),
+                "constructorArgs", Map.of("Libreria", "cajero"),
+                "params", java.util.List.of("Libro", Map.of("name", "precio", "type", "Dinero"))));
+
+        assertThat(pedido.texts("invariants")).containsExactly("a > 0", "b > 0");
+        assertThat(pedido.texts("otro")).isEmpty();
+        assertThat(pedido.textMap("constructorArgs")).containsExactly(Map.entry("Libreria", "cajero"));
+        assertThat(pedido.textMap("otro")).isEmpty();
+        assertThat(pedido.textsOrObjects("params", texto -> "t:" + texto, objeto -> "o:" + objeto.requiredText("name")))
+                .containsExactly("t:Libro", "o:precio");
+        assertThat(pedido.pathOf("invariants")).isEqualTo("invariants");
+    }
 }

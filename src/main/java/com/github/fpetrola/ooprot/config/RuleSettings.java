@@ -76,6 +76,8 @@ public final class RuleSettings {
             "java.util.Objects", "java.util.Comparator", "java.util.Collections", "java.util.Arrays", "java.util.stream.*",
             "java.time.*", "java.util.regex.*", "java.util.EnumSet");
 
+    private static final double ONE_THIRD = 1.0 / 3;
+
     private final JsonNode rules;
 
     private RuleSettings(JsonNode rules) {
@@ -178,6 +180,76 @@ public final class RuleSettings {
         return words("bodySubset", "staticCallWhitelist", DEFAULT_STATIC_WHITELIST);
     }
 
+    // --- umbrales de Lanza y Marinescu (Fase 4, P-10, D-061): FEW = 2..5, ONE THIRD, HIGH = 31, VERY HIGH = 47 ---
+
+    /** {@code FEATURE_ENVY}: un método envidia si usa más de estos datos ajenos (ATFD > FEW). */
+    public int featureEnvyFewForeignData() {
+        return positive("featureEnvy", "fewForeignData", 2);
+    }
+
+    /** {@code FEATURE_ENVY}: ... y sus datos propios son menos que esta proporción (LAA < ONE THIRD). */
+    public double featureEnvyLocalityBelow() {
+        return ratio("featureEnvy", "localityBelow", ONE_THIRD);
+    }
+
+    /** {@code FEATURE_ENVY}: ... y los datos ajenos vienen de a lo sumo estas clases (FDP <= FEW). */
+    public int featureEnvyFewProviders() {
+        return positive("featureEnvy", "fewProviders", 2);
+    }
+
+    /** {@code GOD_CLASS}: usa más de estos datos ajenos (ATFD > FEW). */
+    public int godClassFewForeignData() {
+        return positive("godClass", "fewForeignData", 5);
+    }
+
+    /** {@code GOD_CLASS}: su complejidad llega a este valor (WMC >= VERY HIGH). */
+    public int godClassVeryHighComplexity() {
+        return positive("godClass", "veryHighComplexity", 47);
+    }
+
+    /** {@code GOD_CLASS}: su cohesión está por debajo de esta proporción (TCC < ONE THIRD). */
+    public double godClassCohesionBelow() {
+        return ratio("godClass", "cohesionBelow", ONE_THIRD);
+    }
+
+    /** {@code GOD_CLASS} sin datos ajenos (D-073): tiene al menos estos mensajes públicos. */
+    public int godClassManyPublicMessages() {
+        return positive("godClass", "manyPublicMessages", 10);
+    }
+
+    /** {@code DATA_CLASS}: la proporción de su interfaz que es comportamiento está por debajo de esto (WOC < ONE THIRD). */
+    public double dataClassWeightBelow() {
+        return ratio("dataClass", "weightBelow", ONE_THIRD);
+    }
+
+    /** {@code DATA_CLASS}: expone más de estos datos (NOPA + NOAM > FEW) con complejidad baja. */
+    public int dataClassFewPublicData() {
+        return positive("dataClass", "fewPublicData", 2);
+    }
+
+    /** {@code DATA_CLASS}: o más de estos (NOPA + NOAM > MANY) con complejidad no muy alta. */
+    public int dataClassManyPublicData() {
+        return positive("dataClass", "manyPublicData", 5);
+    }
+
+    /** {@code DATA_CLASS}: complejidad baja es menos que esto (WMC < HIGH). */
+    public int dataClassHighComplexity() {
+        return positive("dataClass", "highComplexity", 31);
+    }
+
+    /** {@code DATA_CLASS}: complejidad no muy alta es menos que esto (WMC < VERY HIGH). */
+    public int dataClassVeryHighComplexity() {
+        return positive("dataClass", "veryHighComplexity", 47);
+    }
+
+    /**
+     * {@code ANTI_FRAGMENTATION}: cuántos métodos privados triviales (una sentencia, llamados desde un solo lugar)
+     * tolera una clase antes de considerarlos complejidad repartida.
+     */
+    public int antiFragmentationMaxTrivialPrivateMethods() {
+        return positive("antiFragmentation", "maxTrivialPrivateMethods", 2);
+    }
+
     private void validate() {
         forbiddenNameSuffixes();
         forbiddenNamePrefixes();
@@ -193,6 +265,19 @@ public final class RuleSettings {
         primitiveTypes();
         fluentTypes();
         staticCallWhitelist();
+        featureEnvyFewForeignData();
+        featureEnvyLocalityBelow();
+        featureEnvyFewProviders();
+        godClassFewForeignData();
+        godClassVeryHighComplexity();
+        godClassCohesionBelow();
+        godClassManyPublicMessages();
+        dataClassWeightBelow();
+        dataClassFewPublicData();
+        dataClassManyPublicData();
+        dataClassHighComplexity();
+        dataClassVeryHighComplexity();
+        antiFragmentationMaxTrivialPrivateMethods();
     }
 
     private List<String> words(String section, String field, List<String> fallback) {
@@ -224,5 +309,17 @@ public final class RuleSettings {
                     + value);
         }
         return value.asInt();
+    }
+
+    private double ratio(String section, String field, double fallback) {
+        JsonNode value = rules.path(section).path(field);
+        if (value.isMissingNode()) {
+            return fallback;
+        }
+        if (!value.isNumber() || value.asDouble() <= 0 || value.asDouble() > 1) {
+            throw new IllegalArgumentException("config.json: rules." + section + "." + field
+                    + " debe ser una proporción mayor que 0 y hasta 1: " + value);
+        }
+        return value.asDouble();
     }
 }

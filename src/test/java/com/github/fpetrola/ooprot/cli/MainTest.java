@@ -106,6 +106,36 @@ class MainTest {
         assertThat(stdout.size()).isZero();
     }
 
+    /** D-025, Fase 4: serve publica las escrituras de modelado y comportamiento del catálogo de producción. */
+    @Test
+    void servePublicaLasOperacionesDeEscrituraDelCatalogoDeProduccion(@TempDir Path workspace) throws IOException {
+        java.io.PipedInputStream entrada = new java.io.PipedInputStream(64 * 1024);
+        java.io.PipedOutputStream haciaElServidor = new java.io.PipedOutputStream(entrada);
+        java.io.PipedInputStream salida = new java.io.PipedInputStream(256 * 1024);
+        java.io.PipedOutputStream servidorEscribe = new java.io.PipedOutputStream(salida);
+        BufferedReader respuestas = new BufferedReader(new InputStreamReader(salida, StandardCharsets.UTF_8));
+        Main conTuberias = new Main(entrada, servidorEscribe, new PrintStream(stderr, true, StandardCharsets.UTF_8));
+        Thread servidor = Thread.ofPlatform().start(() -> conTuberias.run("serve", "--workspace", workspace.toString()));
+
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+            haciaElServidor.write(("""
+                    {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"prueba","version":"1"}}}
+                    """).getBytes(StandardCharsets.UTF_8));
+            haciaElServidor.flush();
+            respuestas.readLine();
+            haciaElServidor.write(("""
+                    {"jsonrpc":"2.0","method":"notifications/initialized"}
+                    {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+                    """).getBytes(StandardCharsets.UTF_8));
+            haciaElServidor.flush();
+
+            assertThat(respuestas.readLine()).contains("\"defineConcept\"", "\"defineValueObject\"",
+                    "\"addCollaborator\"", "\"defineMessage\"");
+            haciaElServidor.close();
+            servidor.join();
+        });
+    }
+
     @Test
     void unErrorAlLeerLaEntradaNoTerminaConCodigoCero(@TempDir Path workspace) {
         assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {

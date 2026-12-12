@@ -30,6 +30,7 @@ import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Modifier;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.printer.DefaultPrettyPrinter;
 
 /**
@@ -44,9 +45,11 @@ public final class DomainSnapshot {
     private final Map<Path, String> sources;
     private final Map<Path, DomainType> types;
     private final Map<ClassName, List<DomainType>> typesByName;
+    private final OutsideSources outside;
 
-    private DomainSnapshot(ProtectedConfig config, Map<Path, String> sources) {
+    private DomainSnapshot(ProtectedConfig config, Map<Path, String> sources, OutsideSources outside) {
         this.config = config;
+        this.outside = outside;
         this.sources = Collections.unmodifiableMap(new TreeMap<>(sources));
         this.types = parse(config, this.sources);
         Map<ClassName, List<DomainType>> byName = new LinkedHashMap<>();
@@ -56,7 +59,12 @@ public final class DomainSnapshot {
 
     /** Arma la foto con los fuentes dados (rutas relativas a la raíz del workspace). */
     static DomainSnapshot of(ProtectedConfig config, Map<Path, String> sources) {
-        return new DomainSnapshot(config, sources);
+        return new DomainSnapshot(config, sources, new OutsideSources(Map.of(), config.javaRelease()));
+    }
+
+    /** Arma la foto con los fuentes del dominio y los de afuera (que solo se leen). */
+    static DomainSnapshot of(ProtectedConfig config, Map<Path, String> sources, Map<Path, String> outsideSources) {
+        return new DomainSnapshot(config, sources, new OutsideSources(outsideSources, config.javaRelease()));
     }
 
     public boolean contains(ClassName name) {
@@ -97,13 +105,29 @@ public final class DomainSnapshot {
      * en su código, también a una borrada). Es el alcance de las reglas en una escritura.
      */
     public <T> Map<String, T> inspectAffected(ChangeSet changes, TypeInspector<T> inspector) {
+        return inspectWhere(changes, inspector, true, true);
+    }
+
+    /** Lo que responde el inspector sobre las clases de los archivos que toca el cambio. */
+    public <T> Map<String, T> inspectTouched(ChangeSet changes, TypeInspector<T> inspector) {
+        return inspectWhere(changes, inspector, true, false);
+    }
+
+    /** Lo que responde el inspector sobre las clases que no toca el cambio pero nombran a alguna tocada. */
+    public <T> Map<String, T> inspectMentioning(ChangeSet changes, TypeInspector<T> inspector) {
+        return inspectWhere(changes, inspector, false, true);
+    }
+
+    private <T> Map<String, T> inspectWhere(ChangeSet changes, TypeInspector<T> inspector, boolean touchedOnes,
+            boolean mentioningOnes) {
         Set<Path> touched = new LinkedHashSet<>();
         changes.forEachChange(change -> touched.add(change.file()));
         Set<ClassName> touchedNames = new LinkedHashSet<>();
         touched.forEach(file -> DomainType.classNameOf(file).ifPresent(touchedNames::add));
         Map<String, T> inspected = new LinkedHashMap<>();
         types.forEach((file, type) -> {
-            if (touched.contains(file) || type.mentionsAny(touchedNames)) {
+            boolean isTouched = touched.contains(file);
+            if (touchedOnes && isTouched || mentioningOnes && !isTouched && type.mentionsAny(touchedNames)) {
                 type.qualifiedName().ifPresent(qualified ->
                         type.inspectedBy(inspector).ifPresent(answer -> inspected.put(qualified, answer)));
             }
@@ -169,6 +193,25 @@ public final class DomainSnapshot {
     }
 
     /** Las clases del dominio que construyen instancias de la clase dada. Falla cerrado. */
+    /**
+     * Los lugares fuera del paquete de dominio (aplicación, tests) que construyen la clase: {@code new Clase(}
+     * o {@code Clase::new}, como {@code archivo:línea}. Se comparan por nombre simple (falla cerrado).
+     */
+    public List<String> constructionSitesOutsideDomain(ClassName constructed) {
+        return outside.constructionSitesOf(constructed.toString());
+    }
+
+    /**
+     * Las construcciones de la clase en el dominio que una reescritura de {@code new} no alcanza:
+     * {@code Clase::new}, subclases anónimas ({@code new Clase(...) { }}) y subclases que llaman a
+     * {@code super(...)}, como {@code Clase:línea}.
+     */
+    public List<String> unsupportedConstructionsOf(ClassName constructed) {
+        List<String> sites = new ArrayList<>();
+        types.values().forEach(type -> type.addUnsupportedConstructionsOf(constructed, sites));
+        return sites;
+    }
+
     public Set<ClassName> constructionSitesOf(ClassName constructed) {
         String qualifiedName = constructed.qualifiedIn(config.domainPackage());
         return classesWhere(type -> type.constructs(constructed, qualifiedName));
@@ -176,23 +219,48 @@ public final class DomainSnapshot {
 
     /** Propone una clase nueva y pública en el paquete de dominio, con la forma que le dé {@code shape}. */
     public ChangeSet newClass(ClassName name, Consumer<ClassOrInterfaceDeclaration> shape) {
-        CompilationUnit unit = new CompilationUnit(config.domainPackage());
-        shape.accept(unit.addClass(name.toString(), Modifier.Keyword.PUBLIC));
-        return ChangeSet.empty().writing(config.domainDirectory().resolve(name.sourceFileName()),
-                new DefaultPrettyPrinter().print(unit));
+        return newClass(new PackageName(config.domainPackage()), name, shape);
     }
 
-    /** Propone una versión editada de una clase existente, impresa en forma canónica (D-004). */
-    public ChangeSet edit(ClassName name, Consumer<ClassOrInterfaceDeclaration> edit) {
+    /**
+     * Propone una clase nueva y pública en un paquete gobernado (el de dominio o un subpaquete), con la
+     * forma que le dé {@code shape} y los imports que le falten (D-057).
+     */
+    public ChangeSet newClass(PackageName packageName, ClassName name, Consumer<ClassOrInterfaceDeclaration> shape) {
+        if (!governs(packageName)) {
+            throw new IllegalArgumentException("El paquete " + packageName + " no es del dominio");
+        }
+        CompilationUnit unit = new CompilationUnit(packageName.toString());
+        shape.accept(unit.addClass(name.toString(), Modifier.Keyword.PUBLIC));
+        missingImports().completeIn(unit);
+        String relative = packageName.toString().substring(config.domainPackage().length()).replace('.', '/');
+        Path directory = relative.isEmpty() ? config.domainDirectory()
+                : config.domainDirectory().resolve(relative.substring(1));
+        return ChangeSet.empty().writing(directory.resolve(name.sourceFileName()), new DefaultPrettyPrinter().print(unit));
+    }
+
+    /**
+     * Propone una versión editada de un tipo existente (clase, interfaz, record o enum), con los imports que
+     * le falten, impresa en forma canónica (D-004, D-057). Un archivo leído con tipos locales reubicados se
+     * rechaza (D-052).
+     */
+    public ChangeSet edit(ClassName name, Consumer<TypeDeclaration<?>> edit) {
         return typeNamed(name)
                 .orElseThrow(() -> new IllegalStateException("La clase " + name + " no está en la foto"))
-                .editedWith(edit);
+                .editedWith(edit, missingImports());
+    }
+
+    private MissingImports missingImports() {
+        Map<String, String> qualified = new LinkedHashMap<>();
+        typesByName.forEach((simple, named) -> named.stream().findFirst().flatMap(DomainType::qualifiedName)
+                .ifPresent(name -> qualified.put(simple.toString(), name)));
+        return new MissingImports(qualified);
     }
 
     public DomainSnapshot apply(ChangeSet changes) {
         Map<Path, String> changed = new TreeMap<>(sources);
         changes.applyTo(changed);
-        return new DomainSnapshot(config, changed);
+        return new DomainSnapshot(config, changed, outside);
     }
 
     /** Se entrega completa a un compilador, con la versión de Java del dominio. */

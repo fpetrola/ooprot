@@ -1,0 +1,7 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Libro", "member": "final Isbn codigo = null;"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "private final Catalogo catalogo = new Catalogo();"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "private final Carrito carrito = new Carrito(catalogo);"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "private final Libro favorito = null;"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "Catalogo catalogo() { return catalogo; }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "Carrito carrito() { return carrito; }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "Libro favorito() { return favorito; }"}}

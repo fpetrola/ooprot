@@ -1,5 +1,8 @@
 package com.github.fpetrola.ooprot.rules;
 
+import com.github.fpetrola.ooprot.metrics.ClassMetrics;
+import com.github.fpetrola.ooprot.metrics.MetricsCalculator;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -9,8 +12,12 @@ import java.util.function.Supplier;
 import com.github.fpetrola.ooprot.metrics.UnresolvedSymbolException;
 import com.github.fpetrola.ooprot.model.Stereotype;
 import com.github.fpetrola.ooprot.parser.DeclaredStereotype;
+import com.github.fpetrola.ooprot.parser.LocalTypeReading;
+import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.BodyDeclaration;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.CompactConstructorDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
@@ -18,7 +25,9 @@ import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.InitializerDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
+import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
+import com.github.javaparser.ast.visitor.VoidVisitorWithDefaults;
 
 /**
  * Una clase del dominio tal como la ven las reglas: su declaración (con símbolos resueltos contra la
@@ -37,9 +46,30 @@ public final class InspectedType {
         this.qualifiedName = declaration.getFullyQualifiedName().orElse(declaration.getNameAsString());
     }
 
-    /** La declaración del tipo principal; las reglas la leen, no la modifican. */
-    public TypeDeclaration<?> declaration() {
-        return declaration;
+    /** Si la declaración es la del tipo principal (y no la de un anidado). */
+    public boolean isMain(TypeDeclaration<?> candidate) {
+        return candidate == declaration;
+    }
+
+    /** El nombre simple del tipo principal. */
+    public String simpleName() {
+        return declaration.getNameAsString();
+    }
+
+    /** Si el archivo tiene tipos locales que el analizador no puede leer (D-052). */
+    public boolean hasUnreadableLocalTypes() {
+        return LocalTypeReading.of(declaration).isUnreadable();
+    }
+
+    /** Cuántos tipos de primer nivel declara el archivo (D-049 mide uno). */
+    public int topLevelTypesInFile() {
+        return declaration.findCompilationUnit().map(unit -> unit.getTypes().size()).orElse(1);
+    }
+
+    /** Los {@code import static} del archivo. */
+    public List<ImportDeclaration> staticImports() {
+        return declaration.findCompilationUnit().map(unit -> unit.getImports().stream().filter(ImportDeclaration::isStatic)
+                .toList()).orElse(List.of());
     }
 
     public Stereotype stereotype() {
@@ -63,6 +93,19 @@ public final class InspectedType {
     /** Una violación de la regla sobre esta clase, con la clase como primera evidencia. */
     public Violation violation(RuleDescription rule, String reason) {
         return rule.violation(qualifiedName, reason).withEvidence(Map.of("class", qualifiedName));
+    }
+
+    /**
+     * Una violación de la regla sobre esta clase cuya primera evidencia la arma la regla (con la clase
+     * adentro, como la de {@code FEATURE_ENVY} de mcp2.md).
+     */
+    public Violation violation(RuleDescription rule, String reason, Map<String, Object> evidence) {
+        return rule.violation(qualifiedName, reason).withEvidence(evidence);
+    }
+
+    /** Las métricas de la clase (D-036), para las reglas de diseño. */
+    public ClassMetrics metrics() {
+        return new MetricsCalculator().measure(declaration);
     }
 
     /** Resuelve con el symbol solver; si no puede, lanza {@link UnresolvedSymbolException} (D-002, D-042). */
@@ -103,21 +146,66 @@ public final class InspectedType {
     }
 
     private void collectBodiesOf(TypeDeclaration<?> owner, BodyDeclaration<?> member, String prefix, List<CodeBody> bodies) {
-        if (member instanceof MethodDeclaration method) {
-            method.getBody().ifPresent(body -> bodies.add(new CodeBody(this, owner, Optional.of(method),
+        member.accept(new BodyCollector(owner, prefix), bodies);
+    }
+
+    /** El código de cada clase de miembro (§5.3: un visitor en lugar de una cadena de {@code instanceof}). */
+    private final class BodyCollector extends VoidVisitorWithDefaults<List<CodeBody>> {
+
+        private final TypeDeclaration<?> owner;
+        private final String prefix;
+
+        BodyCollector(TypeDeclaration<?> owner, String prefix) {
+            this.owner = owner;
+            this.prefix = prefix;
+        }
+
+        @Override
+        public void visit(MethodDeclaration method, List<CodeBody> bodies) {
+            method.getBody().ifPresent(body -> bodies.add(new CodeBody(InspectedType.this, owner, Optional.of(method),
                     prefix + method.getNameAsString() + "/" + method.getParameters().size(), body)));
-        } else if (member instanceof ConstructorDeclaration constructor) {
-            bodies.add(new CodeBody(this, owner, Optional.empty(),
+        }
+
+        @Override
+        public void visit(ConstructorDeclaration constructor, List<CodeBody> bodies) {
+            bodies.add(new CodeBody(InspectedType.this, owner, Optional.empty(),
                     prefix + "<init>/" + constructor.getParameters().size(), constructor.getBody()));
-        } else if (member instanceof CompactConstructorDeclaration compact) {
-            bodies.add(new CodeBody(this, owner, Optional.empty(), prefix + "<init>", compact.getBody()));
-        } else if (member instanceof InitializerDeclaration initializer) {
-            bodies.add(new CodeBody(this, owner, Optional.empty(),
+        }
+
+        @Override
+        public void visit(CompactConstructorDeclaration compact, List<CodeBody> bodies) {
+            bodies.add(new CodeBody(InspectedType.this, owner, Optional.empty(), prefix + "<init>", compact.getBody()));
+        }
+
+        @Override
+        public void visit(InitializerDeclaration initializer, List<CodeBody> bodies) {
+            bodies.add(new CodeBody(InspectedType.this, owner, Optional.empty(),
                     prefix + (initializer.isStatic() ? "<clinit>" : "<init-block>"), initializer.getBody()));
-        } else if (member instanceof FieldDeclaration field) {
-            field.getVariables().forEach(variable -> variable.getInitializer().ifPresent(initial ->
-                    bodies.add(new CodeBody(this, owner, Optional.empty(), prefix + variable.getNameAsString(), initial))));
-        } else if (member instanceof TypeDeclaration<?> nested) {
+        }
+
+        @Override
+        public void visit(FieldDeclaration field, List<CodeBody> bodies) {
+            field.getVariables().forEach(variable -> variable.getInitializer().ifPresent(initial -> bodies.add(
+                    new CodeBody(InspectedType.this, owner, Optional.empty(), prefix + variable.getNameAsString(), initial))));
+        }
+
+        @Override
+        public void visit(ClassOrInterfaceDeclaration nested, List<CodeBody> bodies) {
+            collectBodies(nested, prefix + nested.getNameAsString() + ".", bodies);
+        }
+
+        @Override
+        public void visit(EnumDeclaration nested, List<CodeBody> bodies) {
+            collectBodies(nested, prefix + nested.getNameAsString() + ".", bodies);
+        }
+
+        @Override
+        public void visit(RecordDeclaration nested, List<CodeBody> bodies) {
+            collectBodies(nested, prefix + nested.getNameAsString() + ".", bodies);
+        }
+
+        @Override
+        public void visit(AnnotationDeclaration nested, List<CodeBody> bodies) {
             collectBodies(nested, prefix + nested.getNameAsString() + ".", bodies);
         }
     }

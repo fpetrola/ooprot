@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.github.fpetrola.ooprot.fixture.Dominios;
 import com.github.fpetrola.ooprot.fixture.Respuesta;
 import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
@@ -57,7 +58,7 @@ class RuleSetTest {
     @Test
     void unaReglaQueNoPuedeResolverUnTipoFallaCerradoYLasDemasSiguen() {
         ReglaDePrueba sinResolver = new ReglaDePrueba("SIN_RESOLVER", Severity.ERROR,
-                tipo -> tipo.resolved(tipo.declaration(), () -> {
+                tipo -> tipo.resolved(tipo.declaredTypes().get(0), () -> {
                     throw new IllegalStateException("el solver no pudo");
                 }));
         RuleVerdict veredicto = foto.inspect(new ClassName("Carrito"),

@@ -29,6 +29,11 @@ public final class ForeignDataAccess implements Comparable<ForeignDataAccess> {
         providers.add(owner);
     }
 
+    /** Suma este dato a la cuenta de su proveedor (para el proveedor dominante de la envidia). */
+    void countIn(java.util.Map<String, Integer> byProvider) {
+        byProvider.merge(owner, 1, Integer::sum);
+    }
+
     /** {@code {"class": <dueño calificado>, "attribute": <campo>}}. */
     public Map<String, Object> asJsonObject() {
         Map<String, Object> json = new LinkedHashMap<>();

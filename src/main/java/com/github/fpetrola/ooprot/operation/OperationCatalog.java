@@ -1,9 +1,14 @@
 package com.github.fpetrola.ooprot.operation;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import com.github.fpetrola.ooprot.operation.behavior.DefineMessage;
+import com.github.fpetrola.ooprot.operation.modeling.AddCollaborator;
+import com.github.fpetrola.ooprot.operation.modeling.DefineConcept;
+import com.github.fpetrola.ooprot.operation.modeling.DefineValueObject;
 import com.github.fpetrola.ooprot.operation.query.DescribeModel;
 import com.github.fpetrola.ooprot.operation.query.ReadSource;
 import com.github.fpetrola.ooprot.operation.query.RuleSetDetector;
@@ -25,6 +30,20 @@ public final class OperationCatalog {
     public static OperationCatalog standard(RuleSet rules) {
         return new OperationCatalog(List.of(new DescribeModel(), new ReadSource(),
                 new Smells(List.of(new RuleSetDetector(rules)))));
+    }
+
+    /**
+     * El catálogo de producción (Fase 4): las consultas de {@link #standard} más las escrituras de modelado
+     * y comportamiento, cada una publicada por el pipeline de escritura (D-025, D-060).
+     */
+    public static OperationCatalog production(RuleSet rules, WritePublisher publisher) {
+        List<Operation> operations = new ArrayList<>();
+        standard(rules).forEach(operations::add);
+        operations.add(publisher.publish(new DefineConcept()));
+        operations.add(publisher.publish(new DefineValueObject()));
+        operations.add(publisher.publish(new AddCollaborator()));
+        operations.add(publisher.publish(new DefineMessage()));
+        return new OperationCatalog(operations);
     }
 
     public Optional<Operation> named(OperationId name) {

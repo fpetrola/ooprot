@@ -325,4 +325,61 @@ class DomainSnapshotTest {
     private static List<Map<String, Object>> lista(Object valor) {
         return (List<Map<String, Object>>) valor;
     }
+
+    // --- Fase 4: las operaciones de modelado escriben solo nombres simples; el servidor importa ---
+
+    private static String textoDe(DomainSnapshot foto, ChangeSet cambios, ClassName clase) {
+        return foto.apply(cambios).sourceOf(clase).orElseThrow().asJsonObject().get("source").toString();
+    }
+
+    @Test
+    void unaClaseNuevaImportaLosTiposDelJdkQueUsaSinImportarLosDelDominioNiJavaLang() {
+        DomainSnapshot original = tusLibros();
+        ClassName editorial = new ClassName("Editorial");
+
+        ChangeSet cambios = original.newClass(editorial, clase -> clase.addMember(StaticJavaParser.parseBodyDeclaration(
+                "private final Map<Libro, List<Dinero>> ventas = new HashMap<>();")).addMember(
+                StaticJavaParser.parseBodyDeclaration("public BigDecimal total(Instant desde) {"
+                        + " Optional<String> x = Optional.empty(); return BigDecimal.ZERO; }")));
+
+        String texto = textoDe(original, cambios, editorial);
+        assertThat(texto).contains("import java.util.Map;", "import java.util.List;", "import java.util.HashMap;",
+                "import java.math.BigDecimal;", "import java.time.Instant;", "import java.util.Optional;");
+        assertThat(texto).doesNotContain("import java.lang", "Libro;", "Dinero;");
+    }
+
+    @Test
+    void editarUnaClaseAgregaSoloLosImportsQueFaltan() {
+        DomainSnapshot original = tusLibros();
+
+        ChangeSet cambios = original.edit(CARRITO, clase -> clase.addMember(StaticJavaParser.parseBodyDeclaration(
+                "public Set<Libro> distintos() { return new HashSet<>(libros); }")));
+
+        String texto = textoDe(original, cambios, CARRITO);
+        assertThat(texto).contains("import java.util.Set;", "import java.util.HashSet;");
+        assertThat(texto.split("import java.util.List;", -1)).hasSize(2);
+    }
+
+    @Test
+    void sePuedeEditarUnRecordDelDominio() {
+        DomainSnapshot original = tusLibros();
+
+        ChangeSet cambios = original.edit(DINERO, tipo -> tipo.addMember(StaticJavaParser.parseBodyDeclaration(
+                "public Dinero doble() { return sumar(this); }")));
+
+        assertThat(textoDe(original, cambios, DINERO)).contains("public Dinero doble()");
+    }
+
+    @Test
+    void unaClaseNuevaPuedeIrAUnSubpaqueteDelDominioEImportaLasDelPaquetePrincipal() {
+        DomainSnapshot original = tusLibros();
+        ClassName envio = new ClassName("Envio");
+
+        ChangeSet cambios = original.newClass(new PackageName("com.empresa.proyecto.domain.logistica"), envio,
+                clase -> clase.addMember(StaticJavaParser.parseBodyDeclaration("private final Libro libro = null;")));
+
+        assertThat(cambios.files()).containsExactly("src/main/java/com/empresa/proyecto/domain/logistica/Envio.java");
+        assertThat(textoDe(original, cambios, envio)).contains("package com.empresa.proyecto.domain.logistica;",
+                "import com.empresa.proyecto.domain.Libro;");
+    }
 }

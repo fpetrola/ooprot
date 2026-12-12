@@ -15,7 +15,7 @@ import com.github.fpetrola.ooprot.rules.InspectedType;
 import com.github.fpetrola.ooprot.rules.RuleDescription;
 import com.github.fpetrola.ooprot.rules.RuleKind;
 import com.github.fpetrola.ooprot.rules.Scope;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.rules.TypeList;
 import com.github.fpetrola.ooprot.rules.Violation;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
@@ -65,7 +65,7 @@ public final class PrimitiveCollaborator implements ClassRule {
     public List<Violation> check(InspectedType type) {
         List<Violation> violations = new ArrayList<>();
         for (TypeDeclaration<?> declared : type.declaredTypes()) {
-            String prefix = declared == type.declaration() ? "" : declared.getNameAsString() + ".";
+            String prefix = type.isMain(declared) ? "" : declared.getNameAsString() + ".";
             collectionSupertype(type, declared, prefix).ifPresent(violations::add);
             if (new DeclaredStereotype(declared).stereotype() == Stereotype.CONCEPT) {
                 declared.getFields().stream().filter(field -> !field.isStatic()).forEach(field ->

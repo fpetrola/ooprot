@@ -16,9 +16,10 @@ class ProfileTest {
     private final List<Map<String, Object>> fichas = fichasDelPerfil();
 
     @Test
-    void elPerfilDeDominioTraeLasReglasBase() {
+    void elPerfilDeDominioTraeLasReglasBaseYLasDeDiseno() {
         assertThat(fichas).extracting(ficha -> ficha.get("id")).containsExactly("NAMING", "RESERVED_SELECTOR",
-                "PRIMITIVE_COLLABORATOR", "EMPTY_VALUE_OBJECT", "BODY_SUBSET", "LAW_OF_DEMETER", "NAMING");
+                "PRIMITIVE_COLLABORATOR", "EMPTY_VALUE_OBJECT", "BODY_SUBSET", "FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS",
+                "ANTI_FRAGMENTATION", "LAW_OF_DEMETER", "NAMING");
     }
 
     @Test
@@ -39,9 +40,10 @@ class ProfileTest {
     }
 
     @Test
-    void lasReglasBaseSonDeterministasYBloquean() {
+    void lasReglasBaseSonDeterministasLasDeDisenoHeuristicasYTodasBloquean() {
+        List<String> diseno = List.of("FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS", "ANTI_FRAGMENTATION");
         assertThat(fichas).allSatisfy(ficha -> {
-            assertThat(ficha.get("kind")).isEqualTo("deterministic");
+            assertThat(ficha.get("kind")).isEqualTo(diseno.contains(ficha.get("id")) ? "heuristic" : "deterministic");
             assertThat(ficha.get("severity")).isEqualTo("error");
         });
     }

@@ -24,6 +24,9 @@ final class DeclaredResponsibility {
             "e.g.", "i.e.", "mr.", "mrs.", "ms.", "st.", "inc.", "ltd.", "cía.", "cia.", "s.a.", "dpto.", "tel.");
     private static final Set<String> CLITICS = Set.of("lo", "la", "los", "las", "le", "les", "se", "nos", "it", "them",
             "then", "luego", "después", "despues");
+    /** Clíticos que también son artículos: antes de un homógrafo de verbo ("y la factura") abren una enumeración. */
+    private static final Set<String> ARTICLES = Set.of("la", "las", "los");
+    private static final Set<String> NOUN_COMPLEMENTS = Set.of("de", "del");
     private static final Pattern INITIALS = Pattern.compile("^(\\p{L}\\.)+$");
 
     private final String text;
@@ -87,15 +90,25 @@ final class DeclaredResponsibility {
         for (int index = 0; index < tokens.size() - 1; index++) {
             if (tokens.get(index).equals(connector)) {
                 int next = index + 1;
+                boolean afterArticle = false;
                 while (next < tokens.size() - 1 && CLITICS.contains(tokens.get(next))) {
+                    afterArticle = ARTICLES.contains(tokens.get(next));
                     next++;
                 }
-                if (verbs.contains(tokens.get(next))) {
+                if (verbs.contains(tokens.get(next)) && !(afterArticle && readsAsNoun(tokens, next))) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Tras un artículo, el homógrafo de un verbo es un sustantivo si cierra la oración o lo sigue "de"
+     * ("y la factura.", "y la reserva de cada libro"); si no, es el verbo con un pronombre ("y la envía al cliente").
+     */
+    private static boolean readsAsNoun(List<String> tokens, int candidate) {
+        return candidate == tokens.size() - 1 || NOUN_COMPLEMENTS.contains(tokens.get(candidate + 1));
     }
 
     private boolean appears(String connector) {

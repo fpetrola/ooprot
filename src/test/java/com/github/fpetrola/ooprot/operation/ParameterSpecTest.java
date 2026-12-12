@@ -103,4 +103,91 @@ class ParameterSpecTest {
                 .isInstanceOf(RejectedException.class)
                 .hasMessageContaining("INVALID_INPUT").hasMessageContaining("extra");
     }
+
+    // --- Fase 4: argumentos estructurados (listas, objetos, banderas, mapas) ---
+
+    private final ParameterSpec concepto = ParameterSpec.none()
+            .withRequiredText("name", "Nombre.")
+            .withRequiredObjectList("collaborators", "Colaboradores.", ParameterSpec.none()
+                    .withRequiredText("name", "Campo.")
+                    .withRequiredText("type", "Tipo.")
+                    .withOptionalFlag("internal", "Estado propio."))
+            .withOptionalTextList("invariants", "Invariantes.")
+            .withOptionalTextMap("constructorArgs", "Argumento por dueño.")
+            .withOptionalTextOrObjectList("params", "Parámetros.", ParameterSpec.none()
+                    .withRequiredText("name", "Nombre.")
+                    .withRequiredText("type", "Tipo."));
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void describeListasDeObjetosBanderasListasDeTextosYMapasComoJsonSchema() {
+        Map<String, Object> propiedades = (Map<String, Object>) concepto.jsonSchema().get("properties");
+
+        Map<String, Object> colaboradores = (Map<String, Object>) propiedades.get("collaborators");
+        assertThat(colaboradores).containsEntry("type", "array");
+        Map<String, Object> item = (Map<String, Object>) colaboradores.get("items");
+        assertThat(item).containsEntry("type", "object").containsEntry("required", List.of("name", "type"))
+                .containsEntry("additionalProperties", false);
+        assertThat((Map<String, Object>) ((Map<String, Object>) item.get("properties")).get("internal"))
+                .containsEntry("type", "boolean");
+        assertThat((Map<String, Object>) propiedades.get("invariants")).containsEntry("type", "array")
+                .containsEntry("items", Map.of("type", "string"));
+        assertThat((Map<String, Object>) propiedades.get("constructorArgs")).containsEntry("type", "object")
+                .containsEntry("additionalProperties", Map.of("type", "string"));
+        assertThat((Map<String, Object>) ((Map<String, Object>) propiedades.get("params")).get("items"))
+                .containsKey("anyOf");
+        assertThat(concepto.jsonSchema().get("required")).isEqualTo(List.of("name", "collaborators"));
+    }
+
+    @Test
+    void validaUnPedidoEstructuradoBienFormado() {
+        concepto.validate(new OperationRequest(Map.of("name", "Carrito",
+                "collaborators", List.of(Map.of("name", "precios", "type", "Map<Libro, Dinero>", "internal", true)),
+                "invariants", List.of("monto.signum() >= 0"),
+                "constructorArgs", Map.of("Libreria", "cajero"),
+                "params", List.of("Libro", Map.of("name", "precio", "type", "Dinero")))));
+    }
+
+    @Test
+    void rechazaCadaProblemaDeUnElementoAnidadoNombrandoSuRuta() {
+        assertThat(violaciones(() -> concepto.validate(new OperationRequest(Map.of("name", "Carrito",
+                "collaborators", List.of(Map.of("name", "precios"), Map.of("name", 3, "type", "Dinero", "extra", "x")))))))
+                .contains("collaborators[0].type")
+                .contains("collaborators[1].name")
+                .contains("collaborators[1].extra");
+    }
+
+    @Test
+    void rechazaUnaListaQueNoEsListaUnaBanderaQueNoEsBooleanaYUnMapaConValoresQueNoSonTexto() {
+        assertThat(violaciones(() -> concepto.validate(new OperationRequest(Map.of("name", "Carrito",
+                "collaborators", "precios",
+                "invariants", List.of(1),
+                "constructorArgs", Map.of("Libreria", 2))))))
+                .contains("'collaborators'")
+                .contains("invariants[0]")
+                .contains("constructorArgs.Libreria");
+        assertThatThrownBy(() -> concepto.validate(new OperationRequest(Map.of("name", "Carrito",
+                "collaborators", List.of(Map.of("name", "p", "type", "T", "internal", "si"))))))
+                .isInstanceOf(RejectedException.class)
+                .hasMessageContaining("collaborators[0].internal");
+    }
+
+    @Test
+    void unParametroEsUnTextoOUnObjetoConSusCampos() {
+        assertThat(violaciones(() -> concepto.validate(new OperationRequest(Map.of("name", "Carrito",
+                "collaborators", List.of(), "params", List.of(7, Map.of("name", "x")))))))
+                .contains("params[0]")
+                .contains("params[1].type");
+    }
+
+    /** El texto de todas las violaciones del rechazo (la excepción solo nombra la primera). */
+    private static String violaciones(Runnable validacion) {
+        try {
+            validacion.run();
+        } catch (RejectedException e) {
+            return com.github.fpetrola.ooprot.fixture.Respuesta.de(e.outcomeFor(
+                    new com.github.fpetrola.ooprot.outcome.OperationId("probar"))).campos().get("violations").toString();
+        }
+        throw new AssertionError("No rechazó");
+    }
 }

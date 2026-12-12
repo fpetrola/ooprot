@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.outcome.Rejection;
 import com.github.fpetrola.ooprot.outcome.RuleId;
 
@@ -19,6 +20,9 @@ import com.github.fpetrola.ooprot.outcome.RuleId;
  */
 public final class Violation {
 
+    /** Las claves de la evidencia que ubican un hallazgo dentro de un miembro. */
+    private static final List<String> LOCUS_KEYS = List.of("expression", "receiverType");
+
     private final RuleId rule;
     private final Severity severity;
     private final String qualifiedClass;
@@ -28,11 +32,11 @@ public final class Violation {
     private final String reason;
     private final String required;
     private final List<String> notValid;
-    private final List<String> suggestion;
+    private final Suggestion suggestion;
 
     private Violation(RuleId rule, Severity severity, String qualifiedClass, String subcode, String member,
             List<Map<String, Object>> evidence, String reason, String required, List<String> notValid,
-            List<String> suggestion) {
+            Suggestion suggestion) {
         this.rule = rule;
         this.severity = severity;
         this.qualifiedClass = qualifiedClass;
@@ -42,11 +46,11 @@ public final class Violation {
         this.reason = reason;
         this.required = required;
         this.notValid = List.copyOf(notValid);
-        this.suggestion = List.copyOf(suggestion);
+        this.suggestion = suggestion;
     }
 
     static Violation of(RuleId rule, Severity severity, String qualifiedClass, String reason) {
-        return new Violation(rule, severity, qualifiedClass, "", "", List.of(), reason, "", List.of(), List.of("", "", ""));
+        return new Violation(rule, severity, qualifiedClass, "", "", List.of(), reason, "", List.of(), Suggestion.NONE);
     }
 
     public Violation withSubcode(String newSubcode) {
@@ -85,7 +89,24 @@ public final class Violation {
     /** El refactoring que la resuelve (una operación del protocolo), sobre qué y cómo; lo muestra {@code smells}. */
     public Violation suggesting(String refactoring, String target, String hint) {
         return new Violation(rule, severity, qualifiedClass, subcode, member, evidence, reason, required, notValid,
-                List.of(refactoring, target, hint));
+                new Suggestion(refactoring, target, hint));
+    }
+
+    /**
+     * La misma violación marcada como deuda anterior a la escritura en una clase que la escritura toca:
+     * sigue bloqueando (tocar obliga a dejarla bien, D-051), con {@code preexisting: true} en la evidencia y
+     * {@code escalate} como salida en {@code required} si no se puede saldar con las operaciones del protocolo.
+     */
+    public Violation asPreexistingDebt() {
+        return withEvidence(Map.of("preexisting", true)).requiring(required + (required.isEmpty() ? "" : " ")
+                + "La deuda es anterior a esta escritura: si no se puede saldar con las operaciones del protocolo, pedir"
+                + " revisión humana con escalate.");
+    }
+
+    /** La misma violación con otra severidad: una advertencia o una revisión humana no bloquean. */
+    public Violation withSeverity(Severity newSeverity) {
+        return new Violation(rule, newSeverity, qualifiedClass, subcode, member, evidence, reason, required, notValid,
+                suggestion);
     }
 
     /** Si impide aplicar la operación. */
@@ -93,20 +114,35 @@ public final class Violation {
         return severity.blocks();
     }
 
-    /** Si es sobre la clase dada (nombre calificado). */
-    /** Si es el mismo hallazgo que otra: la misma regla, subcódigo, clase y miembro. */
+    /**
+     * Si es el mismo hallazgo que otra: la misma regla, subcódigo, clase y miembro, y dentro del miembro la
+     * misma expresión y el mismo tipo de receptor (la línea no cuenta: se corre cuando se edita arriba).
+     */
     public boolean sameFindingAs(Violation other) {
         return rule.equals(other.rule) && subcode.equals(other.subcode) && qualifiedClass.equals(other.qualifiedClass)
-                && member.equals(other.member);
+                && member.equals(other.member) && locus().equals(other.locus());
     }
 
+    private List<Object> locus() {
+        List<Object> locus = new ArrayList<>();
+        for (Map<String, Object> item : evidence) {
+            for (String key : LOCUS_KEYS) {
+                if (item.containsKey(key)) {
+                    locus.add(key + "=" + item.get(key));
+                }
+            }
+        }
+        return locus;
+    }
+
+    /** Si es sobre la clase dada (nombre calificado). */
     public boolean concerns(String candidateClass) {
         return qualifiedClass.equals(candidateClass);
     }
 
     /** La violación como rechazo de una escritura. */
     public Rejection asRejection() {
-        Rejection rejection = Rejection.of(rule, reason).withSeverity(severity.toString()).withSubcode(subcode)
+        Rejection rejection = Rejection.of(rule, reason).withSeverity(severity).withSubcode(subcode)
                 .requiring(required)
                 .notValid(notValid.toArray(String[]::new));
         for (Map<String, Object> item : evidence) {
@@ -116,8 +152,8 @@ public final class Violation {
     }
 
     public <T> T describeOn(ViolationDescriber<T> describer) {
-        return describer.describe(rule, subcode, member, evidence, reason, suggestion.get(0), suggestion.get(1),
-                suggestion.get(2));
+        return describer.describe(rule, subcode, member, evidence, reason, suggestion.refactoring(), suggestion.target(),
+                suggestion.hint());
     }
 
     @Override

@@ -16,7 +16,7 @@ import com.github.fpetrola.ooprot.fixture.Respuesta;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.rules.ReglaDePrueba;
 import com.github.fpetrola.ooprot.rules.RuleSet;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
 /** El conjunto de reglas se presenta a {@code smells} como un detector (D-041). */
@@ -60,7 +60,7 @@ class RuleSetDetectorTest {
     @Test
     void unaReglaQueNoResuelveEsUnresolvedTypeConUnRequiredNeutro() {
         ReglaDePrueba sinResolver = new ReglaDePrueba("SIN_RESOLVER", Severity.ERROR,
-                tipo -> tipo.resolved(tipo.declaration(), () -> {
+                tipo -> tipo.resolved(tipo.declaredTypes().get(0), () -> {
                     throw new IllegalStateException("el solver no pudo");
                 }));
 

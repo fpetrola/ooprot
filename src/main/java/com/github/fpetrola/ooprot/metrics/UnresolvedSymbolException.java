@@ -36,6 +36,11 @@ public final class UnresolvedSymbolException extends RuntimeException {
                 firstLine(node), cause);
     }
 
+    /** Si es el mismo símbolo sin resolver que otro: la misma clase y la misma expresión (la línea no cuenta). */
+    public boolean sameSymbolAs(UnresolvedSymbolException other) {
+        return measuredClass.equals(other.measuredClass) && expression.equals(other.expression);
+    }
+
     /**
      * {@code UNRESOLVED_TYPE} en una consulta: no se sabe si falta un tipo o si el código es válido y el
      * límite es del analizador, así que el {@code required} no afirma ninguna de las dos cosas.

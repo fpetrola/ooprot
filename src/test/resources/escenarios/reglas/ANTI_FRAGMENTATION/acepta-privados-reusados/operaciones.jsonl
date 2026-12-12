@@ -1,0 +1,1 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Caja", "member": "public void devolver(int monto) { sumar(-redondeado(monto)); }"}}

@@ -47,12 +47,17 @@ public final class DominioDePrueba {
         return evaluar(clase, new RuleSet(List.of(), List.of(reglas), List.of()));
     }
 
-    /** Las violaciones de las reglas de modelo dadas sobre todo el dominio. */
+    /** Las violaciones de todas las reglas de clase y de cuerpo de un perfil sobre una clase. */
+    public List<Violation> violaciones(String clase, RuleSet reglas) {
+        return evaluar(clase, reglas);
+    }
+
     /** Las violaciones de una regla que mira la clase y sus cuerpos (como {@code BODY_SUBSET}). */
     public <R extends ClassRule & BodyRule> List<Violation> violaciones(String clase, R regla) {
         return evaluar(clase, new RuleSet(List.of(regla), List.of(regla), List.of()));
     }
 
+    /** Las violaciones de las reglas de modelo dadas sobre todo el dominio. */
     public List<Violation> violacionesDelModelo(ModelRule... reglas) {
         return foto.inspectModel(new RuleSet(List.of(), List.of(), List.of(reglas))::evaluateModel)
                 .findings(violacion -> violacion);

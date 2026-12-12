@@ -10,11 +10,11 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 |---|---|---|
 | [describeModel](#describemodel) | consulta | Fase 0 (mínima: `classes: []`); completa desde la Fase 2 |
 | [readSource](#readsource) | consulta | Fase 2 |
-| [smells](#smells) | consulta | Fase 2 (métricas); hallazgos de las reglas base desde la Fase 3; de diseño, Fase 4 |
-| [defineConcept](#defineconcept) | modelado | Fase 4 (planificada) |
-| [defineValueObject](#definevalueobject) | modelado | Fase 4 (planificada) |
-| [addCollaborator](#addcollaborator) | modelado | Fase 4 (planificada) |
-| [defineMessage](#definemessage) | comportamiento | Fase 4 (planificada) |
+| [smells](#smells) | consulta | Fase 2 (métricas); hallazgos de las reglas base desde la Fase 3; de diseño desde la Fase 4 |
+| [defineConcept](#defineconcept) | modelado | Fase 4 |
+| [defineValueObject](#definevalueobject) | modelado | Fase 4 |
+| [addCollaborator](#addcollaborator) | modelado | Fase 4 |
+| [defineMessage](#definemessage) | comportamiento | Fase 4 |
 | [exposeForBoundary](#exposeforboundary) | frontera | Fase 10 (opcional) |
 | [defineRole](#definerole) | polimorfismo | Fase 9 (planificada) |
 | [addImplementor](#addimplementor) | polimorfismo | Fase 9 (planificada) |
@@ -66,14 +66,14 @@ La escritura se aplicó. `isError: false`.
 - `files[]`: archivos escritos, relativos al workspace.
 - `metrics.before` / `metrics.after`: por clase calificada **tocada por la escritura**, `tcc`, `woc`, `wmc`, `atfd` (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica). Una clase nueva solo aparece en `after`; una borrada, solo en `before` (D-042). Si una clase de la foto de partida no se puede medir (el analizador no resuelve una expresión), sus cuatro métricas van en `null` y se agrega `unmeasurable` con la expresión y la línea; eso nunca rechaza la escritura.
 - `timings`: milisegundos por etapa del pipeline: `guard`, `parse`, `precondition`, `transform`, `rules`, `compile`, `commit`.
-- `signals[]` (opcional): violaciones de severidad advertencia o revisión humana que no bloquearon.
+- `signals[]` (opcional, solo si hay): violaciones de severidad `warning` o `human_review` que no bloquearon, con la misma forma que los elementos de `violations[]` de un rechazo (`rule`, `subcode`, `severity`, `evidence`, `reason`, `required`, `not_valid`). Hoy: `ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS`, `ANTI_FRAGMENTATION/STATELESS_COORDINATOR` y `GOD_CLASS/WITHOUT_FOREIGN_DATA` (D-071 a D-073, provisorias).
 
 ### `rejected`
 
 No se escribió nada. `isError: true` (D-009).
 
 - `rule`, `evidence[]`, `reason`, `required`, `not_valid[]`: los de la violación principal (la primera de severidad `error` en el orden del pipeline).
-- Las reglas (Fase 3, D-047) se evalúan sobre la foto resultante, en las clases que toca la escritura y en las que las mencionan; tocar una clase que ya viola obliga a dejarla bien. Si una regla no puede resolver un símbolo, el veredicto espera a javac: `COMPILE_FAILED` si no compila; si compila, las violaciones encontradas más `UNRESOLVED_TYPE/ANALYZER_LIMIT`.
+- Las reglas (Fase 3, D-047) se evalúan sobre la foto resultante, en las clases que toca la escritura y en las que las mencionan; tocar una clase que ya viola obliga a dejarla bien (la violación anterior lleva `preexisting: true` en la evidencia y `required` ofrece `escalate` si no se puede saldar con el protocolo, D-074), y de las que solo la mencionan cuenta lo que la escritura introduce (D-068). Si una regla no puede resolver un símbolo, el veredicto espera a javac: `COMPILE_FAILED` si no compila; si compila, las violaciones encontradas más `UNRESOLVED_TYPE/ANALYZER_LIMIT`.
 - `violations[]`: todas las violaciones, cada una con los mismos campos más `subcode` y `severity`.
 
 ```json
@@ -169,7 +169,7 @@ Lista los problemas de una clase y el refactoring que resuelve cada uno, con las
 - **Entrada**: `class` — string — obligatorio — nombre simple de una clase del paquete de dominio.
 - **Salida**: `ok` con:
   - `class`: nombre calificado;
-  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. Desde la Fase 3, los de las reglas base del perfil de dominio (`NAMING`, `RESERVED_SELECTOR`, `PRIMITIVE_COLLABORATOR`, `EMPTY_VALUE_OBJECT`, `LAW_OF_DEMETER`, `BODY_SUBSET`; definiciones en D-050, refinadas en D-054 y D-055), uno por violación, en el orden de las reglas; las de diseño (`FEATURE_ENVY`, `GOD_CLASS`, `DATA_CLASS`) llegan con la Fase 4. Los léxicos y listas salen de la sección `rules` de la config protegida (D-048);
+  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. Desde la Fase 3, los de las reglas base del perfil de dominio (`NAMING`, `RESERVED_SELECTOR`, `PRIMITIVE_COLLABORATOR`, `EMPTY_VALUE_OBJECT`, `LAW_OF_DEMETER`, `BODY_SUBSET`; definiciones en D-050, refinadas en D-054 y D-055), uno por violación, en el orden de las reglas; desde la Fase 4, también las de diseño (`FEATURE_ENVY`, `DATA_CLASS`, `GOD_CLASS`, `ANTI_FRAGMENTATION`; D-061 a D-063). Los léxicos y listas salen de la sección `rules` de la config protegida (D-048);
   - `metrics` (agregado respecto de `mcp2.md`): `tcc`, `woc`, `wmc`, `atfd` de la clase y `methods[{member, cyclo, atfd, laa, fdp, foreignData[{class, attribute}]}]`, con `member` = `selector/aridad` (o `medir/1(int)` si hay sobrecargas de igual aridad) (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica).
 - **Rechazos típicos**: `INVALID_INPUT` (clase inexistente o fuera del dominio; `AMBIGUOUS_CLASS_NAME` si el nombre simple está en dos subpaquetes, D-045); `UNRESOLVED_TYPE` (la clase usa un símbolo que el analizador no resuelve; el `required` no afirma si falta un tipo o es un límite del analizador). Un enum o una interfaz local no deja la consulta en error interno: es el hallazgo `BODY_SUBSET/LOCAL_CLASS` (D-052).
 
@@ -211,12 +211,15 @@ Crea un concepto: una clase final con una responsabilidad, sus colaboradores y s
   - `messages` — `[{selector, params, returnType, body, visibility?}]` — opcional. Sin mensajes, el concepto queda incompleto.
   - `package` — string — opcional.
 - **Salida**: `applied` con el archivo nuevo.
-- **Rechazos típicos**: `NAMING`, `PRIMITIVE_COLLABORATOR`, `ANTI_FRAGMENTATION`.
+- **Rechazos típicos**: `NAMING`, `PRIMITIVE_COLLABORATOR`, `ANTI_FRAGMENTATION` (`STATELESS_CONCEPT`), `PRECONDITION_FAILED` (`CLASS_EXISTS`, `PACKAGE_OUTSIDE_DOMAIN`, `ACCESSOR`: un mensaje que devuelve un campo propio por procedencia —alias, envoltorios, identidades neutras—, D-058 y D-069), `COMPILE_FAILED`, `INVALID_INPUT` (responsabilidad con `*/`, saltos de línea o más de 500 caracteres; tipos o cuerpos que no parsean; dos mensajes con el mismo selector y aridad; `null` en `initial`, subcódigo `NULL_VALUE`).
+- **Señales** (`signals[]`, no bloquean): `ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS` y `ANTI_FRAGMENTATION/STATELESS_COORDINATOR` con severidad `human_review` (D-071, D-072).
+- **Implementación (Fase 4)**: genera una clase `final` con la responsabilidad como Javadoc, campos `private final`, un constructor con los colaboradores no internos (en orden) y los internos inicializados (`Map` → `HashMap`, `List` → `ArrayList`...; un interno que no es colección pide `initial`). Los imports los completa el servidor (D-057). `visibility` es `public` (por defecto) o `private`.
 
 ```json
 { "name": "Catalogo", "responsibility": "Conoce el precio de cada libro que vende la librería.",
   "collaborators": [{ "name": "precios", "type": "Map<Libro, Dinero>", "internal": true }],
-  "messages": [{ "selector": "precio", "params": [{ "name": "libro", "type": "Libro" }], "returnType": "Dinero", "body": "return precios.get(libro);" }] }
+  "messages": [{ "selector": "registrar", "params": ["Libro", { "name": "precio", "type": "Dinero" }], "returnType": "void", "body": "precios.put(libro, precio);" },
+               { "selector": "precioDe", "params": [{ "name": "libro", "type": "Libro" }], "returnType": "Dinero", "body": "return precios.get(libro);" }] }
 ```
 
 ### defineValueObject
@@ -232,7 +235,8 @@ Crea un value object inmutable, con igualdad por valor, invariantes y al menos u
   - `factories` — `[{selector, params, body}]` — opcional — métodos de fábrica estáticos.
   - `package` — string — opcional.
 - **Salida**: `applied` con el archivo nuevo.
-- **Rechazos típicos**: `EMPTY_VALUE_OBJECT`, `NAMING`, `PRECONDITION_FAILED` (`MUTABLE_VO_FIELD`).
+- **Rechazos típicos**: `EMPTY_VALUE_OBJECT`, `NAMING`, `PRECONDITION_FAILED` (`MUTABLE_VO_FIELD`: un campo que no es de un tipo inmutable conocido —primitivos y envoltorios, `String`, `BigDecimal`, `BigInteger`, `java.time`, `UUID`, `Currency`, value objects, records y enums del dominio; un nombre calificado, un genérico, un arreglo o un concepto no lo son, D-070—, o una operación que asigna un campo; `CLASS_EXISTS`, `ACCESSOR`), `INVALID_INPUT` (invariante que no es una expresión booleana, constante que no es `MAYUSCULAS`, dos operaciones con el mismo selector y aridad).
+- **Implementación (Fase 4)**: el servidor genera el constructor que valida las invariantes (`IllegalArgumentException`), `equals` y `hashCode` por valor (D-059); la LLM no los escribe.
 
 ```json
 { "name": "Dinero", "fields": [{ "name": "monto", "type": "BigDecimal" }], "invariants": ["monto.signum() >= 0"],
@@ -253,7 +257,9 @@ Agrega un colaborador a una clase y reescribe los `new Clase(...)` que la constr
   - `internal` — boolean — opcional — estado propio, sin parámetro de constructor.
   - `initial` — string — opcional — solo con `internal` sobre un tipo del dominio (`Tipo.CONSTANTE` o `new Tipo(literales)`).
 - **Salida**: `applied` con la clase y los archivos de los puntos de llamada.
-- **Rechazos típicos**: `PRIMITIVE_COLLABORATOR`, `PRECONDITION_FAILED` (falta `constructorArgs`), `COMPILE_FAILED`.
+- **Rechazos típicos**: `PRIMITIVE_COLLABORATOR`, `PRECONDITION_FAILED` (`MISSING_CONSTRUCTOR_ARGS` con los dueños que faltan, `UNKNOWN_CONSTRUCTOR_ARGS`, `CONSTRUCTION_OUTSIDE_DOMAIN` con los `archivo:línea` de los `new Clase(` o `Clase::new` fuera del paquete de dominio —aplicación, tests—, `UNSUPPORTED_CONSTRUCTION` con los `Clase::new`, subclases anónimas y subclases con `super(...)` del dominio, `CLASS_NOT_FOUND`, `NOT_A_CONCEPT`, `FIELD_EXISTS`), `INVALID_INPUT` (`NULL_VALUE`: `null` en `constructorArgs` o `initial`, también envuelto en casts, ternarios o llamadas, E-079), `COMPILE_FAILED`.
+- **Implementación (Fase 4)**: agrega el campo junto a los demás campos y el parámetro al final de cada constructor (o crea uno), pasa el argumento en las delegaciones `this(...)` y reescribe cada `new Clase(...)` del dominio con la expresión de su dueño (validada con `SnippetParser`). Antes busca construcciones en todo `src/` (D-070): el servidor no escribe fuera del dominio, así que si las hay rechaza listando los sitios.
+- **Límite**: un argumento por clase dueña. Todos los `new Clase(...)` de una misma clase reciben la misma expresión; si cada sitio necesita un argumento distinto, hay que reescribirlos antes (o agregar el colaborador como `internal`) o pedir `escalate`.
 
 Solicitud: `{ "class": "SesionDeCarrito", "name": "cajero", "type": "Cajero", "constructorArgs": {"Libreria": "cajero"} }`
 
@@ -273,7 +279,8 @@ Agrega un mensaje (método) a una clase. El cuerpo pasa por toda la validación.
   - `body` — string — obligatorio — solo las sentencias del cuerpo.
   - `visibility` — `public` | `private` — obligatorio.
 - **Salida**: `applied` con la clase modificada.
-- **Rechazos típicos**: `RESERVED_SELECTOR`, `LAW_OF_DEMETER`, `COMPILE_FAILED`.
+- **Rechazos típicos**: `RESERVED_SELECTOR`, `LAW_OF_DEMETER`, `FEATURE_ENVY`, `COMPILE_FAILED`, `PRECONDITION_FAILED` (`MESSAGE_EXISTS` con el mismo selector y aridad, `ACCESSOR`, `CLASS_NOT_FOUND`, `NOT_A_CLASS` para interfaces).
+- **Implementación (Fase 4)**: `params` acepta también `"Tipo"` (nombre derivado). Agrega mensajes a clases, records y enums del dominio.
 
 ```json
 { "class": "Carrito", "selector": "total", "params": [], "returnType": "Dinero", "visibility": "public",

@@ -1,0 +1,3 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero total(Carrito carrito) { return carrito.subtotal().sumar(carrito.impuestos()).sumar(carrito.envio()).sumar(carrito.recargo()); }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "private Dinero parcial(Carrito carrito) { return carrito.subtotal().sumar(carrito.impuestos()); }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero total(Carrito carrito) { return parcial(carrito).sumar(carrito.envio()).sumar(carrito.recargo()); }"}}

@@ -22,6 +22,7 @@ final class MeasuredClass {
     private final Set<String> related;
     private final Set<String> ownAttributes;
     private final Set<String> visibleFieldNames;
+    private final Set<String> inheritedInstanceFields;
 
     MeasuredClass(TypeDeclaration<?> type) {
         this.qualifiedName = type.getFullyQualifiedName().orElse(type.getNameAsString());
@@ -38,8 +39,15 @@ final class MeasuredClass {
         }
         this.ownAttributes = Collections.unmodifiableSet(own);
         Set<String> visible = new HashSet<>(own);
-        resolved(type, resolved::getAllFields).forEach(field -> visible.add(field.getName()));
+        Set<String> inherited = new HashSet<>();
+        resolved(type, resolved::getAllFields).forEach(field -> {
+            visible.add(field.getName());
+            if (!field.isStatic() && !own.contains(field.getName())) {
+                inherited.add(field.getName());
+            }
+        });
         this.visibleFieldNames = Collections.unmodifiableSet(visible);
+        this.inheritedInstanceFields = Collections.unmodifiableSet(inherited);
     }
 
     boolean isItself(String candidate) {
@@ -52,6 +60,11 @@ final class MeasuredClass {
      */
     boolean isRelatedTo(String candidate) {
         return related.contains(candidate) || candidate.startsWith(qualifiedName + ".");
+    }
+
+    /** Agrega los campos de instancia que la clase hereda de sus ancestros (para los accesores, E-032). */
+    void addInheritedInstanceFieldsTo(Set<String> fields) {
+        fields.addAll(inheritedInstanceFields);
     }
 
     boolean declaresAttribute(String name) {

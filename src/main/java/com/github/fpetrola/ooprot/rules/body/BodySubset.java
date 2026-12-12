@@ -10,7 +10,6 @@ import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.metrics.AmbiguousName;
 import com.github.fpetrola.ooprot.metrics.Invocation;
 import com.github.fpetrola.ooprot.outcome.RuleId;
-import com.github.fpetrola.ooprot.parser.LocalTypeReading;
 import com.github.fpetrola.ooprot.rules.BodyRule;
 import com.github.fpetrola.ooprot.rules.ClassRule;
 import com.github.fpetrola.ooprot.rules.CodeBody;
@@ -18,12 +17,12 @@ import com.github.fpetrola.ooprot.rules.InspectedType;
 import com.github.fpetrola.ooprot.rules.RuleDescription;
 import com.github.fpetrola.ooprot.rules.RuleKind;
 import com.github.fpetrola.ooprot.rules.Scope;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.rules.TypeList;
 import com.github.fpetrola.ooprot.rules.Violation;
-import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.visitor.GenericVisitorWithDefaults;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
@@ -69,8 +68,9 @@ import com.github.javaparser.resolution.types.ResolvedType;
  *     y {@code parallel}, por un tipo del dominio que extiende o implementa una de esas APIs y por un
  *     {@code import static} de ellas (E-054, E-055, E-056, E-060);</li>
  * <li>las clases anónimas y locales (también records, interfaces y enums locales);</li>
- * <li>el {@code null} como resultado de un método o de una lambda, también entre paréntesis, en un
- *     ternario, por una local que lo guarda o con {@code orElse(null)} (E-057);</li>
+ * <li>el {@code null} como valor ({@code NULL_VALUE}): resultado de un método o de una lambda, también
+ *     entre paréntesis, en un ternario, por una local que lo guarda o con {@code orElse(null)}, se
+ *     devuelva o no (E-057; antes {@code NULL_RETURN}, D-067);</li>
  * <li>las llamadas estáticas fuera del dominio que no están en la lista blanca configurable;</li>
  * <li>un segundo tipo de primer nivel en el archivo (las reglas y las métricas miden uno por archivo, D-049).</li>
  * </ul>
@@ -110,24 +110,21 @@ public final class BodySubset implements BodyRule, ClassRule {
     @Override
     public List<Violation> check(InspectedType type) {
         List<Violation> violations = new ArrayList<>();
-        TypeDeclaration<?> main = type.declaration();
-        if (LocalTypeReading.of(main).isUnreadable()) {
+        if (type.hasUnreadableLocalTypes()) {
             violations.add(typeViolation(type, "", "LOCAL_CLASS", "declara tipos locales que el analizador no puede leer (D-052)",
                     "Darle a cada tipo local un lugar en el modelo: un concepto, value object o rol con nombre"
                             + " (defineConcept).", "defineConcept"));
             return violations;
         }
-        main.findCompilationUnit().ifPresent(unit -> {
-            if (unit.getTypes().size() > 1) {
-                violations.add(typeViolation(type, "", "SECONDARY_TYPE", "declara " + unit.getTypes().size()
-                        + " tipos de primer nivel en un archivo: el segundo no lo ve ninguna regla", "Un tipo por archivo:"
-                        + " crear cada tipo con su propia operación (defineConcept, defineValueObject, defineRole).",
-                        "defineConcept"));
-            }
-            staticImports(type, unit).forEach(violations::add);
-        });
+        if (type.topLevelTypesInFile() > 1) {
+            violations.add(typeViolation(type, "", "SECONDARY_TYPE", "declara " + type.topLevelTypesInFile()
+                    + " tipos de primer nivel en un archivo: el segundo no lo ve ninguna regla", "Un tipo por archivo:"
+                    + " crear cada tipo con su propia operación (defineConcept, defineValueObject, defineRole).",
+                    "defineConcept"));
+        }
+        violations.addAll(staticImports(type));
         for (TypeDeclaration<?> declared : type.declaredTypes()) {
-            String member = declared == main ? "" : declared.getNameAsString();
+            String member = type.isMain(declared) ? "" : declared.getNameAsString();
             forbiddenSupertype(type, declared, member).ifPresent(violations::add);
             for (MethodDeclaration method : declared.getMethods()) {
                 if (method.isSynchronized()) {
@@ -140,16 +137,14 @@ public final class BodySubset implements BodyRule, ClassRule {
         return violations;
     }
 
-    private List<Violation> staticImports(InspectedType type, CompilationUnit unit) {
+    private List<Violation> staticImports(InspectedType type) {
         List<Violation> violations = new ArrayList<>();
-        for (ImportDeclaration declaration : unit.getImports()) {
-            if (declaration.isStatic()) {
-                String imported = declaration.isAsterisk() ? declaration.getNameAsString()
-                        : declaration.getName().getQualifier().map(Object::toString).orElse("");
-                ForbiddenApi.of(imported).ifPresent(api -> violations.add(typeViolation(type, "", api.name(),
-                        "importa estáticamente " + declaration.getNameAsString() + " (" + api + ")", forbiddenRequired(api),
-                        "addCollaborator")));
-            }
+        for (ImportDeclaration declaration : type.staticImports()) {
+            String imported = declaration.isAsterisk() ? declaration.getNameAsString()
+                    : declaration.getName().getQualifier().map(Object::toString).orElse("");
+            ForbiddenApi.of(imported).ifPresent(api -> violations.add(typeViolation(type, "", api.name(),
+                    "importa estáticamente " + declaration.getNameAsString() + " (" + api + ")", forbiddenRequired(api),
+                    "addCollaborator")));
         }
         return violations;
     }
@@ -205,47 +200,86 @@ public final class BodySubset implements BodyRule, ClassRule {
     }
 
     private Optional<Violation> outsideSubset(CodeBody body, Node node) {
-        if (node instanceof ClassExpr classExpr) {
-            return classLiteral(body, classExpr);
-        }
-        if (node instanceof ObjectCreationExpr creation) {
-            return creation(body, creation);
-        }
-        if (node instanceof LocalClassDeclarationStmt || node instanceof LocalRecordDeclarationStmt) {
-            return Optional.of(violation(body, node, "LOCAL_CLASS", "declara una clase local", "Darle a la clase un lugar"
-                    + " en el modelo: un concepto o value object con nombre y responsabilidad (defineConcept).",
-                    "defineConcept"));
-        }
-        if (node instanceof SynchronizedStmt) {
-            return forbidden(body, node, ForbiddenApi.CONCURRENCY);
-        }
-        if (returnsNull(node)) {
-            return Optional.of(violation(body, node, "NULL_RETURN", "devuelve null", "Modelar la ausencia con un objeto:"
-                    + " un objeto nulo que responde los mismos mensajes, una colección vacía o un mensaje que recibe qué"
-                    + " hacer en cada caso.", "defineConcept"));
-        }
-        if (node instanceof FieldAccessExpr access && !(access.getScope() instanceof ThisExpr)) {
-            return staticField(body, access);
-        }
-        if (node instanceof MethodCallExpr call) {
-            return call(body, call);
-        }
-        if (node instanceof MethodReferenceExpr reference) {
-            return reference(body, reference);
-        }
-        return Optional.empty();
+        return node.accept(new OutsideSubset(), body);
     }
 
-    private static boolean returnsNull(Node node) {
-        if (node instanceof ReturnStmt returned) {
-            return returned.getExpression().filter(value -> new NullResult(value).mayBeNull()).isPresent();
+    /**
+     * Lo que queda fuera del subconjunto en cada forma de nodo (§5.3: un visitor en lugar de una cadena de
+     * {@code instanceof}).
+     */
+    private final class OutsideSubset extends GenericVisitorWithDefaults<Optional<Violation>, CodeBody> {
+
+        @Override
+        public Optional<Violation> defaultAction(Node node, CodeBody body) {
+            return Optional.empty();
         }
-        if (node instanceof LambdaExpr lambda) {
-            return lambda.getExpressionBody().filter(value -> new NullResult(value).mayBeNull()).isPresent();
+
+        @Override
+        public Optional<Violation> visit(ClassExpr classExpr, CodeBody body) {
+            return classLiteral(body, classExpr);
         }
-        return node instanceof MethodCallExpr call && call.getNameAsString().equals("orElse")
-                && call.getArguments().size() == 1 && new NullResult(call.getArgument(0)).mayBeNull()
-                && call.getParentNode().filter(ReturnStmt.class::isInstance).isEmpty();
+
+        @Override
+        public Optional<Violation> visit(ObjectCreationExpr creation, CodeBody body) {
+            return creation(body, creation);
+        }
+
+        @Override
+        public Optional<Violation> visit(LocalClassDeclarationStmt local, CodeBody body) {
+            return localClass(body, local);
+        }
+
+        @Override
+        public Optional<Violation> visit(LocalRecordDeclarationStmt local, CodeBody body) {
+            return localClass(body, local);
+        }
+
+        @Override
+        public Optional<Violation> visit(SynchronizedStmt synchronizedStmt, CodeBody body) {
+            return forbidden(body, synchronizedStmt, ForbiddenApi.CONCURRENCY);
+        }
+
+        @Override
+        public Optional<Violation> visit(ReturnStmt returned, CodeBody body) {
+            return returned.getExpression().filter(value -> new NullResult(value).mayBeNull())
+                    .map(value -> nullValue(body, returned));
+        }
+
+        @Override
+        public Optional<Violation> visit(LambdaExpr lambda, CodeBody body) {
+            return lambda.getExpressionBody().filter(value -> new NullResult(value).mayBeNull())
+                    .map(value -> nullValue(body, lambda));
+        }
+
+        @Override
+        public Optional<Violation> visit(FieldAccessExpr access, CodeBody body) {
+            return access.getScope() instanceof ThisExpr ? Optional.empty() : staticField(body, access);
+        }
+
+        @Override
+        public Optional<Violation> visit(MethodCallExpr call, CodeBody body) {
+            boolean orElseNull = call.getNameAsString().equals("orElse") && call.getArguments().size() == 1
+                    && new NullResult(call.getArgument(0)).mayBeNull()
+                    && call.getParentNode().filter(ReturnStmt.class::isInstance).isEmpty();
+            return orElseNull ? Optional.of(nullValue(body, call)) : call(body, call);
+        }
+
+        @Override
+        public Optional<Violation> visit(MethodReferenceExpr reference, CodeBody body) {
+            return reference(body, reference);
+        }
+    }
+
+    private Optional<Violation> localClass(CodeBody body, Node node) {
+        return Optional.of(violation(body, node, "LOCAL_CLASS", "declara una clase local", "Darle a la clase un lugar"
+                + " en el modelo: un concepto o value object con nombre y responsabilidad (defineConcept).",
+                "defineConcept"));
+    }
+
+    private Violation nullValue(CodeBody body, Node node) {
+        return violation(body, node, "NULL_VALUE", "usa null como valor", "Modelar la ausencia con un objeto:"
+                + " un objeto nulo que responde los mismos mensajes, una colección vacía o un mensaje que recibe qué"
+                + " hacer en cada caso.", "defineConcept");
     }
 
     /** {@code Foo.class} es reflexión, salvo el de un enum del dominio pasado a {@code EnumMap}/{@code EnumSet}. */

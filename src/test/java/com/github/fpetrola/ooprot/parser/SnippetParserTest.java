@@ -154,6 +154,57 @@ class SnippetParserTest {
         assertInvalidInput(() -> parser.className("name", "Carrito\u001b[31m"), "name");
     }
 
+    // --- Fase 4: expresiones, condiciones, tipos de retorno, nombres de variables y responsabilidades ---
+
+    @Test
+    void aceptaUnaExpresionYRechazaTextoSobranteOSentencias() {
+        assertThat(parser.expression("args[0]", "BigDecimal.ZERO")).hasToString("BigDecimal.ZERO");
+        assertThat(parser.expression("initial", "new Dinero(0, \"ARS\")")).hasToString("new Dinero(0, \"ARS\")");
+        assertInvalidInput(() -> parser.expression("args[0]", "BigDecimal.ZERO; System.exit(0)"), "args[0]");
+        assertInvalidInput(() -> parser.expression("args[0]", "x) { } void y() { int z = (1"), "args[0]");
+        assertInvalidInput(() -> parser.expression("args[0]", "\\u0029"), "args[0]");
+    }
+
+    @Test
+    void unaCondicionTieneQueTenerFormaBooleana() {
+        assertThat(parser.condition("invariants[0]", "monto.signum() >= 0")).hasToString("monto.signum() >= 0");
+        assertThat(parser.condition("invariants[0]", "!codigo.isBlank() && codigo.length() == 13")).isNotNull();
+        assertThat(parser.condition("invariants[0]", "activo")).isNotNull();
+        assertInvalidInput(() -> parser.condition("invariants[0]", "monto + 1"), "invariants[0]");
+        assertInvalidInput(() -> parser.condition("invariants[0]", "monto = null"), "invariants[0]");
+        assertInvalidInput(() -> parser.condition("invariants[0]", "42"), "invariants[0]");
+        assertInvalidInput(() -> parser.condition("invariants[0]", "\"texto\""), "invariants[0]");
+        assertInvalidInput(() -> parser.condition("invariants[0]", "x -> true"), "invariants[0]");
+    }
+
+    @Test
+    void unTipoDeRetornoAdmiteVoid() {
+        assertThat(parser.returnType("returnType", "void").typeName()).isEqualTo(new TypeName("void"));
+        assertThat(parser.returnType("returnType", "Dinero").typeName()).isEqualTo(new TypeName("Dinero"));
+        assertInvalidInput(() -> parser.returnType("returnType", "var"), "returnType");
+        assertInvalidInput(() -> parser.returnType("returnType", "Dinero x"), "returnType");
+    }
+
+    @Test
+    void unNombreDeVariableEsUnIdentificadorQueEmpiezaConMinuscula() {
+        assertThat(parser.variableName("name", "precios")).hasToString("precios");
+        assertInvalidInput(() -> parser.variableName("name", "Precios"), "name");
+        assertInvalidInput(() -> parser.variableName("name", "class"), "name");
+        assertInvalidInput(() -> parser.variableName("name", "a b"), "name");
+    }
+
+    @Test
+    void unaResponsabilidadEsUnaLineaSinCierreDeComentarioNiEscapes() {
+        assertThat(parser.responsibility("responsibility", "Conoce el precio de cada libro."))
+                .hasToString("Conoce el precio de cada libro.");
+        assertInvalidInput(() -> parser.responsibility("responsibility", "Conoce. */ public void x() { } /*"),
+                "responsibility");
+        assertInvalidInput(() -> parser.responsibility("responsibility", "Conoce \\u002a/ el precio."), "responsibility");
+        assertInvalidInput(() -> parser.responsibility("responsibility", "Conoce\nel precio."), "responsibility");
+        assertInvalidInput(() -> parser.responsibility("responsibility", "   "), "responsibility");
+        assertInvalidInput(() -> parser.responsibility("responsibility", "x".repeat(501)), "responsibility");
+    }
+
     private static void assertInvalidInput(Runnable parseo, String argumento) {
         assertThatThrownBy(parseo::run).isInstanceOfSatisfying(RejectedException.class, rechazo -> {
             Map<String, Object> respuesta = rechazo.outcomeFor(new OperationId("prueba")).renderOn(new ResponseWriter<>() {

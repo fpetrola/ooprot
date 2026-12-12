@@ -6,6 +6,7 @@ import java.util.function.Function;
 import com.github.fpetrola.ooprot.model.ClassName;
 import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
+import com.github.fpetrola.ooprot.model.VariableName;
 import com.github.fpetrola.ooprot.outcome.Rejection;
 import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
@@ -16,6 +17,7 @@ import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.Providers;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.expr.AnnotationExpr;
+import com.github.javaparser.ast.type.VoidType;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.type.Type;
 
@@ -30,6 +32,7 @@ import com.github.javaparser.ast.type.Type;
 public final class SnippetParser {
 
     private static final int SHOWN_PREFIX = 120;
+    private static final int MAX_RESPONSIBILITY_LENGTH = 500;
 
     private final ParserConfiguration configuration;
 
@@ -59,6 +62,87 @@ public final class SnippetParser {
         }
         return new ParsedType(type);
     }
+
+    /** Un tipo de retorno: un tipo como en {@link #type} o {@code void}. */
+    public ParsedType returnType(String argument, String typeText) {
+        rejectUnicodeEscapes(argument, typeText);
+        if (typeText.strip().equals("void")) {
+            return new ParsedType(new VoidType());
+        }
+        return type(argument, typeText);
+    }
+
+    /** Una única expresión Java, consumida completa (un argumento de constructor, un valor inicial). */
+    public ParsedExpression expression(String argument, String text) {
+        rejectUnicodeEscapes(argument, text);
+        return new ParsedExpression(parse(argument, text, ParseStart.EXPRESSION, text.strip(),
+                "una única expresión Java (por ejemplo BigDecimal.ZERO o new Dinero(0))"));
+    }
+
+    /**
+     * Una expresión que no usa {@code null} en ninguna parte (ni envuelto en paréntesis, casts, ternarios o
+     * llamadas): para los argumentos de constructor y los valores iniciales (E-079). {@code INVALID_INPUT} con
+     * subcódigo {@code NULL_VALUE}.
+     */
+    public ParsedExpression nonNullExpression(String argument, String text) {
+        ParsedExpression parsed = expression(argument, text);
+        if (!parsed.copy().findAll(com.github.javaparser.ast.expr.NullLiteralExpr.class).isEmpty()) {
+            throw new RejectedException(Rejection.of(RuleId.INVALID_INPUT, "El argumento '" + argument + "' usa null: un"
+                            + " colaborador ausente no es un objeto del dominio.")
+                    .withSubcode("NULL_VALUE")
+                    .withEvidence(Map.of("argument", argument, "value", shown(text)))
+                    .requiring("Pasar el objeto que corresponde, un objeto nulo del dominio (Tipo.NINGUNO) o declarar el"
+                            + " colaborador como estado interno con un valor inicial.")
+                    .notValid("envolver null en un cast, un ternario o una llamada", "pasar un valor centinela sin comportamiento"));
+        }
+        return parsed;
+    }
+
+    /**
+     * Una condición: una expresión con forma booleana (comparación, conector lógico, negación, mensaje,
+     * nombre, literal booleano, {@code instanceof} o ternario). Una asignación, un literal que no es
+     * booleano, una cuenta o una lambda no son condiciones. Si un mensaje no devuelve {@code boolean}, lo
+     * dice javac.
+     */
+    public ParsedExpression condition(String argument, String text) {
+        ParsedExpression parsed = expression(argument, text);
+        if (!parsed.copy().accept(new BooleanShape(), null)) {
+            throw invalid(argument, text, "una expresión booleana (por ejemplo monto.signum() >= 0)",
+                    "no tiene forma de condición");
+        }
+        return parsed;
+    }
+
+    /** Un nombre de campo o de parámetro: un identificador que empieza con minúscula. */
+    public VariableName variableName(String argument, String text) {
+        rejectUnicodeEscapes(argument, text);
+        return valueObject(argument, text, VariableName::new,
+                "un identificador Java que empiece con minúscula (por ejemplo precios)");
+    }
+
+    /**
+     * La responsabilidad de un concepto: una sola línea no vacía, de hasta 500 caracteres, sin caracteres de
+     * control, sin cierre de comentario ({@code *}{@code /}) ni escapes Unicode: va dentro del Javadoc de la
+     * clase y no puede convertirse en código.
+     */
+    public ParsedResponsibility responsibility(String argument, String text) {
+        rejectUnicodeEscapes(argument, text);
+        String expected = "una oración corta en una sola línea (por ejemplo Conoce el precio de cada libro.)";
+        if (text.isBlank()) {
+            throw invalid(argument, text, expected, "está vacía");
+        }
+        if (text.length() > MAX_RESPONSIBILITY_LENGTH) {
+            throw invalid(argument, text, expected, "tiene más de " + MAX_RESPONSIBILITY_LENGTH + " caracteres");
+        }
+        if (text.codePoints().anyMatch(Character::isISOControl)) {
+            throw invalid(argument, text, expected, "tiene caracteres de control o saltos de línea");
+        }
+        if (text.contains("*/")) {
+            throw invalid(argument, text, expected, "contiene el cierre de un comentario");
+        }
+        return new ParsedResponsibility(text.strip());
+    }
+
 
     public Selector selector(String argument, String text) {
         rejectUnicodeEscapes(argument, text);

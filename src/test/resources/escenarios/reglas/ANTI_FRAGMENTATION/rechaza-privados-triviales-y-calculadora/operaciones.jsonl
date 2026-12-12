@@ -1,0 +1,3 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Caja", "member": "private int conRecargo(int monto) { return monto + monto / 10; }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Caja", "member": "public void cobrarConRecargo(int monto) { cobrado = cobrado.sumar(conRecargo(monto)); }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Calculadora", "member": "public int total(int precio, int cantidad) { return precio * cantidad; }"}}

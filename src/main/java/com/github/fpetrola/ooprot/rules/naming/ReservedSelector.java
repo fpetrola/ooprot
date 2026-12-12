@@ -14,7 +14,7 @@ import com.github.fpetrola.ooprot.rules.InspectedType;
 import com.github.fpetrola.ooprot.rules.RuleDescription;
 import com.github.fpetrola.ooprot.rules.RuleKind;
 import com.github.fpetrola.ooprot.rules.Scope;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.rules.Violation;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
@@ -58,7 +58,7 @@ public final class ReservedSelector implements ClassRule {
     public List<Violation> check(InspectedType type) {
         List<Violation> violations = new ArrayList<>();
         for (TypeDeclaration<?> declared : type.declaredTypes()) {
-            String prefix = declared == type.declaration() ? "" : declared.getNameAsString() + ".";
+            String prefix = type.isMain(declared) ? "" : declared.getNameAsString() + ".";
             boolean valueObject = new DeclaredStereotype(declared).stereotype() == Stereotype.VALUE_OBJECT;
             for (MethodDeclaration method : declared.getMethods()) {
                 violationOf(type, method, prefix, valueObject).ifPresent(violations::add);

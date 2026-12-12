@@ -37,13 +37,13 @@ import com.github.fpetrola.ooprot.rules.Profile;
 import com.github.fpetrola.ooprot.rules.ReglaDePrueba;
 import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.rules.RuleVerdict;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.body.MethodDeclaration;
-import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.TypeDeclaration;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -425,6 +425,8 @@ class WritePipelineTest {
 
             assertThat(cambiaContratoDeCajero.exito()).as(cambiaContratoDeCajero.campos().toString()).isTrue();
             assertThat(tocaCarrito.campos()).containsEntry("status", "rejected").containsEntry("rule", "LAW_OF_DEMETER");
+            assertThat(String.valueOf(tocaCarrito.campos().get("required"))).contains("escalate");
+            assertThat(tocaCarrito.campos().get("evidence").toString()).contains("preexisting=true");
         }
     }
 
@@ -483,7 +485,7 @@ class WritePipelineTest {
     }
 
     private static ReglaDePrueba reglaQueNoResuelve() {
-        return new ReglaDePrueba("SIN_RESOLVER", Severity.ERROR, tipo -> tipo.resolved(tipo.declaration(), () -> {
+        return new ReglaDePrueba("SIN_RESOLVER", Severity.ERROR, tipo -> tipo.resolved(tipo.declaredTypes().get(0), () -> {
             throw new IllegalStateException("el solver no pudo");
         }));
     }
@@ -782,9 +784,9 @@ class WritePipelineTest {
         private static final OperationId NOMBRE = new OperationId("editarDePrueba");
 
         private final ClassName clase;
-        private final Consumer<ClassOrInterfaceDeclaration> edicion;
+        private final Consumer<TypeDeclaration<?>> edicion;
 
-        EdicionDePrueba(String clase, Consumer<ClassOrInterfaceDeclaration> edicion) {
+        EdicionDePrueba(String clase, Consumer<TypeDeclaration<?>> edicion) {
             this.clase = new ClassName(clase);
             this.edicion = edicion;
         }

@@ -149,6 +149,48 @@ class ProtectedConfigTest {
                 .hasMessageContaining("rules");
     }
 
+    // --- Fase 4: umbrales de Lanza y Marinescu de las reglas de diseño (P-10) ---
+
+    @Test
+    void sinArchivoLosUmbralesDeDisenoSonLosDeLanzaYMarinescu() {
+        RuleSettings reglas = ProtectedConfig.readFrom(raiz).ruleSettings();
+
+        assertThat(reglas.featureEnvyFewForeignData()).isEqualTo(2);
+        assertThat(reglas.featureEnvyLocalityBelow()).isEqualTo(1.0 / 3);
+        assertThat(reglas.featureEnvyFewProviders()).isEqualTo(2);
+        assertThat(reglas.godClassFewForeignData()).isEqualTo(5);
+        assertThat(reglas.godClassVeryHighComplexity()).isEqualTo(47);
+        assertThat(reglas.godClassCohesionBelow()).isEqualTo(1.0 / 3);
+        assertThat(reglas.godClassManyPublicMessages()).isEqualTo(10);
+        assertThat(reglas.dataClassWeightBelow()).isEqualTo(1.0 / 3);
+        assertThat(reglas.dataClassFewPublicData()).isEqualTo(2);
+        assertThat(reglas.dataClassManyPublicData()).isEqualTo(5);
+        assertThat(reglas.dataClassHighComplexity()).isEqualTo(31);
+        assertThat(reglas.dataClassVeryHighComplexity()).isEqualTo(47);
+        assertThat(reglas.antiFragmentationMaxTrivialPrivateMethods()).isEqualTo(2);
+    }
+
+    @Test
+    void losUmbralesDeDisenoSeConfiguranYSeValidan() throws IOException {
+        escribirConfig("""
+                {"rules": {"featureEnvy": {"fewForeignData": 3, "localityBelow": 0.25},
+                           "godClass": {"veryHighComplexity": 60, "manyPublicMessages": 12}}}""");
+        RuleSettings reglas = ProtectedConfig.readFrom(raiz).ruleSettings();
+        assertThat(reglas.featureEnvyFewForeignData()).isEqualTo(3);
+        assertThat(reglas.featureEnvyLocalityBelow()).isEqualTo(0.25);
+        assertThat(reglas.godClassVeryHighComplexity()).isEqualTo(60);
+        assertThat(reglas.godClassCohesionBelow()).isEqualTo(1.0 / 3);
+        assertThat(reglas.godClassManyPublicMessages()).isEqualTo(12);
+
+        escribirConfig("{\"rules\": {\"featureEnvy\": {\"localityBelow\": 1.5}}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules.featureEnvy.localityBelow");
+
+        escribirConfig("{\"rules\": {\"dataClass\": {\"fewPublicData\": \"dos\"}}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules.dataClass.fewPublicData");
+    }
+
     private void escribirConfig(String contenido) throws IOException {
         Files.createDirectories(raiz.resolve(".oop-protocol"));
         Files.writeString(raiz.resolve(".oop-protocol/config.json"), contenido);

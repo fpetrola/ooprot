@@ -70,7 +70,7 @@ public final class Invocation {
 
     /** Los métodos del tipo del receptor con el nombre (y la aridad, en una llamada), vistos desde ese receptor. */
     private List<MethodUsage> usagesByName(RuntimeException cause) {
-        ResolvedType receiver = receiverType().orElseThrow(() -> cause);
+        ResolvedType receiver = boundOf(receiverType().orElseThrow(() -> cause));
         if (!receiver.isReferenceType()) {
             throw cause;
         }
@@ -80,6 +80,18 @@ public final class Invocation {
                 .filter(this::acceptsArity)
                 .map(usage -> usage.replaceReturnType(type.useThisTypeParametersOnTheGivenType(usage.returnType())))
                 .toList();
+    }
+
+    /**
+     * El tipo al que se le habla: la restricción o el comodín que el solver infiere para el parámetro de una
+     * lambda ({@code ? super Edicion} en un {@code sorted} tras un {@code map(Map.Entry::getKey)}) se
+     * reemplaza por su cota (arrastre de la Fase 3).
+     */
+    private ResolvedType boundOf(ResolvedType type) {
+        if (type.isConstraint()) {
+            return type.asConstraintType().getBound();
+        }
+        return type.isWildcard() && type.asWildcard().isBounded() ? type.asWildcard().getBoundedType() : type;
     }
 
     private boolean acceptsArity(MethodUsage usage) {

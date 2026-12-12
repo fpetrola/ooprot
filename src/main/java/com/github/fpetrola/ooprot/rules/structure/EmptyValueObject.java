@@ -14,7 +14,7 @@ import com.github.fpetrola.ooprot.rules.InspectedType;
 import com.github.fpetrola.ooprot.rules.RuleDescription;
 import com.github.fpetrola.ooprot.rules.RuleKind;
 import com.github.fpetrola.ooprot.rules.Scope;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.rules.Violation;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
@@ -72,7 +72,7 @@ public final class EmptyValueObject implements ClassRule {
         return Optional.of(type.violation(DESCRIPTION, "El value object '" + name + "' no tiene ninguna operación real"
                         + (trivial.isEmpty() ? "" : ": " + String.join(", ", trivial.keySet())
                                 + " solo devuelven, comparan o convierten sus datos") + ".")
-                .withSubcode("NO_REAL_OPERATION").inMember(declared == type.declaration() ? "" : name)
+                .withSubcode("NO_REAL_OPERATION").inMember(type.isMain(declared) ? "" : name)
                 .withEvidence(Map.of("valueObject", name, "trivialOperations", trivial))
                 .requiring("Darle al value object la operación del negocio que hoy hace quien lo usa (defineMessage sobre"
                         + " el value object), o colaborar por referencia con el concepto que representa (addCollaborator).")

@@ -1,0 +1,4 @@
+{"op": "addCollaborator", "args": {"class": "SesionDeCarrito", "name": "cajero", "type": "Cajero"}}
+{"op": "addCollaborator", "args": {"class": "SesionDeCarrito", "name": "cajero", "type": "Cajero", "constructorArgs": {"Libreria": "cajero"}}}
+{"op": "addCollaborator", "args": {"class": "Carrito", "name": "id", "type": "String", "constructorArgs": {}}}
+{"op": "addCollaborator", "args": {"class": "Dinero", "name": "moneda", "type": "Cajero", "constructorArgs": {}}}

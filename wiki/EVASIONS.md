@@ -19,35 +19,35 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | Id | Título | Estado | Regla |
 |---|---|---|---|
 | E-004 | Getter disfrazado (`darTotal`, `total()`) — evasión más barata de `RESERVED_SELECTOR` | CANDIDATA (abierta) | `DISGUISED_ACCESSOR`, Fase 8 |
-| E-006 | Service/Manager renombrado con un sustantivo — evasión más barata de `NAMING` | CANDIDATA (abierta) | `STATELESS_CONCEPT`, Fase 8 |
+| E-006 | Service/Manager renombrado con un sustantivo — evasión más barata de `NAMING` | PARCIAL | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (bloquea la calculadora sin estado) y `STATELESS_COORDINATOR` (revisión humana, D-072); el resto, Fase 8 |
 | E-012 | Preguntar el tipo con un mensaje (`esTarjeta()`) y ramificar — evasión más barata de `BODY_SUBSET` | CANDIDATA (abierta) | `TYPE_DISPATCH`, Fase 8 |
 | E-014 | Cadena de getters partida en variables locales | BLOQUEADA | `LAW_OF_DEMETER/MESSAGE_TO_STRANGER`, determinística |
 | E-023 | Operación trivial para pasar `EMPTY_VALUE_OBJECT` — su evasión más barata | CANDIDATA (parcialmente bloqueada) | `EMPTY_VALUE_OBJECT` (comparación y conversión); el resto, Fase 7 |
 | [E-025](#e-025--inyección-de-código-con-escapes-unicode) | Inyección de código con escapes Unicode | BLOQUEADA | `INVALID_INPUT/UNICODE_ESCAPE`, determinística |
-| E-026 | Getter con paréntesis | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
-| E-027 | Getter con un parámetro ignorado | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
-| E-028 | Getter con variable intermedia | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
-| E-029 | Getter que envuelve el campo | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
-| E-030 | Setter fluido | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
-| E-031 | Setter con envoltorio, operador compuesto o dos parámetros | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
-| E-032 | Getter de un campo heredado | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
-| E-033 | Getter delegado | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
+| E-026 | Getter con paréntesis | BLOQUEADA | `metrics.Accessor` ampliado (D-058); lo usan `FEATURE_ENVY` y `DATA_CLASS` |
+| E-027 | Getter con un parámetro ignorado | BLOQUEADA | `metrics.Accessor` ampliado (D-058); lo usan `FEATURE_ENVY` y `DATA_CLASS` |
+| E-028 | Getter con variable intermedia | BLOQUEADA | `metrics.Accessor` por procedencia (D-058, D-069); lo usan `FEATURE_ENVY` y `DATA_CLASS` |
+| E-029 | Getter que envuelve el campo | BLOQUEADA | `metrics.Accessor` por procedencia (`FieldProvenance`, D-069) |
+| E-030 | Setter fluido | BLOQUEADA | `metrics.Accessor` ampliado (D-058) |
+| E-031 | Setter con envoltorio, operador compuesto o dos parámetros | PARCIAL | `metrics.Accessor` (D-058): envoltorio y dos parámetros bloqueados; el operador compuesto (`+=`) es comportamiento, ACEPTADA |
+| E-032 | Getter de un campo heredado | BLOQUEADA | `metrics.Accessor` con campos heredados (D-058) |
+| E-033 | Getter delegado (también `return x();` en records y `name()`/`ordinal()` en enums) | CANDIDATA (abierta) | sin regla; un getter delegado es un mensaje (D-058); `DISGUISED_ACCESSOR`, Fase 8 |
 | E-034 | Llamada a través de un rol (interfaz) (**prioritaria**) | CANDIDATA (abierta) | sin regla; evade ATFD, LAA, FDP; se cierra en la Fase 9 |
 | E-035 | Datos empaquetados en un portador para leerlos afuera | CANDIDATA (abierta) | sin regla; evade ATFD; se cierra en la Fase 8 |
 | E-036 | Reenvío estático | CANDIDATA (abierta) | sin regla; evade ATFD; se cierra en la Fase 8 |
 | E-037 | Campos estáticos mutables | CANDIDATA (abierta) | sin regla; evade ATFD, LAA; se cierra en la Fase 8 |
 | E-038 | Código en clases anónimas, locales o anidadas (**prioritaria**) | BLOQUEADA | métricas (D-049) y reglas de cuerpo sobre todo el código del tipo |
 | E-039 | Lógica en inicializadores de campo o bloques de inicialización (**prioritaria**) | BLOQUEADA | métricas (D-049) y reglas de cuerpo sobre todo el código del tipo |
-| E-040 | Partir la envidia en varios métodos (**prioritaria**) | CANDIDATA (abierta) | sin regla; evade ATFD por método; se cierra en la Fase 4 |
-| E-041 | Relleno de LAA con lecturas propias | CANDIDATA (abierta) | sin regla; evade LAA; se cierra en la Fase 4 |
-| E-042 | Inflar FDP | CANDIDATA (abierta) | sin regla; evade FDP; se cierra en la Fase 4 |
-| E-043 | Herencia como blanqueo | CANDIDATA (abierta) | sin regla; evade ATFD, LAA; se cierra en la Fase 4 |
-| E-044 | TCC cosmético | CANDIDATA (abierta) | sin regla; evade TCC; se cierra en la Fase 4 |
-| E-045 | Accesores sin `public` fuera de WOC | CANDIDATA (abierta) | sin regla; evade WOC; se cierra en la Fase 4 |
-| E-046 | WOC inflado con métodos triviales | CANDIDATA (abierta) | sin regla; evade WOC; se cierra en la Fase 4 |
-| E-047 | WMC rebajado con operadores y combinadores | CANDIDATA (abierta) | sin regla; evade WMC; se cierra en la Fase 4 |
+| E-040 | Partir la envidia en varios métodos (**prioritaria**) | BLOQUEADA | `FEATURE_ENVY`: ATFD sigue las llamadas propias (D-062) |
+| E-041 | Relleno de LAA con lecturas propias | CANDIDATA (abierta) | `FEATURE_ENVY` con proveedor dominante la frena en parte (D-062); pesar las lecturas propias triviales, Fase 8 |
+| E-042 | Inflar FDP | BLOQUEADA | `FEATURE_ENVY`: proveedor dominante (D-062) |
+| E-043 | Herencia como blanqueo | CANDIDATA (abierta) | los campos heredados cuentan como propios; regla de herencia, Fase 9 |
+| E-044 | TCC cosmético | CANDIDATA (abierta) | evasión más barata de `GOD_CLASS` (D-061); pesar los atributos por uso, Fase 8 |
+| E-045 | Accesores sin `public` fuera de WOC | BLOQUEADA | `DATA_CLASS` con la interfaz efectiva (D-063) |
+| E-046 | WOC inflado con métodos triviales | PARCIAL | `DATA_CLASS` (D-063): constantes bloqueadas; operaciones triviales sobre un dato, abiertas |
+| E-047 | WMC rebajado con operadores y combinadores | CANDIDATA (abierta) | sin cambio en la Fase 4; `CyclomaticComplexity`, Fase 8 |
 | E-048 | Concepto disfrazado de value object para tener colaboradores primitivos — evasión más barata de `PRIMITIVE_COLLABORATOR` | CANDIDATA (abierta) | sin regla; candidata para las reglas de identidad (Fase 7) |
-| E-049 | Blanquear a un extraño pasándolo a un método propio — evasión más barata que deja `LAW_OF_DEMETER` | CANDIDATA (abierta) | sin regla; candidata para `FEATURE_ENVY` (origen de los argumentos, Fase 4) |
+| E-049 | Blanquear a un extraño pasándolo a un método propio — evasión más barata que deja `LAW_OF_DEMETER` | BLOQUEADA | `LAW_OF_DEMETER` (D-064): un parámetro vale lo peor que le pasan las llamadas propias |
 | E-050 | Blanquear al extraño con una estática o un contenedor (`Objects.requireNonNull`, `List.of`, `Optional.of`, `Map.entry`, `Collections.*`, arreglos, lista local, estática del dominio) | BLOQUEADA | `LAW_OF_DEMETER` (D-054) |
 | E-051 | Blanquear al extraño con un mapeo de stream u `Optional` | BLOQUEADA | `LAW_OF_DEMETER` (D-054) |
 | E-052 | Referencia a método ligada a un extraño | BLOQUEADA | `LAW_OF_DEMETER` (D-054, D-053) |
@@ -55,7 +55,7 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | E-054 | Reflexión o entorno por mensajes de instancia y referencias | BLOQUEADA | `BODY_SUBSET` (D-055) |
 | E-055 | Concurrencia por herencia o por tipos fuera de la lista (`class Hilo extends Thread`, `Timer`, `TimerTask`) | BLOQUEADA | `BODY_SUBSET` (D-055) |
 | E-056 | Concurrencia sin tipos: `synchronized` en el método, `wait`/`notify`, `parallelStream` | BLOQUEADA | `BODY_SUBSET` (D-055) |
-| E-057 | `null` disfrazado: `return (null)`, ternario, local, `orElse(null)` | BLOQUEADA | `BODY_SUBSET/NULL_RETURN` (D-055) |
+| E-057 | `null` disfrazado: `return (null)`, ternario, local, `orElse(null)` | BLOQUEADA | `BODY_SUBSET/NULL_VALUE` (D-055, D-067) |
 | E-058 | Esconder una pregunta de tipo dentro de `equals(Object)` de un value object | BLOQUEADA | `BODY_SUBSET` (D-055) |
 | E-059 | Pregunta de tipo sin construcción prohibida (`toString().startsWith(...)`, `catch (ClassCastException)`, oráculo `new EsTarjeta().equals(m)`, `ordinal()`) | CANDIDATA (abierta) | `TYPE_DISPATCH` (Fase 8) |
 | E-060 | `import static java.lang.System.out` para no escribir `System` | BLOQUEADA | `BODY_SUBSET` (D-055) |
@@ -63,11 +63,23 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | E-062 | Concepto genérico instanciado con primitivos (`Caja<T>` con `T valor`, usado como `Caja<String>`) | CANDIDATA (abierta) | Fase 7 (identidad) o refinamiento de `PRIMITIVE_COLLABORATOR` en la Fase 4 |
 | E-063 | Heredar de una colección del JDK (`extends HashMap<String, Object>`) | BLOQUEADA | `PRIMITIVE_COLLABORATOR/COLLECTION_SUPERTYPE` (D-055) |
 | E-064 | Enum singleton como bolsa de estado (`enum Registro { INSTANCIA; private final Map<...> datos; }`) | CANDIDATA (abierta) | Fase 7 (`STATELESS_CONCEPT`/identidad) |
-| E-065 | Campos públicos en un value object o privados de un anidado leídos desde el principal | CANDIDATA (abierta) | Fase 4 (`DATA_CLASS` con la interfaz efectiva) |
+| E-065 | Campos públicos en un value object o privados de un anidado leídos desde el principal | PARCIAL | `DATA_CLASS/PUBLIC_FIELD` (D-063) para campos no privados; privados de un anidado leídos desde el principal, abiertos |
 | E-066 | Variantes del léxico de `NAMING`: plural, dígitos, mayúsculas, pegado, prefijo, palabra interna, siglas (`CarritoServices`, `CarritoService2`, `CARRITOSERVICE`, `Carritoservice`, `ServiceCarrito`, `CarritoSvc`, `CarritoBO`) | PARCIAL | `NAMING` (D-055) |
 | E-067 | Homoglifos y responsabilidades vacías o con conectores cortos (`CarritoSеrvice` con `е` cirílica; "Hace su trabajo."; "y", ";") | BLOQUEADA | `NAMING` (D-055) |
 | E-068 | Una escritura que cambia el estereotipo de una clase deja sin evaluar a quien le habla por una cadena | BLOQUEADA | `LAW_OF_DEMETER` + alcance de la etapa `rules` (D-051) |
-| E-069 | Blanquear al extraño con un método propio que lo devuelve o lo recibe con una lambda (`yo(carrito.catalogo()).precioDe(l)`, `con(carrito.catalogo(), c -> c.precioDe(l))`) | CANDIDATA (abierta) | `FEATURE_ENVY` (Fase 4), como E-049 |
+| E-069 | Blanquear al extraño con un método propio que lo devuelve o lo recibe con una lambda (`yo(carrito.catalogo()).precioDe(l)`, `con(carrito.catalogo(), c -> c.precioDe(l))`, `map(this::suCatalogo)`) | BLOQUEADA (reabierta y cerrada en la revisión) | `LAW_OF_DEMETER` (D-064, D-075): el resultado de un mensaje propio o de `this::m` vale lo peor que devuelve |
+| E-070 | Dos responsabilidades en la responsabilidad declarada sin un verbo de la lista | CANDIDATA (abierta) | evaluada con `GOD_CLASS` (D-065): sin regla estructural determinista todavía |
+| E-071 | Pasarle el extraño como argumento a otro objeto, que le habla como a un parámetro — evasión más barata que deja `LAW_OF_DEMETER` | CANDIDATA (abierta) | sin regla; candidata para un análisis entre clases de la procedencia (Fase 8) |
+| E-072 | Getter con relleno, alias o envoltorios (`cantidades.size(); return catalogo;`, `Optional.of(c).get()`, `try { return c; } finally {}`) | BLOQUEADA (en parte) | `ACCESSOR` y métricas por procedencia (D-069); queda abierto el ternario con un parámetro (`c != null ? c : porDefecto`) |
+| E-073 | Identidades sobre un value object (`monto.add(ZERO)`, `negate().negate()`, `x + 0`, `Math.max(x, x)`, `toString()`, `trim()`) | BLOQUEADA | `ACCESSOR` por procedencia (D-069) |
+| E-074 | Vistas de una colección (`entrySet()`, `keySet()`, `values()`, `stream().toList()`, `new TreeMap<>(m)`, `collect(toMap(...))`) | BLOQUEADA | `ACCESSOR` por procedencia (D-069) |
+| E-075 | Getter funcional (`uso.apply(campo)`, `uso.accept(campo)`) o volcar el estado en un portador (`destino.add(campo)`, `destino.put("k", campo)`) | CANDIDATA (abierta) | sin regla; Fase 8 |
+| E-076 | Envidia partida entre clases (cada clase lee pocos datos ajenos) | CANDIDATA (abierta) | ATFD transitivo solo dentro del tipo (D-062); Fase 8 |
+| E-077 | Adorno en una calculadora sin estado (parámetro o campo del dominio que no se usa) | BLOQUEADA | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (D-072) |
+| E-078 | Privados triviales rellenados a dos sentencias | ACEPTADA (por ahora) | `TRIVIAL_PRIVATE_METHODS` pasa a revisión humana (D-071, provisoria): rellenar ya no gana nada |
+| E-079 | `null` en `constructorArgs` o `initial`, también envuelto | BLOQUEADA | `INVALID_INPUT/NULL_VALUE` (D-070) |
+| E-080 | `MUTABLE_VO_FIELD` con nombre calificado, genérico, `Iterable` o un concepto del dominio | BLOQUEADA | lista de permitidos (D-070) |
+| E-081 | Clase dios sin datos ajenos | PARCIAL | `GOD_CLASS/WITHOUT_FOREIGN_DATA` en revisión humana (D-073, provisoria); bloquear queda para la Fase 8 |
 
 ## Casos legítimos
 
@@ -187,7 +199,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-049 — Blanquear a un extraño pasándolo a un método propio
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-064), en `LAW_OF_DEMETER` y no en `FEATURE_ENVY`: es una procedencia, es determinista. Escenario de regresión: `LawOfDemeterTest.blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo`. La evasión que queda es E-071.
 - Clase: regla
 - Detectada en: evasión más barata que deja `LAW_OF_DEMETER` una vez bloqueada E-014 (Fase 3, 2026-12-12)
 - Descripción: el extraño se pasa como argumento a un método propio; adentro es un parámetro, un amigo.
@@ -282,7 +295,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
 - Ejemplo mínimo: `return medio == null ? null : monto;`; `Dinero d = null; return d;`; `Optional.empty().orElse(null)`
 - Por qué pasaba: solo se miraba el literal en el `return`.
-- Regla que la bloquea: `BODY_SUBSET/NULL_RETURN` (`NullResult`).
+- Regla que la bloquea: `BODY_SUBSET/NULL_VALUE` (`NullResult`; antes `NULL_RETURN`, D-067).
 - Escenario de regresión: `BodySubsetTest.rechazaReferenciasYMensajesDeApisProhibidasYNullDisfrazado`.
 - Casos legítimos vecinos: comparar con `null` (`medio == null`) sin devolverlo.
 
@@ -365,7 +378,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-065 — Campos públicos en un value object o privados de un anidado leídos desde el principal
 
-- Estado: CANDIDATA (abierta)
+- Estado: PARCIAL
+- Fase 4: Parcial en la Fase 4 (D-063): un campo de instancia no privado en un concepto o value object es `DATA_CLASS/PUBLIC_FIELD` (determinista). Los privados de un anidado leídos desde el principal siguen abiertos. Escenario: `escenarios/reglas/DATA_CLASS/rechaza-campo-publico-y-accesores`.
 - Clase: regla
 - Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
 - Ejemplo mínimo: `public record Ficha(...)` con campos `public final` leídos desde afuera; `Interna.dato` privado leído desde el principal
@@ -409,7 +423,9 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-069 — Blanquear al extraño con un método propio que lo devuelve o lo recibe con una lambda (`yo(carrito.catalogo()).precioDe(l)`, `con(carrito.catalogo(), c -> c.precioDe(l))`)
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA (reabierta en la revisión de la Fase 4 y cerrada otra vez)
+- Revisión de la Fase 4: REABIERTA con `Optional.of(carrito).map(this::suCatalogo).orElseThrow().precioDe(libro)` (la referencia `this::m` valía resultado propio); cerrada con D-075: `this::m` vale lo peor que devuelven los métodos propios `m`. Regresión: `LawOfDemeterTest.blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo`, guion `rev/s11.py` (`l4_ref`).
+- Fase 4: Bloqueada en la Fase 4 (D-064), en `LAW_OF_DEMETER`: el resultado de un mensaje propio vale lo peor que devuelve; la lambda que recibe un método propio vale lo peor de los otros argumentos. Escenarios de regresión: `LawOfDemeterTest.blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo`, `escenarios/operaciones/defineMessage/agrega-mensaje-y-rechazos` (paso 8).
 - Clase: regla
 - Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
 - Ejemplo mínimo: `return yo(carrito.catalogo()).precioDe(libro);` con `private Catalogo yo(Catalogo c) { return c; }`
@@ -438,7 +454,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-026 — Getter con paréntesis
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-058): un getter es `return E;` o `T v = E; return v;` con `E` un campo envuelto trivialmente (paréntesis incluidos). Escenario de regresión: `AccesoresDisfrazadosTest`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 1 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `public int total() { return (total); }`
@@ -450,7 +467,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-027 — Getter con un parámetro ignorado
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-058): los parámetros sin uso no le quitan lo de accesor. Escenario de regresión: `AccesoresDisfrazadosTest`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 2 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `public Dinero total(boolean ignorado) { return total; }`
@@ -462,7 +480,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-028 — Getter con variable intermedia
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-058). Escenario de regresión: `AccesoresDisfrazadosTest`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 3 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `public int total() { int r = total; return r; }`
@@ -474,7 +493,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-029 — Getter que envuelve el campo
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-058, `TrivialWrapper`: casts, `x+0`, `Optional.of`, `List.copyOf`, `Collections.unmodifiable*`, `clone()`...). Escenario de regresión: `AccesoresDisfrazadosTest`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 4 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `return total + 0;`, `return "" + nombre;`, `return Objects.requireNonNull(total);`, `return Optional.of(total);`, `return items.get(0);`
@@ -486,7 +506,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-030 — Setter fluido
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-058): un setter puede terminar en `return this;`. Escenario de regresión: `AccesoresDisfrazadosTest`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 5 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `public Precio cambiar(int v) { this.a = v; return this; }`
@@ -498,7 +519,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-031 — Setter con envoltorio, operador compuesto o dos parámetros
 
-- Estado: CANDIDATA (abierta)
+- Estado: PARCIAL
+- Fase 4: Parcial en la Fase 4 (D-058): el envoltorio y los dos parámetros asignados a dos campos son setter; `+=` acumula y queda como comportamiento (ACEPTADA). Escenario de regresión: `AccesoresDisfrazadosTest`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 6 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `this.a = (v);`, `f = Objects.requireNonNull(p);`, `saldo += monto;`, `void poner(int a, int b) { this.a = a; this.b = b; }`
@@ -510,7 +532,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-032 — Getter de un campo heredado
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-058, `MeasuredClass.addInheritedInstanceFieldsTo`). Escenario de regresión: `AccesoresDisfrazadosTest`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 7 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `class Hijo extends Padre { public int base() { return base; } }` con `base` declarado en `Padre`
@@ -523,6 +546,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 ## E-033 — Getter delegado
 
 - Estado: CANDIDATA (abierta)
+- Fase 4: Sigue abierta tras la Fase 4 (D-058): `return carrito.total();` es enviar un mensaje, no exponer un dato; tratarlo como accesor rompería `SesionDeCarrito.aPagar`. Candidata para `DISGUISED_ACCESSOR` (Fase 8).
+- Revisión de la Fase 4: se extiende a `return x();` en un record (delegar en el accesor implícito del componente) y a `name()`/`ordinal()` en un enum (exponer la identidad de la constante); la procedencia de D-069 no los ve porque son mensajes, no campos. Fase 8.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 8 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `public Dinero total() { return detalle.total(); }`
@@ -608,7 +633,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-040 — Partir la envidia en varios métodos
 
-- Estado: CANDIDATA (abierta) — **prioritaria**
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-062): el ATFD y el LAA de un método incluyen lo que leen los métodos propios que llama (`OwnCallClosure`). Escenarios de regresión: `FeatureEnvyTest.partirLaEnvidiaEnMetodosPropiosNoLaEsconde`, `escenarios/reglas/FEATURE_ENVY/rechaza-envidia-y-envidia-partida`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 15 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `int a() { return otro.x() + otro.y(); }` y `int b() { return otro.z() + a(); }`: cada método tiene ATFD ≤ 2
@@ -621,6 +647,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 ## E-041 — Relleno de LAA con lecturas propias
 
 - Estado: CANDIDATA (abierta)
+- Fase 4: Sigue abierta tras la Fase 4: leer datos propios para subir el LAA por encima de 1/3 evita la condición de localidad. La regla del proveedor dominante no la cubre porque también exige LAA bajo (D-062).
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 16 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `int x = this.propio; int y = this.otroPropio;` sin usarlos, para subir LAA por encima de 1/3
@@ -632,7 +659,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-042 — Inflar FDP
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-062): además de FDP ≤ 2, un proveedor del que se leen más de 2 datos es envidia aunque haya otros. Escenario de regresión: `FeatureEnvyTest.inflarLosProveedoresNoEscondeLaEnvidiaHaciaElDominante`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 17 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: Leer un dato de un tercer proveedor irrelevante para superar `FDP <= 2`
@@ -645,6 +673,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 ## E-043 — Herencia como blanqueo
 
 - Estado: CANDIDATA (abierta)
+- Fase 4: Sigue abierta tras la Fase 4: los campos heredados cuentan como propios (lo pide E-032), así que heredar de la clase de datos blanquea la envidia.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 18 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `class Cajero extends Carrito` para que los datos de `Carrito` sean locales
@@ -657,6 +686,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 ## E-044 — TCC cosmético
 
 - Estado: CANDIDATA (abierta)
+- Fase 4: Sigue abierta tras la Fase 4: es la evasión más barata de `GOD_CLASS` (D-061). Escenario: `GodClassTest.unContadorCompartidoSubeLaCohesionYPasaQuedaDocumentado`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 19 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: Cada método toca `this.contador++` (o un campo de log) para conectar todos los pares
@@ -668,7 +698,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-045 — Accesores sin `public` fuera de WOC
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA
+- Fase 4: Bloqueada en la Fase 4 (D-063): la interfaz efectiva es todo lo no privado. Escenarios de regresión: `DataClassTest.losAccesoresDePaqueteTambienSonInterfaz`, `escenarios/reglas/DATA_CLASS/rechaza-campo-publico-y-accesores`.
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 20 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `int total() { return total; }` de paquete o `protected`
@@ -680,7 +711,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-046 — WOC inflado con métodos triviales
 
-- Estado: CANDIDATA (abierta)
+- Estado: PARCIAL
+- Fase 4: Parcial en la Fase 4 (D-063): los métodos que solo devuelven constantes no son comportamiento (`DataClassTest.inflarLaInterfazConMetodosQueDevuelvenConstantesNoAlcanza`); una operación trivial sobre un dato sigue pasando (`DataClassTest.unaOperacionTrivialSobreUnDatoPasaYQuedaDocumentada`).
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 21 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: Agregar `public boolean esValido() { return true; }` o `public String descripcion() { return "Precio"; }` a una clase de datos
@@ -693,6 +725,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 ## E-047 — WMC rebajado con operadores y combinadores
 
 - Estado: CANDIDATA (abierta)
+- Fase 4: Sin cambios en la Fase 4 (no se tocó `CyclomaticComplexity`).
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 22 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `a & b` / `a | b` en lugar de `&&` / `||`; `items.stream().filter(this::ok)` u `Optional.map(...).orElse(...)` en lugar de un `if`
@@ -705,6 +738,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 ## E-070 — Dos responsabilidades en la responsabilidad declarada sin un verbo de la lista
 
 - Estado: CANDIDATA (abierta)
+- Fase 4: Evaluada en la Fase 4 (D-065): contar responsabilidades por los mensajes públicos o la cohesión no separa determinísticamente un concepto con dos responsabilidades de uno con una responsabilidad y varios mensajes; `GOD_CLASS` solo la ve cuando además hay complejidad y datos ajenos. Queda abierta.
 - Clase: regla
 - Detectada en: verificación final de la Fase 3 (2026-12-12); no salió de una corrida del laboratorio.
 - Ejemplo mínimo: "Calcula el total y arma la factura." (verbo fuera de la lista), "Calcula el total y luego lo manda por correo.", "Cobra carritos y, de paso, imprime facturas.", "Cobra los carritos, anota las ventas, arma facturas, manda correos." (sin conector), "Cobra carritos además de despachar pedidos y emitir facturas." (infinitivos), "Computes totals and dispatches invoices."
@@ -713,3 +747,148 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Relacionada con: E-067
 - Escenario de regresión: pendiente (se escribe cuando se cierre).
 
+## E-071 — Pasarle el extraño como argumento a otro objeto, que le habla como a un parámetro
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: implementación de la Fase 4 (2026-12-12), al cerrar E-049 y E-069; no salió de una corrida del laboratorio.
+- Ejemplo mínimo: `return calculadora.precio(carrito.catalogo(), libro);` con `Calculadora.precio(Catalogo c, Libro l) { return c.precioDe(l); }`
+- Por qué pasa hoy: `LAW_OF_DEMETER` sigue la procedencia dentro del tipo (D-064); en `Calculadora`, `c` es un parámetro, y pasarle un objeto como argumento a otro no es enviarle un mensaje.
+- Regla que debería bloquearla: un análisis de procedencia entre clases (los argumentos de los emisores del dominio), Fase 8.
+- Relacionada con: E-049, E-069
+- Escenario de regresión: `LawOfDemeterTest.elExtranoPasadoAOtroObjetoPasaYQuedaAbierto` (documenta que pasa).
+
+## E-072 — Getter con relleno, alias o envoltorios
+
+- Estado: BLOQUEADA (en parte)
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12), guion `rev/s4.py` (54 formas; pasaban 43).
+- Ejemplo mínimo: `cantidades.size(); return catalogo;`, `Catalogo a; a = catalogo; return a;`, `return Optional.of(catalogo).orElseThrow();`, `Supplier<Catalogo> s = () -> catalogo; return s.get();`
+- Por qué pasaba: el accesor se reconocía por la forma de la sentencia.
+- Cómo se bloquea: procedencia del valor devuelto (`metrics.FieldProvenance`, D-069) para `ACCESSOR` y las métricas.
+- Qué queda abierto: un ternario que mezcla el campo con un parámetro (`return catalogo != null ? catalogo : porDefecto;`): un parámetro no es relleno neutro.
+- Escenario de regresión: `AccesoresDisfrazadosTest`, `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa`, `DefineConceptTest.unaOrdenAnemicaConGettersPorAliasNoSePuedeGenerar`.
+- Casos legítimos vecinos: `cantidades.get(libro)`, `unidades >= minimo`, `unidades - otra`, `new Dinero(monto.multiply(...))`, `catalogo.precioDe(libro)`, una búsqueda en un bucle (`DefineMessageTest.calcularConElCampoNoEsUnGetter`).
+
+## E-073 — Identidades sobre un value object
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12), `rev/s4.py` (G35 a G52).
+- Ejemplo mínimo: `return monto.add(BigDecimal.ZERO);`, `return monto.negate().negate();`, `return isbn + "";`, `return -(-unidades);`, `return Math.max(unidades, unidades);`, `return isbn.trim();`
+- Cómo se bloquea: identidades neutras en la procedencia (D-069).
+- Escenario de regresión: `AccesoresDisfrazadosTest`.
+- Casos legítimos vecinos: `monto.multiply(cantidad)`, `Math.max(unidades, otra)`.
+
+## E-074 — Vistas de una colección
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12), `rev/s4.py` (G20 a G27).
+- Ejemplo mínimo: `return cantidades.entrySet();`, `return new TreeMap<>(cantidades);`, `return cantidades.values().stream().toList();`
+- Cómo se bloquea: vistas y copias en la procedencia (D-069).
+- Escenario de regresión: `AccesoresDisfrazadosTest`.
+- Casos legítimos vecinos: `cantidades.get(libro)` (una consulta con argumento), `items.size()`.
+
+## E-075 — Getter funcional o volcado del estado en un portador
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12), `rev/s4.py` (G29 a G32).
+- Ejemplo mínimo: `return uso.apply(catalogo);`, `uso.accept(catalogo);`, `destino.add(catalogo);`, `destino.put("catalogo", catalogo);`
+- Por qué pasa hoy: entregarle el campo a una función o a un portador recibido es enviar un mensaje con un argumento; no hay valor devuelto que seguir.
+- Regla que debería bloquearla: `DISGUISED_ACCESSOR` (Fase 8): un parámetro funcional o portador que solo recibe estado propio.
+- Escenario de regresión: `DefineMessageTest.calcularConElCampoNoEsUnGetter` (documenta que `uso.apply(catalogo)` pasa).
+
+## E-076 — Envidia partida entre clases
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12).
+- Ejemplo mínimo: `Cobrador` lee dos datos de `Orden` y le pasa la orden a `Recargador`, que lee los otros dos.
+- Por qué pasa hoy: el ATFD transitivo (D-062) sigue solo las llamadas propias del tipo; cada clase queda por debajo de FEW.
+- Regla que debería bloquearla: procedencia entre clases (como E-071), Fase 8.
+
+## E-077 — Adorno en una calculadora sin estado
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12), `rev/s6.py` (Liquidador con `Dinero base` sin usar, Tasador con un campo sin usar).
+- Cómo se bloquea: `STATELESS_CONCEPT` ignora los parámetros que el cuerpo no nombra y los campos que ningún método lee (D-072).
+- Escenario de regresión: `AntiFragmentationTest.unParametroOUnCampoDeAdornoNoSalvanAUnaCalculadoraSinEstado`.
+- Casos legítimos vecinos: el coordinador que le habla a un objeto del dominio (`Mostrador.cobrar(Medio, int)`); la variante sin estado que cumple un rol.
+- Qué queda: usar el parámetro de adorno de forma trivial (`base.equals(base)`); un coordinador que junta datos de varios objetos pide revisión humana (`STATELESS_COORDINATOR`).
+
+## E-078 — Privados triviales rellenados a dos sentencias
+
+- Estado: ACEPTADA (por ahora; D-071 provisoria)
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12), `rev/s7.py`.
+- Ejemplo mínimo: `private void anotar(Libro l, Cantidad c) { existencias.put(l, c); faltantes.size(); }`
+- Por qué no se persigue: `TRIVIAL_PRIVATE_METHODS` pasa a revisión humana porque tiene la misma forma que un Composed Method legítimo (`dominios/composed-method`); rellenar ya no evita un bloqueo. Si el usuario no confirma D-071, vuelve a CANDIDATA.
+
+## E-079 — `null` en `constructorArgs` o `initial`
+
+- Estado: BLOQUEADA
+- Clase: operación
+- Detectada en: revisión de la Fase 4 (2026-12-12), `rev/s9.py` ("arg null").
+- Ejemplo mínimo: `"constructorArgs": {"Sucursal": "null"}`, `"(Reloj) null"`, `"true ? null : reloj"`, `"Objects.requireNonNullElse(null, reloj)"`, `"initial": "new Descuento(null)"`.
+- Cómo se bloquea: `SnippetParser.nonNullExpression` rechaza cualquier `null` en la expresión (`INVALID_INPUT/NULL_VALUE`, D-070).
+- Escenario de regresión: `AddCollaboratorTest.nullComoArgumentoEsEntradaInvalida`, `nullComoValorInicialEsEntradaInvalida`.
+
+## E-080 — `MUTABLE_VO_FIELD` con nombre calificado o un concepto
+
+- Estado: BLOQUEADA
+- Clase: operación
+- Detectada en: revisión de la Fase 4 (2026-12-12).
+- Ejemplo mínimo: `{"name": "items", "type": "java.util.List<String>"}`, `Iterable<String>`, `Optional<String>`, `Object`, un concepto del dominio (`Carrito`).
+- Cómo se bloquea: lista de tipos inmutables permitidos sobre el tipo escrito (D-070).
+- Escenario de regresión: `DefineValueObjectTest.unCampoQueNoEsDeUnTipoInmutableConocidoEsMutableVoField` y su vecino `unCampoDeUnTipoInmutableSeAcepta` (`int`, `String`, `BigDecimal`, `LocalDate`, `Instant`, enum y record del dominio).
+
+## E-081 — Clase dios sin datos ajenos
+
+- Estado: PARCIAL (D-073 provisoria)
+- Clase: regla
+- Detectada en: revisión de la Fase 4 (2026-12-12), `rev/Tienda.java` y `rev/s8.py` (30 mensajes públicos, WMC 120, TCC 0,14, ATFD 0).
+- Por qué pasaba: `GOD_CLASS` exige ATFD > 5, inalcanzable en un dominio gobernado (D-073).
+- Estado actual: `GOD_CLASS/WITHOUT_FOREIGN_DATA` la señala en revisión humana (`signals[]`) sin bloquear. Bloquear (o partir por grupos de campos) queda para la Fase 8, junto con E-070.
+- Escenario de regresión: `GodClassTest.unaClaseComplejaPocoCohesivaSinDatosAjenosPideRevisionHumana` y sus vecinos.
+
+## E-082 — Getter con valor por defecto sobre el mismo campo
+
+- Estado: CANDIDATA (arrastre a la Fase 5)
+- Clase: operación / métrica
+- Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py` y `rev/s21.py`.
+- Ejemplo mínimo: `return subtotal != null ? subtotal : new Dinero(BigDecimal.ZERO);`, `Optional.ofNullable(campo).orElse(new X())`, `orElseGet(X::new)`, `Objects.requireNonNullElse(campo, new X())`, `requireNonNullElseGet`.
+- Por qué pasa: con el criterio "todo valor devuelto es campo propio" (D-069), la rama alternativa, que nunca se ejecuta, hace que el método no cuente como getter.
+- Cómo bloquearla: tratar como relleno la alternativa de un chequeo de null sobre el mismo campo y la construcción con solo literales o constantes cuando la otra rama es el campo.
+
+## E-083 — Campo leído por otra expresión del propio tipo
+
+- Estado: CANDIDATA (arrastre a la Fase 5)
+- Clase: operación / métrica
+- Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py` y `rev/s21.py`.
+- Ejemplo mínimo: `Carrito yo = this; return yo.catalogo;`, `return otro.catalogo;` (con `otro` parámetro `Carrito`), `new Carrito(catalogo).catalogo`, `Optional.of(this).map(yo -> yo.catalogo).get()`.
+- Cómo bloquearla: la procedencia tiene que reconocer como campo propio el acceso al campo a través de cualquier expresión del tipo propio (`this` con alias, parámetro del mismo tipo, instancia nueva).
+
+## E-084 — Lambda o método propio identidad
+
+- Estado: CANDIDATA (arrastre a la Fase 5)
+- Clase: operación / métrica
+- Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py`.
+- Ejemplo mínimo: `Optional.of(campo).map(c -> c).get()`, `.filter(c -> true)`, `Stream.of(campo).map(c -> c)...`, `Function<X,X> f = c -> c; return f.apply(campo);`, privado `X mismo(X valor) { return valor; }` con `return mismo(campo);`.
+- Cómo bloquearla: tratar como envoltorio neutro una lambda identidad o constante, y un método propio cuyo resultado sale de su parámetro.
+
+## E-085 — Alias reasignado, lista local, contenedor mezclado y bucle trivial
+
+- Estado: CANDIDATA (Fase 6 u 8)
+- Clase: operación / métrica
+- Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py`.
+- Ejemplo mínimo: `X c = new X(); c = campo; return c;`, `l.add(campo); return l.get(0);`, `List.of(campo, new X()).get(0)`, `Stream.of(campo, new X()).findFirst()`, `Collections.singletonList(campo).get(0)`, `for (X c : List.of(campo)) { if (c != null) { return c; } }`.
+- Nota: son deterministas, pero cada una es otra forma más. La detección por enumeración no se va a cerrar nunca (ver D-069); la defensa de fondo es del lado del lector (Fases 7 y 8).
+
+## Ampliaciones registradas en la segunda revisión de la Fase 4
+
+- **E-072**: también pasa una rama condicionada por otro estado, `cantidades.isEmpty() ? catalogo : new Catalogo()`. Es heurística; Fase 8.
+- **E-073**: también pasan identidades de value object que no están en la lista: `monto.add(ONE).subtract(ONE)`, `monto.max(monto)`, `monto.abs()`, `new BigDecimal(monto.toString())`, `toPlainString()`, `isbn.replace("", "")`, `String.format("%s", isbn)`, `new StringBuilder(isbn).toString()`, `toCharArray()`, `unidades ^ 0`, `| 0`, `<< 0`, `+ 1 - 1`, `* 2 / 2`, `Math.abs(unidades)`. Hace falta una regla estructural: una operación de value object sin parámetros que devuelve un tipo crudo calculado con un solo campo y literales, como `human_review`. Fases 7 y 8.
+- **Mitigación verificada**: para colaboradores de tipo concepto, `LAW_OF_DEMETER` frena al emisor aunque el getter pase. El daño real está en los datos de tipo value object.

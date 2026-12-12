@@ -1,5 +1,6 @@
 package com.github.fpetrola.ooprot.rules.body;
 
+import static com.github.fpetrola.ooprot.rules.DominioDePrueba.codigos;
 import static com.github.fpetrola.ooprot.rules.DominioDePrueba.enMiembros;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -396,22 +397,119 @@ class LawOfDemeterTest {
                 .hasMessageStartingWith("UNRESOLVED_TYPE");
     }
 
-    // --- evasión más barata que queda (E-049): blanquear al extraño pasándolo a un método propio ---
+    /** Arrastre de la Fase 3: una lambda de comparación después de una referencia a método resuelve sus parámetros. */
+    @Test
+    void unaLambdaDeOrdenDespuesDeUnaReferenciaAMetodoResuelve() {
+        Map<String, String> clases = new LinkedHashMap<>(TUS_LIBROS);
+        clases.put("Edicion", """
+                /** Una edición de un libro. */
+                public class Edicion {
+                    private final java.time.Year anio = java.time.Year.of(2020);
+
+                    public int ordenRespectoDe(Edicion otra) {
+                        return anio.compareTo(otra.anio);
+                    }
+                }
+                """);
+        clases.put("Cajero", """
+                import java.util.List;
+                import java.util.Map;
+
+                /** Cobra. */
+                public class Cajero {
+                    private final Map<Edicion, Dinero> precios = new java.util.HashMap<>();
+
+                    public List<Edicion> ediciones() {
+                        return precios.entrySet().stream().map(Map.Entry::getKey).sorted((uno, otro) -> uno.ordenRespectoDe(otro))
+                                .toList();
+                    }
+                }
+                """);
+
+        assertThat(DominioDePrueba.con(raiz, clases).violaciones("Cajero",
+                com.github.fpetrola.ooprot.rules.Profile.DOMAIN.rulesWith(DominioDePrueba.PERFIL))).isEmpty();
+    }
+
+    // --- arrastre de la Fase 3: la sugerencia apunta al colaborador directo ---
+
+    @ParameterizedTest
+    @ValueSource(strings = {"return carrito.catalogo().precioDe(libro);",
+        "Catalogo catalogo = carrito.catalogo(); return catalogo.precioDe(libro);"})
+    void laSugerenciaApuntaAlColaboradorDirectoQueTieneQueRecibirElMensaje(String cuerpo) {
+        List<Violation> encontradas = violaciones("/** Cobra. */\npublic class Cajero {\n"
+                + "public Dinero cobrar(Carrito carrito, Libro libro) { " + cuerpo + " }\n}\n");
+
+        assertThat(encontradas).singleElement().satisfies(violacion -> assertThat(violacion.<String>describeOn(
+                (regla, subcodigo, miembro, evidencia, motivo, refactoring, destino, pista) -> refactoring + " " + destino))
+                .isEqualTo("defineMessage Carrito"));
+    }
+
+    // --- E-049 y E-069 (Fase 4, D-064): blanquear al extraño con un método propio que lo recibe o lo devuelve ---
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // E-049: el método propio recibe al extraño como parámetro
+        "public Dinero cobrar(Carrito carrito, Libro libro) { return precio(carrito.catalogo(), libro); }"
+                + " private Dinero precio(Catalogo catalogo, Libro libro) { return catalogo.precioDe(libro); }",
+        // E-069: el método propio devuelve al extraño
+        "public Dinero cobrar(Carrito carrito, Libro libro) { return yo(carrito.catalogo()).precioDe(libro); }"
+                + " private Catalogo yo(Catalogo catalogo) { return catalogo; }",
+        "public Dinero cobrar(Carrito carrito, Libro libro) { return catalogoDe(carrito).precioDe(libro); }"
+                + " private Catalogo catalogoDe(Carrito carrito) { return carrito.catalogo(); }",
+        // E-069: el método propio se lo pasa a una lambda
+        "public Dinero cobrar(Carrito carrito, Libro libro) { return con(carrito.catalogo(), c -> c.precioDe(libro)); }"
+                + " private Dinero con(Catalogo catalogo, java.util.function.Function<Catalogo, Dinero> f) { return f.apply(catalogo); }",
+        // E-069 reabierta: el método propio como referencia (this::suCatalogo) dentro de un Optional
+        "public Dinero cobrar(Carrito carrito, Libro libro) {"
+                + " return java.util.Optional.of(carrito).map(this::suCatalogo).orElseThrow().precioDe(libro); }"
+                + " private Catalogo suCatalogo(Carrito carrito) { return carrito.catalogo(); }"
+    })
+    void blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo(String metodos) {
+        assertThat(codigos(violaciones("/** Cobra. */\npublic class Cajero {\n" + metodos + "\n}\n")))
+                .isNotEmpty().allMatch("LAW_OF_DEMETER/MESSAGE_TO_STRANGER"::equals);
+    }
 
     @Test
-    void elExtranoPasadoComoArgumentoAUnMetodoPropioPasaYQuedaAbierto() {
+    void unMetodoPropioQueRecibeParametrosYCamposPropiosSigueSiendoAmigo() {
         assertThat(violaciones("""
                 /** Cobra. */
                 public class Cajero {
+                    private final Catalogo catalogo = new Catalogo();
+
                     public Dinero cobrar(Carrito carrito, Libro libro) {
-                        return precio(carrito.catalogo(), libro);
+                        return precio(catalogo, libro).sumar(yo(catalogo).precioDe(libro)).sumar(con(catalogo, c -> c.precioDe(libro)));
                     }
 
-                    private Dinero precio(Catalogo catalogo, Libro libro) {
-                        return catalogo.precioDe(libro);
+                    private Dinero precio(Catalogo otro, Libro libro) {
+                        return otro.precioDe(libro);
+                    }
+
+                    private Catalogo yo(Catalogo otro) {
+                        return otro;
+                    }
+
+                    private Dinero con(Catalogo otro, java.util.function.Function<Catalogo, Dinero> f) {
+                        return f.apply(otro);
                     }
                 }
                 """)).isEmpty();
+    }
+
+    // --- evasión más barata que queda (E-071): pasarle el extraño a otro objeto que lo usa ---
+
+    @Test
+    void elExtranoPasadoAOtroObjetoPasaYQuedaAbierto() {
+        assertThat(violaciones("""
+                /** Cobra. */
+                public class Cajero {
+                    private final Catalogo catalogo = new Catalogo();
+
+                    public Dinero cobrar(Carrito carrito, Libro libro) {
+                        return catalogo.precioDe(carrito.libros().get(0));
+                    }
+                }
+                """)).isEmpty();
+        assertThat(regla.description().asJsonObject().get("cheapestEvasion").toString()).contains("E-071");
     }
 
     private List<Violation> violaciones(String cajero) {

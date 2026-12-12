@@ -1,0 +1,5 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "private final Catalogo catalogo = new Catalogo();"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "private final Carrito carrito = new Carrito(catalogo);"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "public void elegir(Libro libro) { carrito.agregar(libro); }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "public Dinero aPagar() { return carrito.total(); }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cliente", "member": "public Dinero precioDe(Libro libro) { return catalogo.precioDe(libro); }"}}

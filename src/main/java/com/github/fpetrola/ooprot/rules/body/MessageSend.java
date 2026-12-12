@@ -11,8 +11,10 @@ import com.github.fpetrola.ooprot.metrics.AmbiguousName;
 import com.github.fpetrola.ooprot.metrics.Invocation;
 import com.github.fpetrola.ooprot.rules.CodeBody;
 import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.visitor.GenericVisitorWithDefaults;
 import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
@@ -77,6 +79,7 @@ final class MessageSend {
     private final ReceiverTypes types;
     private final Map<Node, ReceiverKind> fieldKinds = new HashMap<>();
     private final Map<Node, Node> fieldContaminations = new HashMap<>();
+    private final Provenance provenance = new Provenance();
     private Optional<Map.Entry<TypeDeclaration<?>, String>> copiedField = Optional.empty();
 
     MessageSend(CodeBody body, ReceiverTypes types) {
@@ -97,7 +100,10 @@ final class MessageSend {
     /** Lo que produce aplicar una referencia a método a cada elemento: el resultado de un mensaje (extraño) o un objeto propio. */
     ReceiverKind kindOfReferenceResult(MethodReferenceExpr reference, Set<Node> visiting) {
         Expression scope = reference.getScope();
-        if (scope instanceof ThisExpr || scope instanceof SuperExpr) {
+        if (scope instanceof ThisExpr) {
+            return kindOfOwnReferenceReturns(reference, visiting);
+        }
+        if (scope instanceof SuperExpr) {
             return ReceiverKind.SELF_RESULT;
         }
         if ("new".equals(reference.getIdentifier())) {
@@ -112,6 +118,11 @@ final class MessageSend {
         if (scope instanceof TypeExpr) {
             List<ResolvedMethodDeclaration> methods = body.resolved(reference, () -> new Invocation(reference).candidates());
             boolean allStatic = methods.stream().allMatch(ResolvedMethodDeclaration::isStatic);
+            if (!allStatic && methods.stream().noneMatch(ResolvedMethodDeclaration::isStatic)
+                    && types.isFluent(body.resolved(scope, () -> ((TypeExpr) scope).getType().resolve()))) {
+                // Map.Entry::getKey: el elemento de un tipo que se encadena vale lo que vale el stream que lo recorre
+                return ReceiverKind.CREATED;
+            }
             return allStatic && methods.stream().noneMatch(this::receivesDomainObject) ? ReceiverKind.CREATED
                     : ReceiverKind.STRANGER;
         }
@@ -119,46 +130,89 @@ final class MessageSend {
     }
 
     private ReceiverKind kindOf(Expression expression, Set<Node> visiting) {
-        if (expression instanceof ThisExpr || expression instanceof SuperExpr) {
+        return expression.accept(provenance, visiting);
+    }
+
+    /**
+     * La procedencia de cada forma de expresión (§5.3: un visitor en lugar de una cadena de {@code instanceof}).
+     * Lo que no es una de estas formas (literales, operaciones, lambdas) es un objeto creado.
+     */
+    private final class Provenance extends GenericVisitorWithDefaults<ReceiverKind, Set<Node>> {
+
+        @Override
+        public ReceiverKind defaultAction(Node node, Set<Node> visiting) {
+            return ReceiverKind.CREATED;
+        }
+
+        @Override
+        public ReceiverKind visit(ThisExpr expression, Set<Node> visiting) {
             return ReceiverKind.SELF;
         }
-        if (expression instanceof EnclosedExpr enclosed) {
+
+        @Override
+        public ReceiverKind visit(SuperExpr expression, Set<Node> visiting) {
+            return ReceiverKind.SELF;
+        }
+
+        @Override
+        public ReceiverKind visit(EnclosedExpr enclosed, Set<Node> visiting) {
             return kindOf(enclosed.getInner(), visiting);
         }
-        if (expression instanceof CastExpr cast) {
+
+        @Override
+        public ReceiverKind visit(CastExpr cast, Set<Node> visiting) {
             return kindOf(cast.getExpression(), visiting);
         }
-        if (expression instanceof AssignExpr assignment) {
+
+        @Override
+        public ReceiverKind visit(AssignExpr assignment, Set<Node> visiting) {
             return kindOf(assignment.getValue(), visiting);
         }
-        if (expression instanceof ArrayAccessExpr access) {
+
+        @Override
+        public ReceiverKind visit(ArrayAccessExpr access, Set<Node> visiting) {
             return kindOf(access.getName(), visiting);
         }
-        if (expression instanceof ConditionalExpr conditional) {
+
+        @Override
+        public ReceiverKind visit(ConditionalExpr conditional, Set<Node> visiting) {
             return kindOf(conditional.getThenExpr(), visiting).worst(kindOf(conditional.getElseExpr(), visiting));
         }
-        if (expression instanceof SwitchExpr switchExpr) {
+
+        @Override
+        public ReceiverKind visit(SwitchExpr switchExpr, Set<Node> visiting) {
             return kindOfSwitch(switchExpr, visiting);
         }
-        if (expression instanceof ArrayCreationExpr creation) {
+
+        @Override
+        public ReceiverKind visit(ArrayCreationExpr creation, Set<Node> visiting) {
             return creation.getInitializer().map(values -> kindOf(values, visiting)).orElse(ReceiverKind.CREATED);
         }
-        if (expression instanceof ArrayInitializerExpr values) {
+
+        @Override
+        public ReceiverKind visit(ArrayInitializerExpr values, Set<Node> visiting) {
             return worstOf(values.getValues(), visiting);
         }
-        if (expression instanceof ObjectCreationExpr creation) {
+
+        @Override
+        public ReceiverKind visit(ObjectCreationExpr creation, Set<Node> visiting) {
             return kindOfCreation(creation, visiting);
         }
-        if (expression instanceof NameExpr name) {
+
+        @Override
+        public ReceiverKind visit(NameExpr name, Set<Node> visiting) {
             return kindOfName(name, visiting);
         }
-        if (expression instanceof FieldAccessExpr access) {
+
+        @Override
+        public ReceiverKind visit(FieldAccessExpr access, Set<Node> visiting) {
             return kindOfFieldAccess(access, visiting);
         }
-        if (expression instanceof MethodCallExpr call) {
+
+        @Override
+        public ReceiverKind visit(MethodCallExpr call, Set<Node> visiting) {
             return kindOfResult(call, visiting);
         }
-        return ReceiverKind.CREATED;
     }
 
     /** Un {@code switch} expresión vale lo peor de lo que devuelve cada rama. */
@@ -207,7 +261,7 @@ final class MessageSend {
     private ReceiverKind kindOfResult(MethodCallExpr call, Set<Node> visiting) {
         Optional<Expression> scope = call.getScope();
         if (scope.isEmpty() || scope.get() instanceof ThisExpr || scope.get() instanceof SuperExpr) {
-            return ReceiverKind.SELF_RESULT;
+            return kindOfOwnReturns(call, visiting);
         }
         if (isStatic(call)) {
             return kindOfStaticResult(call, visiting);
@@ -217,6 +271,94 @@ final class MessageSend {
             return ReceiverKind.STRANGER;
         }
         return receiver.worst(kindOfArguments(call, visiting));
+    }
+
+    /**
+     * El resultado de un mensaje a sí mismo vale lo peor de lo que devuelve el método propio (E-069, D-064):
+     * un método propio que devuelve un extraño ({@code yo(carrito.catalogo())}, {@code catalogoDe(carrito)})
+     * no lo blanquea. Un método heredado del JDK, sin cuerpo o ya en recorrido es un resultado propio.
+     */
+    private ReceiverKind kindOfOwnReturns(MethodCallExpr call, Set<Node> visiting) {
+        Optional<MethodDeclaration> own = ownMethodCalledBy(call);
+        if (own.isEmpty() || own.get().getBody().isEmpty() || !visiting.add(own.get())) {
+            return ReceiverKind.SELF_RESULT;
+        }
+        ReceiverKind kind = ReceiverKind.SELF_RESULT;
+        for (ReturnStmt returned : own.get().getBody().get().findAll(ReturnStmt.class)) {
+            if (returned.findAncestor(LambdaExpr.class).isEmpty() && returned.getExpression().isPresent()) {
+                kind = kind.worst(kindOf(returned.getExpression().get(), visiting));
+            }
+        }
+        return kind;
+    }
+
+    /**
+     * {@code this::metodo} vale lo peor de lo que devuelven los métodos propios con ese nombre (E-069
+     * reabierta: {@code Optional.of(carrito).map(this::suCatalogo)} no blanquea al extraño). Sin cuerpo
+     * propio, es un resultado propio.
+     */
+    private ReceiverKind kindOfOwnReferenceReturns(MethodReferenceExpr reference, Set<Node> visiting) {
+        Optional<TypeDeclaration> owner = reference.findAncestor(TypeDeclaration.class);
+        ReceiverKind kind = ReceiverKind.SELF_RESULT;
+        if (owner.isEmpty()) {
+            return kind;
+        }
+        for (MethodDeclaration own : ((TypeDeclaration<?>) owner.get()).getMethodsByName(reference.getIdentifier())) {
+            if (own.getBody().isEmpty() || !visiting.add(own)) {
+                continue;
+            }
+            for (ReturnStmt returned : own.getBody().get().findAll(ReturnStmt.class)) {
+                if (returned.findAncestor(LambdaExpr.class).isEmpty() && returned.getExpression().isPresent()) {
+                    kind = kind.worst(kindOf(returned.getExpression().get(), visiting));
+                }
+            }
+        }
+        return kind;
+    }
+
+    /**
+     * El método propio que invoca una llamada sin receptor o a {@code this}: el único del tipo que la contiene
+     * con ese nombre y esa aridad; si hay sobrecargas, el que resuelve el solver (falla cerrado). Un método
+     * heredado no tiene código propio.
+     */
+    private Optional<MethodDeclaration> ownMethodCalledBy(MethodCallExpr call) {
+        Optional<TypeDeclaration> owner = call.findAncestor(TypeDeclaration.class);
+        if (owner.isEmpty()) {
+            return Optional.empty();
+        }
+        List<MethodDeclaration> candidates = ((TypeDeclaration<?>) owner.get()).getMethodsByName(call.getNameAsString()).stream()
+                .filter(method -> method.getParameters().size() == call.getArguments().size()).toList();
+        if (candidates.size() <= 1) {
+            return candidates.stream().findFirst();
+        }
+        return body.resolved(call, () -> call.resolve().toAst()).filter(MethodDeclaration.class::isInstance)
+                .map(MethodDeclaration.class::cast);
+    }
+
+    /**
+     * Lo peor que recibe un parámetro de un método en las llamadas propias a ese método dentro de su tipo
+     * (sin receptor o a {@code this}): pasarle un extraño a un método propio no lo vuelve amigo (E-049, D-064).
+     */
+    private ReceiverKind kindOfArgumentsAtOwnCalls(MethodDeclaration method, int position, Set<Node> visiting) {
+        Optional<TypeDeclaration> owner = method.findAncestor(TypeDeclaration.class);
+        if (owner.isEmpty()) {
+            return ReceiverKind.PARAMETER;
+        }
+        ReceiverKind kind = ReceiverKind.PARAMETER;
+        String name = method.getNameAsString();
+        int arity = method.getParameters().size();
+        List<MethodCallExpr> calls = owner.get().findAll(MethodCallExpr.class, candidate -> candidate.getNameAsString()
+                .equals(name) && candidate.getArguments().size() == arity
+                && candidate.getScope().map(scope -> scope instanceof ThisExpr).orElse(true));
+        for (MethodCallExpr call : calls) {
+            if (ownMethodCalledBy(call).filter(called -> called == method).isPresent()) {
+                Expression argument = call.getArgument(position);
+                if (!(argument instanceof LambdaExpr) && !(argument instanceof MethodReferenceExpr)) {
+                    kind = kind.worst(kindOf(argument, visiting));
+                }
+            }
+        }
+        return kind;
     }
 
     /**
@@ -367,14 +509,35 @@ final class MessageSend {
         return kind;
     }
 
-    /** Un parámetro de método o de {@code catch} es un amigo; el de una lambda vale lo que vale la colección que recorre. */
+    /**
+     * Un parámetro de {@code catch} es un amigo; el de un método, un amigo salvo que una llamada propia le
+     * pase un extraño (E-049); el de una lambda vale lo que vale la colección que recorre o, si la lambda va
+     * a un método propio, lo peor de los demás argumentos de esa llamada (E-069).
+     */
     private ReceiverKind kindOfParameter(Parameter parameter, Set<Node> visiting) {
         if (parameter.getParentNode().filter(CatchClause.class::isInstance).isPresent()) {
             return ReceiverKind.PARAMETER;
         }
+        Optional<MethodDeclaration> method = parameter.getParentNode().filter(MethodDeclaration.class::isInstance)
+                .map(MethodDeclaration.class::cast);
+        if (method.isPresent()) {
+            return kindOfArgumentsAtOwnCalls(method.get(), method.get().getParameters().indexOf(parameter), visiting);
+        }
         Optional<LambdaExpr> lambda = parameter.getParentNode().filter(LambdaExpr.class::isInstance).map(LambdaExpr.class::cast);
         if (lambda.isEmpty()) {
             return ReceiverKind.PARAMETER;
+        }
+        Optional<MethodCallExpr> ownCall = lambda.get().getParentNode().filter(MethodCallExpr.class::isInstance)
+                .map(MethodCallExpr.class::cast)
+                .filter(call -> call.getScope().map(scope -> scope instanceof ThisExpr).orElse(true));
+        if (ownCall.isPresent()) {
+            ReceiverKind kind = ReceiverKind.PARAMETER;
+            for (Expression argument : ownCall.get().getArguments()) {
+                if (argument != lambda.get() && !(argument instanceof LambdaExpr) && !(argument instanceof MethodReferenceExpr)) {
+                    kind = kind.worst(kindOf(argument, visiting));
+                }
+            }
+            return kind;
         }
         return lambda.get().getParentNode().filter(MethodCallExpr.class::isInstance).map(MethodCallExpr.class::cast)
                 .filter(call -> !isStatic(call))

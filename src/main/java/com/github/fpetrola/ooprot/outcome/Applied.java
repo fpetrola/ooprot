@@ -17,6 +17,7 @@ public final class Applied implements Outcome {
     private final Map<String, Map<String, Object>> metricsBefore;
     private final Map<String, Map<String, Object>> metricsAfter;
     private final Timings timings;
+    private final List<Rejection> signals;
 
     public Applied(OperationId operation, List<String> files, Timings timings) {
         this(operation, files, Map.of(), Map.of(), timings);
@@ -24,6 +25,16 @@ public final class Applied implements Outcome {
 
     public Applied(OperationId operation, List<String> files, Map<String, Map<String, Object>> metricsBefore,
             Map<String, Map<String, Object>> metricsAfter, Timings timings) {
+        this(operation, files, metricsBefore, metricsAfter, timings, List.of());
+    }
+
+    /**
+     * Con las violaciones que no bloquearon (advertencias y revisiones humanas), que viajan en
+     * {@code signals[]} con la misma forma que {@code violations[]} de un rechazo.
+     */
+    public Applied(OperationId operation, List<String> files, Map<String, Map<String, Object>> metricsBefore,
+            Map<String, Map<String, Object>> metricsAfter, Timings timings, List<Rejection> signals) {
+        this.signals = List.copyOf(signals);
         this.operation = operation;
         this.files = List.copyOf(files);
         this.metricsBefore = Collections.unmodifiableMap(new LinkedHashMap<>(metricsBefore));
@@ -42,6 +53,9 @@ public final class Applied implements Outcome {
         metrics.put("after", metricsAfter);
         response.put("metrics", Collections.unmodifiableMap(metrics));
         response.put("timings", timings.asJsonObject());
+        if (!signals.isEmpty()) {
+            response.put("signals", signals.stream().map(Rejection::asViolation).toList());
+        }
         return writer.success(Collections.unmodifiableMap(response));
     }
 }

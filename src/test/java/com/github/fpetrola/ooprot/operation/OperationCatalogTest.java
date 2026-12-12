@@ -56,4 +56,19 @@ class OperationCatalogTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("describeModel");
     }
+
+    /** D-025, Fase 4: el catálogo de producción publica las escrituras de modelado por el pipeline. */
+    @Test
+    void elCatalogoDeProduccionPublicaLasOperacionesDeModeladoYComportamiento() {
+        var reglas = Profile.DOMAIN.rulesWith(RuleSettings.defaults());
+        OperationCatalog produccion = OperationCatalog.production(reglas,
+                new com.github.fpetrola.ooprot.pipeline.WritePipeline(new com.github.fpetrola.ooprot.compile.InMemoryCompiler(),
+                        reglas));
+        List<OperationId> nombres = new ArrayList<>();
+        produccion.forEach(operacion -> nombres.add(operacion.describeOn((nombre, descripcion, parametros) -> nombre)));
+
+        assertThat(nombres).containsExactly(DESCRIBE_MODEL, new OperationId("readSource"), new OperationId("smells"),
+                new OperationId("defineConcept"), new OperationId("defineValueObject"), new OperationId("addCollaborator"),
+                new OperationId("defineMessage"));
+    }
 }

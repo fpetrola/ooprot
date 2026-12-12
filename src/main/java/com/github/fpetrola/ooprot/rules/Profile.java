@@ -4,6 +4,10 @@ import java.util.List;
 
 import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.rules.body.BodySubset;
+import com.github.fpetrola.ooprot.rules.design.AntiFragmentation;
+import com.github.fpetrola.ooprot.rules.design.DataClass;
+import com.github.fpetrola.ooprot.rules.design.FeatureEnvy;
+import com.github.fpetrola.ooprot.rules.design.GodClass;
 import com.github.fpetrola.ooprot.rules.body.LawOfDemeter;
 import com.github.fpetrola.ooprot.rules.naming.Naming;
 import com.github.fpetrola.ooprot.rules.naming.ReservedSelector;
@@ -24,7 +28,8 @@ public enum Profile {
         public RuleSet rulesWith(RuleSettings settings) {
             BodySubset bodySubset = new BodySubset(settings);
             return new RuleSet(List.of(new Naming(settings), new ReservedSelector(settings),
-                    new PrimitiveCollaborator(settings), new EmptyValueObject(), bodySubset),
+                    new PrimitiveCollaborator(settings), new EmptyValueObject(), bodySubset,
+                    new FeatureEnvy(settings), new DataClass(settings), new GodClass(settings), new AntiFragmentation(settings)),
                     List.of(new LawOfDemeter(settings), bodySubset),
                     List.of(new UniqueSimpleNames()));
         }

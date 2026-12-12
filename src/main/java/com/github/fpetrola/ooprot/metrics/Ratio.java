@@ -20,6 +20,16 @@ final class Ratio {
         return whole == 0 ? null : (double) part / whole;
     }
 
+    /** Si aplica y es menor que el umbral. */
+    boolean isBelow(double threshold) {
+        return whole != 0 && (double) part / whole < threshold;
+    }
+
+    /** Si no aplica o no llega al umbral (sin datos no se puede afirmar que lo supere). */
+    boolean isAtLeast(double threshold) {
+        return whole != 0 && (double) part / whole >= threshold;
+    }
+
     @Override
     public String toString() {
         return whole == 0 ? "n/a" : part + "/" + whole;

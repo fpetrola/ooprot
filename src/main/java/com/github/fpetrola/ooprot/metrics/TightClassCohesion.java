@@ -1,7 +1,5 @@
 package com.github.fpetrola.ooprot.metrics;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,16 +42,7 @@ final class TightClassCohesion {
 
     private Set<String> attributesReachedFrom(MethodDeclaration start) {
         Set<String> attributes = new HashSet<>();
-        Set<MethodDeclaration> visited = new HashSet<>();
-        Deque<MethodDeclaration> pending = new ArrayDeque<>(List.of(start));
-        while (!pending.isEmpty()) {
-            MethodDeclaration method = pending.pop();
-            DataAccesses accesses = accessesByMethod.get(method);
-            if (visited.add(method) && accesses != null) {
-                accesses.addDeclaredAttributesTo(attributes);
-                accesses.addOwnCallsTo(pending);
-            }
-        }
+        new OwnCallClosure(accessesByMethod).reachedFrom(start).forEach(accesses -> accesses.addDeclaredAttributesTo(attributes));
         return attributes;
     }
 }

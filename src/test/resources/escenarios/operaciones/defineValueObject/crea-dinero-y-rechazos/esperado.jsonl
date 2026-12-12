@@ -1,0 +1,6 @@
+{"status": "applied"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "EMPTY_VALUE_OBJECT"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}

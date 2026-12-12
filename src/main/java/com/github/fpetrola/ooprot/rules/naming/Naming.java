@@ -14,7 +14,7 @@ import com.github.fpetrola.ooprot.rules.InspectedType;
 import com.github.fpetrola.ooprot.rules.RuleDescription;
 import com.github.fpetrola.ooprot.rules.RuleKind;
 import com.github.fpetrola.ooprot.rules.Scope;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.rules.Violation;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
@@ -215,6 +215,6 @@ public final class Naming implements ClassRule {
     }
 
     private static String memberFor(InspectedType type, String name) {
-        return type.declaration().getNameAsString().equals(name) ? "" : name;
+        return type.simpleName().equals(name) ? "" : name;
     }
 }

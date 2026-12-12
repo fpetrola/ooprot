@@ -70,8 +70,19 @@ final class DataAccesses extends VoidVisitorWithDefaults<Void> {
         accesses.addAll(foreignData);
     }
 
-    MethodMetrics metricsOf(MemberName member, int cyclomaticComplexity) {
-        return new MethodMetrics(member.toString(), cyclomaticComplexity, foreignData, localData.size());
+    /**
+     * Las métricas del método: las de su propio código y, para la envidia, los datos que usa a través de
+     * los métodos propios que alcanza ({@code reached}, él incluido; E-040).
+     */
+    MethodMetrics metricsOf(MemberName member, String selector, int cyclomaticComplexity, List<DataAccesses> reached) {
+        Set<ForeignDataAccess> reachedForeign = new TreeSet<>();
+        Set<String> reachedLocal = new LinkedHashSet<>();
+        reached.forEach(accesses -> {
+            reachedForeign.addAll(accesses.foreignData);
+            reachedLocal.addAll(accesses.localData);
+        });
+        return new MethodMetrics(member.toString(), selector, cyclomaticComplexity, new DataUse(foreignData, localData.size()),
+                new DataUse(reachedForeign, reachedLocal.size()));
     }
 
     @Override
@@ -169,7 +180,7 @@ final class DataAccesses extends VoidVisitorWithDefaults<Void> {
      * atributo; si ninguno es accesor, no lo es; si no coinciden, no se puede saber y falla cerrado.
      */
     private void recordMethods(Node node, List<ResolvedMethodDeclaration> methods) {
-        Set<Optional<String>> reads = new LinkedHashSet<>();
+        Set<Set<String>> reads = new LinkedHashSet<>();
         for (ResolvedMethodDeclaration method : methods) {
             String owner = measured.resolved(node, () -> method.declaringType().getQualifiedName());
             Optional<MethodDeclaration> source = measured.resolved(node, method::toAst)
@@ -178,16 +189,18 @@ final class DataAccesses extends VoidVisitorWithDefaults<Void> {
             if (measured.isItself(owner)) {
                 source.ifPresent(ownCalls::add);
             }
-            reads.add((source.isPresent()
-                    ? source.flatMap(declaration -> new Accessor(declaration).attribute())
-                    : implicitRecordAccessor(node, method)).map(attribute -> owner + "#" + attribute));
+            Set<String> attributes = source.map(declaration -> new Accessor(declaration).attributes())
+                    .orElseGet(() -> implicitRecordAccessor(node, method).map(Set::of).orElse(Set.of()));
+            Set<String> read = new java.util.TreeSet<>();
+            attributes.forEach(attribute -> read.add(owner + "#" + attribute));
+            reads.add(read);
         }
         if (reads.size() > 1) {
             measured.resolved(node, () -> {
                 throw new IllegalStateException("Candidatos que leen datos distintos: " + reads);
             });
         }
-        reads.iterator().next().ifPresent(read -> record(read.substring(0, read.indexOf('#')),
+        reads.iterator().next().forEach(read -> record(read.substring(0, read.indexOf('#')),
                 read.substring(read.indexOf('#') + 1)));
     }
 

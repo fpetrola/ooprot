@@ -49,7 +49,11 @@ public final class StaticType {
 
     public ResolvedType resolve() {
         try {
-            return expression.calculateResolvedType();
+            ResolvedType type = expression.calculateResolvedType();
+            if (expression instanceof NameExpr name && isUnknownElement(type)) {
+                return new StreamElement(name).type().orElse(type);
+            }
+            return type;
         } catch (RuntimeException e) {
             if (expression instanceof EnclosedExpr enclosed) {
                 return new StaticType(enclosed.getInner()).resolve();
@@ -65,6 +69,12 @@ public final class StaticType {
             }
             throw e;
         }
+    }
+
+    /** Una variable de tipo, sola o como cota de lo que el solver infiere para el parámetro de una lambda. */
+    private static boolean isUnknownElement(ResolvedType type) {
+        return type.isTypeVariable() || type.isConstraint() && type.asConstraintType().getBound().isTypeVariable()
+                || type.isWildcard() && type.asWildcard().isBounded() && type.asWildcard().getBoundedType().isTypeVariable();
     }
 
     /**

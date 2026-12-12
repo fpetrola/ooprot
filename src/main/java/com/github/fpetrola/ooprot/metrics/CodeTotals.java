@@ -11,9 +11,9 @@ final class CodeTotals {
     private final Set<ForeignDataAccess> foreignData = new TreeSet<>();
 
     /** Suma un método listado en {@code methods[]} y devuelve sus métricas. */
-    MethodMetrics addMethod(MemberName member, int cyclomaticComplexity, DataAccesses accesses) {
+    MethodMetrics addMethod(MemberName member, int cyclomaticComplexity, DataAccesses accesses, List<DataAccesses> reached) {
         addOperation(cyclomaticComplexity, accesses);
-        return accesses.metricsOf(member, cyclomaticComplexity);
+        return accesses.metricsOf(member, member.selector(), cyclomaticComplexity, reached);
     }
 
     /** Suma código que no se lista como método: constructores, inicializadores. */
@@ -22,7 +22,7 @@ final class CodeTotals {
         accesses.addForeignDataTo(foreignData);
     }
 
-    ClassMetrics metricsWith(Ratio tcc, Ratio woc, List<MethodMetrics> methods) {
-        return new ClassMetrics(tcc, woc, weightedMethodCount, foreignData.size(), methods);
+    ClassMetrics metricsWith(Ratio tcc, Ratio woc, List<MethodMetrics> methods, EffectiveInterface effectiveInterface) {
+        return new ClassMetrics(tcc, woc, weightedMethodCount, foreignData.size(), methods, effectiveInterface);
     }
 }

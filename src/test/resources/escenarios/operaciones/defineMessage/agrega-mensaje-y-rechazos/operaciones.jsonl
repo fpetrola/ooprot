@@ -1,0 +1,8 @@
+{"op": "defineMessage", "args": {"class": "Carrito", "selector": "cantidadDe", "params": ["Libro"], "returnType": "long", "visibility": "public", "body": "return libros.stream().filter(otro -> otro.equals(libro)).count();"}}
+{"op": "defineMessage", "args": {"class": "Carrito", "selector": "getTotal", "params": [], "returnType": "Dinero", "visibility": "public", "body": "return total();"}}
+{"op": "defineMessage", "args": {"class": "Carrito", "selector": "darCatalogo", "params": [], "returnType": "Catalogo", "visibility": "public", "body": "return catalogo;"}}
+{"op": "defineMessage", "args": {"class": "Carrito", "selector": "agregar", "params": ["Libro"], "returnType": "void", "visibility": "public", "body": "libros.add(libro);"}}
+{"op": "defineMessage", "args": {"class": "Carrito", "selector": "vaciar", "params": [], "returnType": "void", "visibility": "public", "body": "inexistentes.clear();"}}
+{"op": "defineMessage", "args": {"class": "Catalogo", "selector": "conPrecio", "params": ["Libro", "Dinero"], "returnType": "Catalogo", "visibility": "public", "body": "precios.put(libro, dinero); return this;"}}
+{"op": "defineMessage", "args": {"class": "Cajero", "selector": "elMismo", "params": ["Catalogo"], "returnType": "Catalogo", "visibility": "private", "body": "return catalogo;"}}
+{"op": "defineMessage", "args": {"class": "Cajero", "selector": "precioPara", "params": ["Libro", "Dinero"], "returnType": "Dinero", "visibility": "public", "body": "return elMismo(catalogo.conPrecio(libro, dinero)).precioDe(libro);"}}

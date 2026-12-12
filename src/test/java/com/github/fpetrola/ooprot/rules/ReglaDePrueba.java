@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.outcome.RuleId;
 
 /** Regla de clase de prueba: registra qué clases evaluó y responde lo que diga {@code respuesta}. */

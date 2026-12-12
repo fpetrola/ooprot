@@ -24,6 +24,11 @@ final class MemberName {
         this.method = method;
     }
 
+    /** El selector del método, sin aridad ni prefijo. */
+    String selector() {
+        return method.getNameAsString();
+    }
+
     @Override
     public String toString() {
         String member = prefix + method.getNameAsString() + "/" + method.getParameters().size();

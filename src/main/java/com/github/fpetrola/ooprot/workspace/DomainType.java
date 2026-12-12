@@ -58,6 +58,28 @@ final class DomainType {
                         () -> call.resolve().declaringType().getQualifiedName()).equals(receiverQualifiedName));
     }
 
+    /**
+     * Agrega las construcciones de la clase en este archivo que no son un {@code new} reescribible
+     * ({@code Clase::new}, una subclase anónima, una subclase y su {@code super(...)}), como {@code Tipo:línea}.
+     */
+    void addUnsupportedConstructionsOf(ClassName constructed, List<String> sites) {
+        String simpleName = constructed.toString();
+        String label = name.map(ClassName::toString).orElse(file.getFileName().toString());
+        unit.findAll(com.github.javaparser.ast.expr.MethodReferenceExpr.class, reference -> reference.getIdentifier()
+                        .equals("new") && reference.getScope().toString().replaceAll(".*\\.", "").equals(simpleName))
+                .forEach(reference -> sites.add(label + ":" + lineOf(reference)));
+        unit.findAll(ObjectCreationExpr.class, creation -> creation.getAnonymousClassBody().isPresent()
+                        && creation.getType().getNameAsString().equals(simpleName))
+                .forEach(creation -> sites.add(label + ":" + lineOf(creation)));
+        unit.findAll(ClassOrInterfaceDeclaration.class, declaration -> declaration.getExtendedTypes().stream()
+                        .anyMatch(extended -> extended.getNameAsString().equals(simpleName)))
+                .forEach(subclass -> sites.add(subclass.getNameAsString() + ":" + lineOf(subclass)));
+    }
+
+    private static int lineOf(Node node) {
+        return node.getBegin().map(position -> position.line).orElse(0);
+    }
+
     /** Si este archivo construye instancias de la clase dada. */
     boolean constructs(ClassName constructed, String qualifiedName) {
         return unit.findAll(ObjectCreationExpr.class, creation -> creation.getType().getNameAsString()
@@ -68,7 +90,7 @@ final class DomainType {
     }
 
     /** Una copia editada del archivo, impresa en forma canónica. La foto no cambia. */
-    ChangeSet editedWith(Consumer<ClassOrInterfaceDeclaration> edit) {
+    ChangeSet editedWith(Consumer<TypeDeclaration<?>> edit, MissingImports imports) {
         if (new LocalTypeReading(unit).differsFromSource()) {
             throw new RejectedException(Rejection.of(new RuleId("BODY_SUBSET"), "El archivo " + file + " declara enums o"
                             + " interfaces locales: el analizador lo lee reubicándolos (D-052) y una escritura imprimiría esa"
@@ -80,9 +102,12 @@ final class DomainType {
                     .notValid("editar el archivo por fuera del protocolo"));
         }
         CompilationUnit copy = unit.clone();
-        ClassOrInterfaceDeclaration declaration = name.flatMap(found -> copy.getClassByName(found.toString()))
-                .orElseThrow(() -> new IllegalStateException("El archivo " + file + " no declara una clase editable"));
+        TypeDeclaration<?> declaration = name.flatMap(found -> copy.getTypes().stream()
+                        .filter(declared -> declared.getNameAsString().equals(found.toString()))
+                        .<TypeDeclaration<?>>map(declared -> declared).findFirst())
+                .orElseThrow(() -> new IllegalStateException("El archivo " + file + " no declara un tipo editable"));
         edit.accept(declaration);
+        imports.completeIn(copy);
         return ChangeSet.empty().writing(file, new DefaultPrettyPrinter().print(copy));
     }
 

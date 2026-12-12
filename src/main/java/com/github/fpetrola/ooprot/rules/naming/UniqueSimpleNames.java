@@ -10,7 +10,7 @@ import com.github.fpetrola.ooprot.rules.ModelRule;
 import com.github.fpetrola.ooprot.rules.RuleDescription;
 import com.github.fpetrola.ooprot.rules.RuleKind;
 import com.github.fpetrola.ooprot.rules.Scope;
-import com.github.fpetrola.ooprot.rules.Severity;
+import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.rules.Violation;
 
 /**
@@ -37,7 +37,7 @@ public final class UniqueSimpleNames implements ModelRule {
     @Override
     public List<Violation> check(List<InspectedType> model) {
         Map<String, List<InspectedType>> bySimpleName = new LinkedHashMap<>();
-        model.forEach(type -> bySimpleName.computeIfAbsent(type.declaration().getNameAsString(), unused -> new ArrayList<>())
+        model.forEach(type -> bySimpleName.computeIfAbsent(type.simpleName(), unused -> new ArrayList<>())
                 .add(type));
         List<Violation> violations = new ArrayList<>();
         bySimpleName.forEach((name, types) -> {

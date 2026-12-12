@@ -114,7 +114,8 @@ class NamingTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"Cobra los carritos y registra las ventas.", "Cobra los carritos e incluso factura.",
-        "Calcula el total y envía la factura.", "Calcula el total y lo envía.", "Knows the price and sends the invoice."})
+        "Calcula el total y envía la factura.", "Calcula el total y lo envía.", "Knows the price and sends the invoice.",
+        "Calcula el total y la envía al cliente.", "Arma el pedido y las reserva a nombre del cliente."})
     void rechazaLosConectoresAmpliados(String responsabilidad) {
         assertThat(codigos(violaciones("Cajero", "/** " + responsabilidad + " */\npublic class Cajero {\n}\n")))
                 .containsExactly("NAMING/CONNECTOR");
@@ -123,7 +124,10 @@ class NamingTest {
     /** Un conector de una palabra solo cuenta si une dos verbos de responsabilidad: si no, es una enumeración. */
     @ParameterizedTest
     @ValueSource(strings = {"Conoce el nombre y el apellido de un cliente.", "Registra cada compra y venta de la sucursal.",
-        "Conoce padres e hijos de una familia.", "Knows the name and address of a customer."})
+        "Conoce padres e hijos de una familia.", "Knows the name and address of a customer.",
+        // arrastre de la Fase 3: un sustantivo homógrafo de un verbo después de "y la"
+        "Calcula el total y la factura.", "Conoce el precio y la reserva de cada libro.",
+        "Conoce la carga y la entrega de un camion.", "Calcula el subtotal y la suma de impuestos."})
     void unaEnumeracionConYNoEsUnConector(String responsabilidad) {
         assertThat(violaciones("Cajero", "/** " + responsabilidad + " */\npublic class Cajero {\n}\n")).isEmpty();
     }

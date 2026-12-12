@@ -167,8 +167,8 @@ Solicitud:
 ```json
 { "name": "Catalogo", "responsibility": "Conoce el precio de cada libro que vende la librería.",
   "collaborators": [{ "name": "precios", "type": "Map<Libro, Dinero>", "internal": true }],
-  "messages": [{ "selector": "registrar", "params": ["Libro"], "returnType": "void", "body": "precios.put(libro, precio);" },
-               { "selector": "precio", "params": [{ "name": "precio", "type": "Libro" }], "returnType": "Dinero", "body": "return precios.get(libro);" }] }
+  "messages": [{ "selector": "registrar", "params": ["Libro", { "name": "precio", "type": "Dinero" }], "returnType": "void", "body": "precios.put(libro, precio);" },
+               { "selector": "precioDe", "params": ["Libro"], "returnType": "Dinero", "body": "return precios.get(libro);" }] }
 ```
 
 Respuesta:

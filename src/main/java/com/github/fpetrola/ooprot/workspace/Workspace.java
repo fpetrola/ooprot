@@ -93,13 +93,36 @@ public final class Workspace implements AutoCloseable {
      */
     public DomainSnapshot snapshot() {
         Map<Path, String> sources;
+        Map<Path, String> outside;
         diskLock.readLock().lock();
         try {
             sources = readDomain();
+            outside = readOutsideDomain();
         } finally {
             diskLock.readLock().unlock();
         }
-        return DomainSnapshot.of(config, sources);
+        return DomainSnapshot.of(config, sources, outside);
+    }
+
+    /**
+     * Los fuentes Java del proyecto fuera del paquete de dominio ({@code src/**}: la aplicación, los tests):
+     * el servidor no los escribe, pero tiene que saber si construyen una clase del dominio (D-070).
+     */
+    private Map<Path, String> readOutsideDomain() {
+        Path sourcesRoot = root.resolve("src");
+        Path domain = root.resolve(config.domainDirectory());
+        Map<Path, String> outside = new TreeMap<>();
+        if (!Files.isDirectory(sourcesRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return outside;
+        }
+        try (Stream<Path> files = Files.walk(sourcesRoot)) {
+            for (Path file : files.filter(Workspace::isJavaSource).filter(file -> !file.startsWith(domain)).toList()) {
+                outside.put(root.relativize(file), readWithoutFollowingLinks(file));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudieron leer los fuentes de " + sourcesRoot, e);
+        }
+        return outside;
     }
 
     private Map<Path, String> readDomain() {

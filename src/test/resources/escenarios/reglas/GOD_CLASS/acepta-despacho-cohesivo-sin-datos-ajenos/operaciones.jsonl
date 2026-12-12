@@ -1,0 +1,1 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Despacho", "member": "public int tarifa(Ficha ficha) { return ficha.hashCode() + c0.valor(); }"}}

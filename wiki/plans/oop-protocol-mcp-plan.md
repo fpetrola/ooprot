@@ -519,6 +519,16 @@ A partir de la Fase 6 corre en forma permanente el **ciclo de endurecimiento** (
 - Modifica: `M/operation/OperationCatalog.java`, `M/protocol/McpServerBootstrap.java` (campo `instructions` del servidor con una guía breve del protocolo para la LLM)
 - Crea: tests espejo y `T/protocol/CatalogoDocumentadoTest.java`
 
+**Tareas de arrastre de la Fase 4** (segunda revisión, 2026-12-12)
+
+- Cerrar E-082, E-083 y E-084 en `FieldProvenance`/`ValueOrigin`: valor por defecto sobre el mismo campo, campo leído por otra expresión del propio tipo, lambda o método propio identidad. Sumar los casos de `rev/s20.py` a `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa` y un test de punta a punta con `rev/s21.py` (Orden con dos getters disfrazados más `Cobrador.totalDe`).
+- Falso positivo: `return ventas.getLast();` y `ventas.isEmpty() ? Dinero.CERO : ventas.getLast()` se rechazan como `ACCESSOR`. Decidir y registrar: un elemento de una colección propia no es accesor (la vista entera sí), o pasa a `human_review`.
+- Escribir las señales (`signals[]`) en `.oop-protocol/audit.jsonl`.
+- Documentar `signals[]` en `wiki/mcp2.md`.
+- Mover `preexisting` a una propiedad del hallazgo, no como segundo elemento de `evidence[]`.
+- Mensaje de `MUTABLE_VO_FIELD` para `java.math.BigDecimal`: pedir el nombre simple.
+- D-069: una línea sobre los getters privados, y declarar que la detección por enumeración no cierra nunca (la defensa de fondo es del lado del lector, Fases 7 y 8).
+
 **Tests primero**
 
 1. `SessionTest`: las clases tocadas se acumulan con cada escritura aplicada y se vacían con un `validateSession` exitoso. La sesión vive en memoria y se reconstruye desde la bitácora al arrancar.

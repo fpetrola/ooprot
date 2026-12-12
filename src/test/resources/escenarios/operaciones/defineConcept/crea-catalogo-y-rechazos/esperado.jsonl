@@ -1,0 +1,7 @@
+{"status": "applied"}
+{"status": "rejected", "rule": "NAMING"}
+{"status": "rejected", "rule": "PRIMITIVE_COLLABORATOR"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "COMPILE_FAILED"}
+{"status": "rejected", "rule": "ANTI_FRAGMENTATION"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
