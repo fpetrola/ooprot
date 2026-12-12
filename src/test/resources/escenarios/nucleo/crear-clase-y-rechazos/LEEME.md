@@ -11,3 +11,5 @@ con la operación de prueba `crearClaseDePrueba` (definida en los tests) sobre u
 5. un cuerpo que cierra la llave y declara otro método (`INVALID_INPUT`, inyección);
 6. un cuerpo válido que usa una clase del dominio (aplicada);
 7. una consulta (`ok`).
+
+Al final, `esperado/` fija los fuentes del dominio byte a byte (`Libro`, `Dinero`, `Editorial` y `Autor`).

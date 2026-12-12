@@ -1,0 +1,162 @@
+package com.github.fpetrola.ooprot.contrato;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.github.fpetrola.ooprot.fixture.Dominios;
+import com.github.fpetrola.ooprot.fixture.Respuesta;
+import com.github.fpetrola.ooprot.operation.OperationCatalog;
+import com.github.fpetrola.ooprot.operation.OperationRequest;
+import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.workspace.Workspace;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Test de contrato (plan, Fase 2): las respuestas de las consultas coinciden en forma con los
+ * ejemplos JSON de {@code wiki/mcp2.md}. Se toma de cada sección la solicitud y la respuesta de
+ * ejemplo, se quitan las elisiones ({@code ...}) y se verifica que la respuesta real tenga cada campo
+ * del ejemplo con el mismo tipo JSON, recursivamente; {@code op} y {@code status} tienen que ser iguales.
+ */
+class ContratoConMcp2Test {
+
+    private static final Path MCP2 = Path.of("wiki/mcp2.md");
+    private static final Pattern BLOQUE_JSON = Pattern.compile("```json\\n(.*?)```", Pattern.DOTALL);
+    private static final Pattern ELISION = Pattern.compile(",\\s*\\.\\.\\.(?=\\s*[}\\]])");
+
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final OperationCatalog catalogo = OperationCatalog.standard();
+
+    @TempDir
+    Path raiz;
+
+    private Workspace workspace;
+
+    @BeforeEach
+    void dominioDeLosEjemplos() {
+        workspace = Workspace.at(new Dominios(raiz).con("contrato"));
+    }
+
+    @AfterEach
+    void cerrar() {
+        workspace.close();
+    }
+
+    @Test
+    void describeModelTieneLaFormaDelEjemplo() throws IOException {
+        Ejemplo ejemplo = ejemploDe("describeModel");
+        JsonNode real = responder("describeModel", ejemplo.solicitud());
+
+        assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+        JsonNode cajeroDelEjemplo = ejemplo.respuesta().path("classes").get(0);
+        JsonNode cajeroReal = conNombre(real.path("classes"), cajeroDelEjemplo.path("name").asString());
+        cajeroDelEjemplo.propertyNames().forEach(campo ->
+                assertThat(cajeroReal.path(campo)).as(campo).isEqualTo(cajeroDelEjemplo.path(campo)));
+    }
+
+    @Test
+    void readSourceTieneLaFormaDelEjemplo() throws IOException {
+        Ejemplo ejemplo = ejemploDe("readSource");
+        JsonNode real = responder("readSource", ejemplo.solicitud());
+
+        assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+        assertThat(real.path("class")).isEqualTo(ejemplo.respuesta().path("class"));
+    }
+
+    @Test
+    void smellsTieneLaFormaDelEjemplo() throws IOException {
+        Ejemplo ejemplo = ejemploDe("smells");
+        JsonNode real = responder("smells", ejemplo.solicitud());
+
+        assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+        assertThat(real.path("class")).isEqualTo(ejemplo.respuesta().path("class"));
+        assertThat(real.path("smells")).isEqualTo(ejemplo.respuesta().path("smells"));
+    }
+
+    private JsonNode responder(String operacion, JsonNode solicitud) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> argumentos = json.convertValue(solicitud, Map.class);
+        Respuesta respuesta = Respuesta.de(catalogo.named(new OperationId(operacion)).orElseThrow()
+                .execute(workspace, new OperationRequest(argumentos)));
+        assertThat(respuesta.exito()).as("respuesta de " + operacion + ": " + respuesta.campos()).isTrue();
+        return json.valueToTree(respuesta.campos());
+    }
+
+    /** Lo que falta o tiene otro tipo en la respuesta real respecto del ejemplo. */
+    private static List<String> diferenciasDeForma(JsonNode ejemplo, JsonNode real, String ruta) {
+        List<String> diferencias = new ArrayList<>();
+        if (ejemplo.getNodeType() != real.getNodeType()) {
+            diferencias.add(ruta + ": se esperaba " + ejemplo.getNodeType() + " y es " + real.getNodeType());
+            return diferencias;
+        }
+        if (ejemplo.isObject()) {
+            for (String campo : ejemplo.propertyNames()) {
+                if (!real.has(campo)) {
+                    diferencias.add(ruta + "." + campo + ": falta");
+                } else {
+                    diferencias.addAll(diferenciasDeForma(ejemplo.path(campo), real.path(campo), ruta + "." + campo));
+                }
+            }
+            if (ruta.equals("$")) {
+                for (String fijo : List.of("op", "status")) {
+                    if (!ejemplo.path(fijo).equals(real.path(fijo))) {
+                        diferencias.add("$." + fijo + ": se esperaba " + ejemplo.path(fijo) + " y es " + real.path(fijo));
+                    }
+                }
+            }
+        } else if (ejemplo.isArray() && !ejemplo.isEmpty()) {
+            if (real.isEmpty()) {
+                diferencias.add(ruta + ": el ejemplo trae elementos y la respuesta ninguno");
+            } else {
+                Iterator<JsonNode> elementos = ejemplo.iterator();
+                while (elementos.hasNext()) {
+                    diferencias.addAll(diferenciasDeForma(elementos.next(), real.get(0), ruta + "[]"));
+                }
+            }
+        }
+        return diferencias;
+    }
+
+    private static JsonNode conNombre(JsonNode clases, String nombre) {
+        for (JsonNode clase : clases) {
+            if (clase.path("name").asString().equals(nombre)) {
+                return clase;
+            }
+        }
+        throw new AssertionError("La respuesta no tiene la clase " + nombre + ": " + clases);
+    }
+
+    /** La solicitud y la respuesta de ejemplo de la sección {@code #### <operación>} de mcp2.md. */
+    private Ejemplo ejemploDe(String operacion) throws IOException {
+        String documento = Files.readString(MCP2);
+        int inicio = documento.indexOf("#### " + operacion + "\n");
+        assertThat(inicio).as("sección de " + operacion + " en mcp2.md").isNotNegative();
+        int fin = documento.indexOf("\n#", inicio + 1);
+        String seccion = documento.substring(inicio, fin < 0 ? documento.length() : fin);
+        Matcher bloques = BLOQUE_JSON.matcher(seccion);
+        List<JsonNode> ejemplos = new ArrayList<>();
+        while (bloques.find()) {
+            ejemplos.add(json.readTree(ELISION.matcher(bloques.group(1)).replaceAll("")));
+        }
+        assertThat(ejemplos).as("solicitud y respuesta de " + operacion).hasSize(2);
+        return new Ejemplo(ejemplos.get(0), ejemplos.get(1));
+    }
+
+    private record Ejemplo(JsonNode solicitud, JsonNode respuesta) {
+    }
+}

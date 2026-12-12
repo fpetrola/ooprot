@@ -1,0 +1,12 @@
+{"op": "describeModel", "args": {}}
+{"op": "describeModel", "args": {"package": "com.empresa.proyecto.domain"}}
+{"op": "describeModel", "args": {"package": "com.empresa.proyecto.app"}}
+{"op": "describeModel", "args": {"package": "com..domain"}}
+{"op": "readSource", "args": {"class": "Libro"}}
+{"op": "readSource", "args": {"class": "Editorial"}}
+{"op": "readSource", "args": {"class": "../../app/Libro"}}
+{"op": "readSource", "args": {"class": "com.empresa.proyecto.domain.Libro"}}
+{"op": "readSource", "args": {}}
+{"op": "smells", "args": {"class": "Dinero"}}
+{"op": "smells", "args": {"class": "Dinero", "extra": true}}
+{"op": "smells", "args": {"class": "Dinero\\u0041"}}

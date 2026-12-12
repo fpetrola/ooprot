@@ -2,6 +2,7 @@ package com.github.fpetrola.ooprot.operation;
 
 import java.util.List;
 
+import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.parser.SnippetParser;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
@@ -14,6 +15,8 @@ import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
  * @param <I> lo que pidió el agente, ya parseado (la "intención" de la operación)
  */
 public interface WriteOperation<I> {
+
+    boolean answersTo(OperationId name);
 
     <T> T describeOn(OperationDescriber<T> describer);
 

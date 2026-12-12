@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import com.github.fpetrola.ooprot.outcome.Applied;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.Rejected;
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.outcome.Timings;
 
 import tools.jackson.databind.JsonNode;
@@ -44,7 +46,7 @@ class OperationJournalTest {
                 new Applied(DEFINE_CONCEPT, List.of("src/main/java/x/Catalogo.java"), tiempos), tiempos));
         bitacora.append(new JournalEntry(UUID.randomUUID(), INSTANTE.plusSeconds(1),
                 Map.of("name", "Carrito"),
-                new Rejected(DEFINE_CONCEPT, List.of(Rejection.of(Rejection.PRECONDITION_FAILED, "ya existe"))),
+                new Rejected(DEFINE_CONCEPT, List.of(Rejection.of(RuleId.PRECONDITION_FAILED, "ya existe"))),
                 Timings.none().with("parse", Duration.ofMillis(1))));
 
         List<String> lineas = Files.readAllLines(archivo);
@@ -73,8 +75,59 @@ class OperationJournalTest {
         Files.writeString(archivo, "{\"previa\":true}\n");
 
         new OperationJournal(archivo).append(new JournalEntry(UUID.randomUUID(), INSTANTE, Map.of(),
-                new Rejected(DEFINE_CONCEPT, List.of(Rejection.of(Rejection.INVALID_INPUT, "x"))), Timings.none()));
+                new Rejected(DEFINE_CONCEPT, List.of(Rejection.of(RuleId.INVALID_INPUT, "x"))), Timings.none()));
 
         assertThat(Files.readAllLines(archivo)).hasSize(2).first().isEqualTo("{\"previa\":true}");
+    }
+
+    @Test
+    void alCrearLaBitacoraSincronizaSuDirectorioYElQueLoContiene() {
+        Path archivo = raiz.resolve(".oop-protocol/audit.jsonl");
+        List<Path> sincronizados = new ArrayList<>();
+        OperationJournal bitacora = new OperationJournal(archivo, sincronizados::add);
+
+        bitacora.append(rechazo());
+        assertThat(sincronizados).containsExactly(raiz.resolve(".oop-protocol"), raiz);
+
+        bitacora.append(rechazo());
+        assertThat(sincronizados).as("una línea más no cambia el directorio").hasSize(2);
+    }
+
+    @Test
+    void conElDirectorioYaCreadoSoloSincronizaEseDirectorio() throws IOException {
+        Files.createDirectories(raiz.resolve(".oop-protocol"));
+        List<Path> sincronizados = new ArrayList<>();
+
+        new OperationJournal(raiz.resolve(".oop-protocol/audit.jsonl"), sincronizados::add).append(rechazo());
+
+        assertThat(sincronizados).containsExactly(raiz.resolve(".oop-protocol"));
+    }
+
+    private static JournalEntry rechazo() {
+        return new JournalEntry(UUID.randomUUID(), INSTANTE, Map.of(),
+                new Rejected(DEFINE_CONCEPT, List.of(Rejection.of(RuleId.INVALID_INPUT, "x"))), Timings.none());
+    }
+
+    @Test
+    void unaEscrituraAplicadaRegistraLasMetricasAntesYDespues() throws IOException {
+        Path archivo = raiz.resolve("audit.jsonl");
+        Map<String, Map<String, Object>> despues = Map.of("x.Catalogo", Map.of("wmc", 2, "atfd", 0));
+
+        new OperationJournal(archivo).append(new JournalEntry(UUID.randomUUID(), INSTANTE, Map.of(),
+                new Applied(DEFINE_CONCEPT, List.of("src/main/java/x/Catalogo.java"), Map.of(), despues, Timings.none()),
+                Timings.none()));
+
+        JsonNode linea = json.readTree(Files.readAllLines(archivo).getFirst());
+        assertThat(linea.path("metrics").path("before").isEmpty()).isTrue();
+        assertThat(linea.path("metrics").path("after").path("x.Catalogo").path("wmc").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void unRechazoNoTieneMetricas() throws IOException {
+        Path archivo = raiz.resolve("audit.jsonl");
+
+        new OperationJournal(archivo).append(rechazo());
+
+        assertThat(json.readTree(Files.readAllLines(archivo).getFirst()).has("metrics")).isFalse();
     }
 }

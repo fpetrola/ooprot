@@ -21,7 +21,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 | D-009 | Rechazos con `isError: true`; error interno `INTERNAL_ERROR` | 2026-12-12 | vigente |
 | D-010 | Idioma de identificadores, mensajes y léxicos | 2026-12-12 | vigente |
 | D-011 | SDK MCP Java 2.2.1, API *legacy* sobre stdio | 2026-12-12 | vigente |
-| D-012 | El SDK no valida entradas; las valida el pipeline | 2026-12-12 | vigente |
+| D-012 | El SDK no valida entradas; las valida el pipeline | 2026-12-12 | vigente (revisada) |
 | D-013 | Jackson 3 del SDK como única librería JSON; logs a stderr | 2026-12-12 | vigente |
 | D-014 | Donde `mcp1.md` y `mcp2.md` difieren, gana `mcp2.md` | 2026-12-12 | vigente |
 | D-015 | Sin librería de CLI: subcomandos como objetos `Command` | 2026-12-12 | vigente |
@@ -34,7 +34,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 | D-022 | `OperationId` es el nombre de la operación y vive en `outcome`; `opId` es la ejecución | 2026-12-12 | vigente |
 | D-023 | Tope de 4 MiB por línea de entrada; un fin por error no sale con código 0 | 2026-12-12 | vigente |
 | D-024 | Nombres de clase simples en los argumentos | 2026-12-12 | vigente |
-| D-025 | `pipeline` depende de `operation`, no al revés | 2026-12-12 | vigente (revisada) |
+| D-025 | `pipeline` depende de `operation`, no al revés | 2026-12-12 | vigente (revisada dos veces) |
 | D-026 | Escritura atómica con la bitácora como paso final del commit | 2026-12-12 | vigente (revisada) |
 | D-027 | El dominio compila y resuelve tipos aislado del classpath del servidor | 2026-12-12 | vigente |
 | D-028 | Validación de forma de los argumentos en `ParameterSpec` | 2026-12-12 | vigente |
@@ -42,7 +42,18 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 | D-030 | Escapes Unicode: se rechazan en fragmentos y se traducen en el dominio | 2026-12-12 | vigente |
 | D-031 | Fallas internas: sin mensajes crudos al cliente y también ante `StackOverflowError` | 2026-12-12 | vigente |
 | D-032 | El servidor no lee ni escribe a través de enlaces simbólicos | 2026-12-12 | vigente |
-| D-033 | Restos de escrituras interrumpidas: respaldos que nunca se pierden | 2026-12-12 | vigente |
+| D-033 | Restos de escrituras interrumpidas: respaldos que nunca se pierden | 2026-12-12 | vigente (revisada) |
+| D-034 | Vistas de lectura en `model`; el AST llega a `metrics` por un `TypeInspector` | 2026-12-12 | vigente |
+| D-035 | `RuleId` es un value object de `outcome` | 2026-12-12 | vigente |
+| D-036 | Definición reproducible de las métricas (WMC, TCC, WOC, ATFD, LAA, FDP) | 2026-12-12 | vigente |
+| D-037 | Fotos y commits coordinados; un solo `serve` por workspace | 2026-12-12 | vigente |
+| D-038 | Forma de `describeModel`: tipos, estereotipo, colaboradores y mensajes | 2026-12-12 | vigente |
+| D-039 | Las consultas validan sus argumentos y no escriben nada | 2026-12-12 | vigente |
+| D-040 | `fsync` de los directorios tocados y de la bitácora nueva | 2026-12-12 | vigente |
+| D-041 | `smells`: detectores enchufables y métricas como evidencia | 2026-12-12 | vigente |
+| D-042 | Métricas antes/después en `applied` y en la bitácora | 2026-12-12 | vigente |
+| D-043 | Sin getters disfrazados en los descriptores de operaciones | 2026-12-12 | vigente |
+| D-044 | Escenarios con estado final esperado y consultas que no tocan la bitácora | 2026-12-12 | vigente |
 | D-046 | El servidor no hace commits, no usa Maven y no corre tests del usuario | (original) | vigente |
 
 ---
@@ -138,6 +149,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Contexto**: el SDK valida los argumentos contra el `inputSchema` y, si fallan, responde él mismo un error genérico, salteando el formato de rechazo del protocolo.
 - **Decisión**: `.validateToolInputs(false)`. La validación la hace `ParameterParsingStage` (Fase 1), para que todo rechazo tenga la misma forma (`INVALID_INPUT` con `required`). El esquema se sigue publicando en `tools/list`.
 - **Consecuencias**: hasta la Fase 1 los argumentos no se validan (la única operación, `describeModel`, los ignora). Desde la Fase 1 los valida `ParameterParsingStage` para las escrituras (D-028); las consultas, desde la Fase 2.
+- **Revisión (Fase 2)**: las consultas validan con el mismo `ParameterSpec.validate` desde `QueryOperation` (D-039).
 
 ## D-013 — Jackson 3 del SDK y logs a stderr
 
@@ -254,12 +266,28 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 | `pipeline` | `operation`, `workspace`, `compile`, `audit`, `outcome` |
 | `operation` | `workspace`, `parser`, `outcome` |
 | `compile` | `workspace`, `outcome` |
+| `workspace` | `parser`, `model`, `config`, `outcome`, **`durability`** |
+| `parser` | `model`, `outcome` |
+| `audit` | `outcome`, **`durability`** |
+| `model`, `config`, `outcome`, **`durability`** | ninguno |
+
+  `DependenciasEntrePaquetesTest` fija: solo `protocol` importa el SDK; `rules` no importa `operation`; `operation` no importa `pipeline`; `audit` solo importa `outcome`; `outcome` no importa otros paquetes; `model` y `parser` no importan `workspace`; `workspace` no importa `operation` ni `pipeline`; solo `cli` usa `System.in`/`System.out`.
+- **Grafo real al cierre de la Fase 2** (cambios respecto de la Fase 1 en negrita):
+
+| Paquete | Importa del servidor |
+|---|---|
+| `cli` | `operation`, `protocol`, `workspace` |
+| `protocol` | `operation`, `outcome`, `workspace` |
+| `pipeline` | `operation`, `workspace`, `compile`, `audit`, `outcome`, **`metrics`** |
+| `operation` | `workspace`, `parser`, `outcome`, **`model`**, **`metrics`** |
+| **`metrics`** | **`outcome`** (y JavaParser) |
+| `compile` | `workspace`, `outcome` |
 | `workspace` | `parser`, `model`, `config`, `outcome` |
 | `parser` | `model`, `outcome` |
 | `audit` | `outcome` |
 | `model`, `config`, `outcome` | ninguno |
 
-  `DependenciasEntrePaquetesTest` fija: solo `protocol` importa el SDK; `rules` no importa `operation`; `operation` no importa `pipeline`; `audit` solo importa `outcome`; `outcome` no importa otros paquetes; `model` y `parser` no importan `workspace`; `workspace` no importa `operation` ni `pipeline`; solo `cli` usa `System.in`/`System.out`.
+  Se agregan al test: `durability` no importa ningún otro paquete y `audit` solo importa `outcome` y `durability`; `model` no importa ningún otro paquete del servidor; `metrics` solo importa `model` y `outcome`; `workspace` no conoce `metrics` ni `rules`; ningún descriptor de operación es un getter disfrazado (D-043).
 
 ## D-026 — Escritura atómica y bitácora
 
@@ -273,6 +301,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Alternativas descartadas**: escribir la bitácora después del commit, fuera de la transacción (podría quedar una escritura sin registro).
 - **Consecuencias**: los `timings` de la línea de una escritura aplicada no incluyen `commit` (la línea se escribe dentro de esa etapa); la respuesta sí. Si no se puede escribir la bitácora, la escritura se deshace (`WritePipelineTest.siNoSePuedeEscribirLaBitacoraSeDeshaceLaEscritura`).
 - **Revisión (2026-12-12)**: el rollback corre ante cualquier `Throwable` (también un `Error`) y lo relanza. Las restauraciones pasan por el mismo `Mover` inyectable que la escritura. Si una restauración falla, **su respaldo no se borra** y se lanza una `UncheckedIOException` que nombra los respaldos conservados (con la falla original como causa). Cada respaldo se registra antes de copiarlo, así una copia a medias también se limpia. Límite conocido: no se hace `fsync` del directorio; un corte de energía entre el último renombre y la línea de bitácora puede dejar una escritura sin registro (tarea de arrastre de la Fase 2).
+- **Revisión (Fase 2)**: se hace `fsync` de los directorios tocados antes del paso final y del directorio de la bitácora cuando se crea (D-040). La copia del respaldo pasa por un `Copier` inyectable; `AtomicWriterTest.unaFallaAlCopiarElRespaldoBorraElRespaldoParcialYDejaElDestinoIntacto` fija que una copia a medias se borra y el destino queda intacto. `WritePipelineTest.unaEtapaQueLanzaAMitadDelPipelineEsUnErrorInternoConTiemposYBitacoraYNoEscribeNada` fija que una etapa que lanza deja tiempos hasta ella, una línea `INTERNAL_ERROR` y el disco intacto. La línea de una escritura aplicada lleva también `metrics` (D-042). **Límites que quedan ante un corte de energía**: (1) si el sistema cae después del `fsync` de los directorios y antes de que la línea de la bitácora llegue a disco, queda una escritura aplicada sin su línea; (2) si `force` de la bitácora falla después de haber escrito la línea, la escritura se deshace pero la línea puede persistir: una línea `applied` sin su escritura. Los dos casos se detectan comparando la bitácora con los fuentes; repararlos automáticamente necesita la bitácora encadenada (Fase 11).
 
 ## D-027 — Aislamiento del dominio respecto del servidor
 
@@ -332,6 +361,138 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Alternativas descartadas**: borrar también los respaldos (podría perder la única copia); restaurarlos automáticamente (sin la bitácora encadenada no se sabe si el commit terminó).
 - **Consecuencias**: el dominio queda limpio para la foto; `recovered/` puede crecer si hay muchas interrupciones. Lo fija `WorkspaceTest.alAbrirseBorraLosTemporalesHuerfanosYPoneASalvoLosRespaldosHuerfanos`.
 - **Límites conocidos**: el barrido solo corre si el dominio no se alcanza por un enlace (D-032). Un segundo `serve` sobre el mismo workspace podría barrer los restos de un commit **en curso** del primero; hasta que haya un `FileLock` entre procesos (tarea de arrastre de la Fase 2), no se deben correr dos `serve` sobre el mismo proyecto.
+- **Revisión (Fase 2)**: resuelto con el candado de D-037, que `Workspace.at` toma **antes** del barrido. Un segundo `serve` falla al arrancar sin barrer nada (`WorkspaceTest.unSegundoWorkspaceSobreLaMismaRaizFallaSinBarrerNada`).
+
+## D-034 — Vistas de lectura en `model`; el AST llega a `metrics` por un `TypeInspector`
+
+- **Fecha**: 2026-12-12 (Fase 2; tarea de arrastre de la Fase 1)
+- **Contexto**: la Fase 2 necesita vistas de lectura del dominio (`ConceptView`, `MessageSignature`, `Collaborator`, `Responsibility`, `Stereotype`) y métricas calculadas sobre el AST. `DependenciasEntrePaquetesTest` exige que `model` no conozca `workspace`, y el plan (§5.1) quiere que `metrics` (y en la Fase 3 `rules`) no dependan de `workspace`. Había que decidir dónde viven las vistas y cómo llega el AST a quien lo mide sin un ciclo.
+- **Decisión**:
+  - Las vistas viven en **`model`** como **value objects sin referencias al AST** (inmutables, con `asJsonObject()`). Las arma el workspace (`ConceptReader`, paquete `workspace`) leyendo la declaración. Se mantiene la regla: `model` no importa ningún otro paquete del servidor (ahora se verifica para todos, no solo `workspace`).
+  - El AST llega a `metrics` por **`workspace.TypeInspector<T>`**: `T inspect(TypeDeclaration<?>)`. `DomainSnapshot.inspect(ClassName, inspector)` entrega la declaración (con símbolos resueltos contra la foto y el JDK) de una clase y `DomainSnapshot.inspectEach(ChangeSet, inspector)` la de cada clase tocada. Quien conecta es `operation` (`Smells`) o `pipeline` (`RuleStage`), que conocen a los dos: `snapshot.inspect(nombre, calculator::measure)`. Es el mismo patrón que `SnapshotCompiler` (D-025), pero al revés: el inspector no depende del workspace.
+- **Alternativas descartadas**: vistas en `workspace` (las reglas de la Fase 3, que no conocen `workspace`, no podrían recibirlas); invertir la regla y dejar que `model` conozca `workspace` (rompería el núcleo sin dependencias); que `DomainSnapshot` entregue sus unidades de compilación (getter del estado interno de la foto); que la foto entregue copias del AST (las copias pierden el resolvedor de símbolos inyectado en la unidad original).
+- **Consecuencias**: `metrics` importa solo `model` y `outcome` (para fallar cerrado) más JavaParser; `workspace` no conoce `metrics` ni `rules` (ambas cosas fijadas por test). **Límite conocido**: el inspector recibe la declaración viva de la foto; el contrato (documentado en `TypeInspector`) es no modificarla. No hay una vista de solo lectura del AST de JavaParser que lo impida.
+
+## D-035 — `RuleId` es un value object de `outcome`
+
+- **Fecha**: 2026-12-12 (Fase 2; tarea de arrastre de la Fase 1)
+- **Contexto**: `Rejection` usaba constantes `String` (`INVALID_INPUT`, `PRECONDITION_FAILED`...) y la Fase 3 va a multiplicar los ids. El plan (§5.3) pide un value object `RuleId`; la lista de archivos de la Fase 3 lo ubica en `rules`.
+- **Decisión**: `RuleId` vive en **`outcome`** (como `OperationId`, D-022), porque todo rechazo lo lleva y `outcome` no depende de otros paquetes. Valida `MAYUSCULAS_CON_GUIONES_BAJOS` (`[A-Z][A-Z0-9]*(_[A-Z0-9]+)*`). Las reglas de sistema son constantes: `INVALID_INPUT`, `PRECONDITION_FAILED`, `COMPILE_FAILED`, `UNRESOLVED_TYPE`, `NOT_AVAILABLE_IN_PHASE`, `INTERNAL_ERROR`. `Rejection.of(RuleId, reason)`; `ServerFault` usa `RuleId.INTERNAL_ERROR`; `Smell` (D-041) también.
+- **Alternativas descartadas**: `RuleId` en `rules` (crearía el ciclo `outcome` → `rules`).
+- **Consecuencias**: la Fase 3 no crea `rules/RuleId.java` (desvío respecto de su lista de archivos); usa `outcome.RuleId`.
+
+## D-036 — Definición reproducible de las métricas
+
+- **Fecha**: 2026-12-12 (Fase 2)
+- **Contexto**: las reglas de diseño de la Fase 4 (`FEATURE_ENVY`, `GOD_CLASS`, `DATA_CLASS`) usan las métricas de Lanza y Marinescu (*Object-Oriented Metrics in Practice*, 2006). Las definiciones del libro dejan casos abiertos (qué es un accesor, si cuentan constructores, lambdas, herencia, constantes, casos sin denominador). Para que el laboratorio sea reproducible, cada métrica se fija acá exactamente como la calcula `metrics.MetricsCalculator`.
+- **Ámbito común**:
+  - Se mide el **tipo principal** de un archivo del dominio (clase, interfaz, enum o record). Los tipos anidados, las clases locales y los cuerpos de clases anónimas **no** son código de la clase medida: se excluyen de todas las métricas (`OperationBody`). Los cuerpos de las lambdas **sí** son código del método que las contiene.
+  - **Operaciones** = métodos y constructores declarados en el tipo (incluye constructores compactos de record). Los inicializadores de campos y los bloques de inicialización no cuentan.
+  - **Atributo** = campo **de instancia** (no estático) o componente de record. Los campos estáticos (constantes) **no son datos** para ninguna métrica.
+  - **Clases relacionadas** con la clase medida C = C y todos sus ancestros (`getAllAncestors()` resuelto). Sus atributos son **locales**; los de cualquier otra clase son **ajenos**.
+  - **Accesor** (por la forma, no por el nombre; `Accessor`): método de instancia con cuerpo de **una sola sentencia** que es (a) *getter*: sin parámetros, no `void`, `return f;` o `return this.f;`; o (b) *setter*: un parámetro `p`, `void`, `f = p;` (con `f` distinto de `p`) o `this.f = p;`; donde `f` es un atributo de la clase que declara el método. `darTotal()` que devuelve un campo es un getter.
+  - **Acceso a un atributo** dentro del cuerpo de una operación: (1) un `NameExpr` o `FieldAccessExpr` que el symbol solver resuelve a un atributo, **con cualquier receptor** (`f`, `this.f`, `otro.f` con `otro` de la misma clase cuentan igual); un nombre simple tapado por una variable local o un parámetro no es acceso; (2) una invocación (llamada o referencia a método, `x.total()` o `Carrito::total`) que resuelve a un **accesor declarado en el dominio** (con fuente en la foto): accede al atributo de ese accesor; (3) una invocación que resuelve a un **accesor implícito de un record de la foto** (método sin AST, sin parámetros, con el nombre de un componente: `r.x()`, `Reg::x`): accede a ese componente; (4) un **patrón de record** (`o instanceof Reg(int x, var y)`, `case Reg(int a, int b) ->`): accede a cada componente que deconstruye, por posición. Del JDK solo cuentan los accesos directos a campos de instancia; sus métodos no son accesores (no hay fuente) y sus records no se deconstruyen como datos.
+  - **No son accesos ni se resuelven**: las referencias a constructores (`Dato::new`, `ArrayList::new`, `int[]::new`); una llamada cuyo receptor es una clase anónima (`new Object() { int f() {...} }.f()`); el `clone()` de un arreglo y el `length` de un arreglo, también calculado (`xs.clone().length`).
+  - **Variables de patrón**: las de `instanceof` y las llamadas sobre variables de patrón de un `switch` las resuelve el solver. Los accesos a campos sobre una variable de patrón de un `switch` (`case Dato d when d.a > 0 -> d.b`) no: se resuelven buscando el campo en el tipo declarado en el patrón (`SwitchPatternVariable`).
+  - **Falla cerrado**: si una expresión que hay que clasificar no resuelve, la medición lanza `metrics.UnresolvedSymbolException` (clase, línea, expresión) y quien mide la convierte: una consulta (`smells`) rechaza con `UNRESOLVED_TYPE` (D-002); en una escritura, ver D-042. Excepción explícita: una cadena de nombres que no resuelve como valor y es receptor de otra expresión (`java.math` en `java.math.BigInteger.ONE`) se toma como nombre de paquete o tipo.
+  - **Límites reales del symbol solver (JavaParser 3.28)**, Java válido que falla cerrado: la inferencia de tipos de los parámetros de una lambda que depende de otra inferencia genérica no se completa. Casos fijados en `MetricasEnCasosLimiteTest.laInferenciaQueElSolverNoCompletaFallaCerrado`: `Stream.of(r).reduce(identidad, (a, b) -> ... a.x() ...)`, `Comparator.comparing(Reg::x).thenComparing(Reg::y)` dentro de `sorted(...)`, y `map(r -> Map.entry(...)).filter(e -> e.getValue().y() > 0)`. Una escritura que introduce uno de estos casos y compila responde `UNRESOLVED_TYPE/ANALYZER_LIMIT` (D-042); una consulta, `UNRESOLVED_TYPE`.
+  - **Sin denominador** (proporción 0/0) la métrica **no aplica** y se informa como `null`.
+- **Métricas de clase**:
+  - **WMC** (Weighted Method Count) = suma de la complejidad ciclomática de las operaciones con cuerpo (métodos de cualquier visibilidad, incluidos los privados y los estáticos, y constructores). Complejidad ciclomática de un cuerpo = 1 + 1 por cada `if`, `for`, for-each, `while`, `do`, `catch`, ternario `?:`, operador `&&`, operador `||`, etiqueta de `case` (cada etiqueta; `default` no cuenta), guarda `when` de un `case`, y **1 por cada lambda**. Los métodos sin cuerpo (abstractos, de interfaz) aportan 0. Entero ≥ 0.
+  - **TCC** (Tight Class Cohesion, Bieman y Kang) = pares de métodos **visibles** conectados / pares posibles. Visibles = métodos no privados, no estáticos, con cuerpo (sin constructores). Dos métodos están conectados si comparten al menos un atributo **declarado en C**. Los atributos de un método son los que accede directamente más los de los métodos de C que invoca, **transitivamente** (también a través de métodos privados). Con n visibles, pares = n(n−1)/2; con n < 2, `null`. En [0, 1].
+  - **WOC** (Weight Of a Class) = métodos públicos funcionales / miembros públicos. Miembros públicos = métodos públicos (estáticos o no, sin constructores) + variables de campos públicos que no son constantes (`static final`) + **accesores implícitos de un record** (un componente sin método explícito sin parámetros con su nombre; son públicos y no funcionales). Funcional = método público que no es accesor (un método abstracto es funcional). En una interfaz, los métodos no privados son públicos y los campos son constantes. Sin miembros públicos, `null`. En [0, 1]. Ejemplo: `record Reg(int x, int y) {}` tiene WOC 0/2 = 0; `record Par(int x, int y) { public int x() { return x; } public int suma() {...} }`, 1/3.
+  - **ATFD** (Access To Foreign Data) de la clase = cantidad de atributos ajenos **distintos** (clase dueña, atributo) accedidos por todas sus operaciones (métodos y constructores). Entero ≥ 0.
+- **Métricas de método** (cada método declarado; los constructores entran en WMC y ATFD de la clase pero no se listan):
+  - **cyclo** = complejidad ciclomática del método (0 sin cuerpo).
+  - **ATFD** = atributos ajenos distintos que accede el método (directos o por accesores).
+  - **LAA** (Locality of Attribute Accesses) = locales / (locales + ajenos), donde locales = atributos distintos de clases relacionadas que accede (directos o por accesores de clases relacionadas). Sin accesos, `null`. En [0, 1].
+  - **FDP** (Foreign Data Providers) = clases distintas dueñas de los atributos de su ATFD.
+  - `foreignData` = la lista ordenada de los atributos ajenos (`{class, attribute}`): la evidencia "qué datos de qué clase".
+  - `member` = `selector/aridad`; si otra sobrecarga del mismo tipo tiene la misma aridad, se agregan los tipos de los parámetros como se escriben: `medir/1(int)`, `medir/1(String)` (varargs con `...`).
+- **Alternativas descartadas**: accesores por nombre (`get*`/`set*`: la evasión `obtenerTotal`/`darTotal` pasaría); contar constantes estáticas como datos (inflaría ATFD con `BigDecimal.ZERO`); devolver 0 o 1 cuando no hay denominador (inventa cohesión o falta de ella; con `null` la regla decide); contar los inicializadores de campos en WMC (no son una operación que se pueda mover).
+- **Consecuencias**: lo fija `MetricsCalculatorTest` sobre el dominio `src/test/resources/dominios/metricas`, donde cada clase documenta en su Javadoc los valores calculados a mano (cada métrica en 0, intermedio y máximo o "no aplica"). Los umbrales de §5.6 (`ATFD > 2`, `LAA < 1/3`, `FDP <= 2`, `WMC >= 47`, `TCC < 1/3`, `WOC < 1/3`) se aplican sobre estos valores en la Fase 4 y tienen que tratar `null` como "no aplica". **Determinísticas** dado el symbol solver; **heurísticas** como señal de diseño. Casos no resueltos (evasiones de métricas abiertas, catalogadas en `EVASIONS.md` E-026 a E-047 con la fase que debería cerrarlas):
+  - **accesores que no tienen la forma** (E-026 a E-033): `return (f);`, getter con un parámetro ignorado, `int r = f; return r;`, envoltorios (`f + 0`, `"" + f`, `Objects.requireNonNull(f)`, `Optional.of(f)`, `f.get(0)`, `List.copyOf(f)`, `f.clone()`), setter fluido (`this.a = v; return this;`), `this.a = (v)`, `f = requireNonNull(p)`, `+=`, setter de dos parámetros, getter de un campo heredado y getter delegado (`return detalle.total();`). No cuentan como datos ajenos para quien los llama y cuentan como funcionales en WOC;
+  - **caminos que ATFD no ve** (E-034 a E-039): la llamada a través de un rol (con el parámetro tipado como interfaz, ATFD 0; con la implementación, 3), los datos empaquetados en un portador para leerlos afuera, el reenvío estático (`Dato.deEstatico(d)`), los campos estáticos mutables, el código de clases anónimas, locales o anidadas (no se mide en ninguna clase) y las lambdas en inicializadores de campo o bloques de inicialización;
+  - **umbrales** (E-040 a E-047): partir la envidia en varios métodos (ATFD por método no es transitivo), rellenar LAA con `int x = propio;`, inflar FDP con un tercer proveedor, herencia como blanqueo, TCC cosmético con un campo tocado por todos, accesores sin `public` fuera de WOC, WOC inflado con métodos triviales, y WMC rebajado con `&`/`|` en lugar de `&&`/`||` o con `filter(this::ok)` / `Optional.map().orElse()` en lugar de `if`.
+  Prioritarias: E-034 (roles), E-040 (partir la envidia), E-038 y E-039 (código fuera de las operaciones medidas).
+- **Revisión (revisión de la Fase 2)**: se agregaron los accesores implícitos de records (como datos y en WOC), los patrones de record, las referencias a constructores, las variables de patrón de `switch`, el `length` de un arreglo calculado, los receptores anónimos, `member` con sobrecargas y la excepción `UnresolvedSymbolException`. Lo fija `MetricasEnCasosLimiteTest` (16 casos).
+
+## D-037 — Fotos y commits coordinados; un solo `serve` por workspace
+
+- **Fecha**: 2026-12-12 (Fase 2; tareas de arrastre de la Fase 1)
+- **Contexto**: D-007 decía que las consultas leen fotos inmutables sin lock, pero una foto se arma leyendo el disco y podía leerlo a mitad de un commit (un archivo nuevo y otro viejo). Además, un segundo `serve` sobre el mismo workspace podía barrer los temporales y respaldos de un commit en curso del primero (D-033).
+- **Decisión**:
+  - `Workspace` tiene un `ReentrantReadWriteLock` (justo): `snapshot()` toma la **lectura** mientras lee los fuentes (el parseo y la resolución ocurren después, sin lock) y `commit` toma la **escritura** durante toda la escritura atómica, incluida la línea de bitácora. Varias fotos se toman a la vez; ninguna ve un commit a medias.
+  - `Workspace.at` toma un **`FileLock` exclusivo** del sistema operativo sobre `.oop-protocol/serve.lock` (lo crea si falta) **antes** del barrido de D-033. Si está tomado por otro proceso (`tryLock` nulo) o por este mismo proceso (`OverlappingFileLockException`), falla con `WorkspaceInUseException` sin barrer nada; `serve` lo informa en stderr y sale con código **1**. `Workspace` es `AutoCloseable`: `close()` libera el candado y `serve` lo cierra al terminar.
+- **Alternativas descartadas**: copiar el dominio a memoria en cada commit para que las fotos no toquen disco (más memoria y la misma carrera al leer); un archivo de PID en lugar del candado del sistema (queda huérfano si el proceso muere; el `FileLock` se libera solo).
+- **Consecuencias**: D-007 sigue valiendo para la parte en memoria (una foto es inmutable); solo la lectura del disco espera a un commit. Lo fijan `WorkspaceTest.unaFotoEsperaAQueTermineElCommitEnCurso`, `dosFotosSeTomanALaVez`, `unSegundoWorkspaceSobreLaMismaRaizFallaSinBarrerNada`, `alCerrarseLiberaElWorkspaceParaOtroServe`, y `MainTest.serveFallaAlArrancarSiOtroServeAtiendeElMismoWorkspace`, `alTerminarServeLiberaElWorkspace` y `unServeEnOtroProcesoBloqueaElWorkspace` (un `serve` real en otro proceso JVM). Abrir el workspace crea `.oop-protocol/` y `serve.lock` aunque no haya escrituras.
+- **Revisión (revisión de la Fase 2)**: `close()` es idempotente (`WorkspaceTest.cerrarDosVecesNoFalla`). Si `.oop-protocol` es un enlace simbólico, `Workspace.at` falla con `IllegalArgumentException` antes de tomar el candado, sin crear nada fuera del proyecto (`abrirFallaSiElDirectorioDelProtocoloEsUnEnlaceSimbolico`; mismo criterio que D-032 para el dominio).
+
+## D-038 — Forma de `describeModel`
+
+- **Fecha**: 2026-12-12 (Fase 2)
+- **Contexto**: `mcp2.md` da los campos de cada clase (`class`, `name`, `package`, `kind`, `responsibility`, `extends`, `implements`, `collaborators`, `messages[{selector, arity, params, returns, static}]`) y un ejemplo abreviado, sin decir qué es un colaborador ni un mensaje, ni la forma de `extends`.
+- **Decisión** (`ConceptReader` arma una `ConceptView` por archivo del dominio, en orden de ruta):
+  - `class` = nombre calificado; `package` = paquete declarado en el archivo; `name` = nombre simple.
+  - `kind` = `CLASS`, `INTERFACE`, y además `ENUM` y `RECORD` (los ejemplos solo muestran los dos primeros).
+  - `stereotype` (**campo agregado**; el plan pide `Stereotype.java` y D-005 dice que el estereotipo se deriva de la estructura): `ROLE` si es interfaz; `VALUE_OBJECT` si es record, enum, o clase con al menos un campo de instancia, todos `final`, que declara `equals(Object)`; `CONCEPT` en otro caso. `PORT` llega con `roles.approvedPorts` (Fase 9).
+  - `responsibility` = primera oración de la descripción del Javadoc de la clase (D-005): espacios colapsados; la oración termina en un punto seguido de espacio o del final (`1.5` no corta). Sin Javadoc, `""`.
+  - `extends` e `implements` = **listas** de tipos tal como se escriben (una clase tiene 0 o 1 en `extends`; una interfaz, varios).
+  - `collaborators` = campos de instancia (y componentes de record), `{name, type}` con el tipo como se escribe (`List<Libro>`). Las constantes estáticas no son colaboradores.
+  - `messages` = métodos **públicos** (en una interfaz, los no privados) en orden de declaración; `params` y `returns` con los tipos como se escriben (`void` si no devuelve; `T...` para varargs). Los constructores y los métodos privados no son mensajes. En un **record**, primero van sus accesores implícitos (un componente sin método explícito sin parámetros con su nombre), en orden de componentes, con `arity` 0 y `returns` el tipo del componente: son mensajes reales que otros objetos le pueden mandar. Un accesor explícito aparece una sola vez, en su lugar de declaración (`DescribeModelTest.unRecordPublicaSusAccesoresImplicitosComoMensajesSinRepetirLosExplicitos`).
+  - `package` (argumento) = nombre calificado del paquete de dominio o de un subpaquete; filtra por igualdad exacta. Fuera del dominio o mal formado: `INVALID_INPUT`. Un subpaquete sin clases devuelve `classes: []`.
+- **Consecuencias**: lo fijan `DomainSnapshotTest.describeCadaTipoDelDominioComoUnaVistaDeLectura`, `DescribeModelTest` y `ContratoConMcp2Test`.
+
+## D-039 — Las consultas validan sus argumentos y no escriben nada
+
+- **Fecha**: 2026-12-12 (Fase 2; pendiente de la Fase 1)
+- **Decisión**: las consultas extienden `operation.QueryOperation<I>` (Template Method): valida el pedido con su `ParameterSpec` (D-028), lo parsea con el `SnippetParser` (nombres de clase simples D-024, paquetes con `SnippetParser.packageName`, sin escapes Unicode D-030) y responde `ok` con los campos que calcula sobre una foto. Un argumento inválido, o una clase que no está en el paquete de dominio (inexistente o de otro paquete del proyecto), responde `rejected` con `INVALID_INPUT` y la evidencia nombra el argumento. Las consultas no escriben ni agregan líneas a la bitácora, **tampoco cuando rechazan** (una consulta rechazada no es una escritura).
+- **Consecuencias**: `readSource` devuelve el texto del archivo tal como está en la foto (el que se leyó del disco, sin reimprimir). Lo fijan `DescribeModelTest`, `ReadSourceTest`, `SmellsTest` (cada uno con un test de que el árbol completo, `.oop-protocol/` incluido, queda igual) y los escenarios `escenarios/consultas/*`.
+
+## D-040 — `fsync` de los directorios tocados y de la bitácora nueva
+
+- **Fecha**: 2026-12-12 (Fase 2; tarea de arrastre de la Fase 1)
+- **Contexto**: un renombre o un archivo nuevo es una entrada de directorio; sin `fsync` del directorio, un corte de energía puede perderlo aunque el contenido del archivo esté en disco.
+- **Decisión**: `AtomicWriter`, después de los renombres y **antes** del paso final (la línea de bitácora), hace `fsync` de cada directorio que tocó y del padre de cada directorio que creó; al deshacer, lo intenta otra vez sobre los que siguen existiendo (si falla, la falla original manda). `OperationJournal` hace `fsync` del directorio de la bitácora cuando la línea creó el archivo, y del padre si además creó el directorio. Un directorio se fuerza abriéndolo como `FileChannel` de lectura; donde el sistema no lo permite (`AccessDeniedException`, Windows) se sigue. El `fsync` es inyectable (`DirectorySync`) para probarlo. **Revisión**: `DirectorySync` y su implementación (`DirectorySync.FORCE`) viven en el paquete `durability`, sin dependencias, y los comparten `AtomicWriter` y `OperationJournal` (antes estaban duplicados). `audit` puede importar `durability` además de `outcome`.
+- **Consecuencias**: lo fijan `AtomicWriterTest.losDirectoriosTocadosSeSincronizanAntesDelPasoFinal`, `siLaEscrituraSeDeshaceTambienSeSincronizanLosDirectorios` y `OperationJournalTest.alCrearLaBitacoraSincronizaSuDirectorioYElQueLoContiene`. Los límites que quedan están en D-026.
+
+## D-041 — `smells`: detectores enchufables y métricas como evidencia
+
+- **Fecha**: 2026-12-12 (Fase 2)
+- **Contexto**: `smells` lista hallazgos de reglas que todavía no existen (Fase 3) y las reglas basadas en métricas son de la Fase 4. El plan pide que con el conjunto de reglas vacío devuelva `smells: []` y que con una regla de prueba devuelva `smell`, `subcode`, `member`, `evidence`, `reason`, `suggestion{refactoring, target, hint}`.
+- **Decisión**:
+  - `operation.query.SmellDetector` (`List<Smell> detectIn(ClassName, DomainSnapshot)`) es el punto de conexión; `Smells` recibe una lista de detectores y junta sus hallazgos en orden. El catálogo estándar de la Fase 2 no tiene detectores. Desde la Fase 3, el `RuleSet` se presenta como un detector (un adaptador en `operation`, porque `rules` no conoce `operation`).
+  - `operation.query.Smell` es inmutable, con la misma construcción que `Rejection` (`Smell.of(RuleId, reason).withSubcode(...).inMember(...).withEvidence(...).suggesting(refactoring, target, hint)`). `evidence` es una **lista** de objetos (como en `rejected`); `member` es `selector/aridad` o `""` si es la clase entera.
+  - La respuesta agrega **`metrics`** (campo nuevo respecto de `mcp2.md`): las métricas de la clase (`tcc`, `woc`, `wmc`, `atfd`) y `methods[]` con `member`, `cyclo`, `atfd`, `laa`, `fdp` y `foreignData` (D-036). Es lo que las métricas pueden decir sin reglas, y es la evidencia que usarán las reglas de diseño. No se inventan hallazgos con umbrales antes de la Fase 4.
+  - Una clase que no está en el dominio rechaza con `INVALID_INPUT` antes de llamar a los detectores. Si la medición no resuelve un símbolo, `UNRESOLVED_TYPE` (`SmellsTest.unaClaseQueNoSePuedeMedirSeRechazaConUnresolvedType`).
+- **Consecuencias**: lo fijan `SmellsTest` y `ContratoConMcp2Test`.
+
+## D-042 — Métricas antes/después en `applied` y en la bitácora
+
+- **Fecha**: 2026-12-12 (Fase 2)
+- **Contexto**: §5.4 del plan: `applied` trae `metrics.before` / `metrics.after` por clase calificada con `tcc`, `woc`, `wmc`, `atfd`; hasta la Fase 2 iban vacíos. §5.2: la entrada de bitácora lleva métricas.
+- **Decisión**: `RuleStage` (etapa `rules`, antes de compilar) calcula con `MetricsCalculator` las métricas de cada clase que toca el `ChangeSet` en la foto de partida (`before`) y en la resultante (`after`) mediante `DomainSnapshot.inspectEach`. Una clase nueva solo aparece en `after`; una borrada, solo en `before`. La línea de bitácora de una escritura aplicada incluye `metrics` con la misma forma; las rechazadas no. Cuando un símbolo no resuelve (revisión de la Fase 2, decisión del conductor):
+  - (a) **`before` nunca rechaza**: medir la foto de partida no puede impedir la escritura que arregla esa clase. Una clase que no se puede medir va con `tcc`, `woc`, `wmc` y `atfd` en `null` y un campo `unmeasurable` con la expresión y la línea.
+  - (b) **si `after` no resuelve**, el veredicto espera a javac (etapa `compile`, sobre la misma foto resultante): si javac da errores, la respuesta es `COMPILE_FAILED` con sus diagnósticos (el error es del agente); si javac compila, la respuesta sigue siendo `UNRESOLVED_TYPE` (falla cerrado), con subcódigo `ANALYZER_LIMIT`, un `reason` que dice que el código compila y que es un límite del analizador, y un `required` que sugiere escribirlo de otra forma o pedir revisión con `escalate`.
+- **Alternativas descartadas**: rechazar con `UNRESOLVED_TYPE` apenas falla la medición (versión inicial de esta decisión: un dominio con una construcción que el solver no entiende bloqueaba toda escritura sobre esa clase, también la que la arreglaba, y un error de tipeo del agente se informaba como `UNRESOLVED_TYPE` en lugar de con los diagnósticos de javac); aplicar la escritura sin métricas cuando javac compila (abriría un camino para esquivar las reglas de la Fase 3 con construcciones que el solver no resuelve).
+- **Consecuencias**: lo fijan `WritePipelineTest.unaClaseNuevaSoloTieneMetricasDespues`, `editarUnaClaseInformaSusMetricasAntesYDespues`, `unaClaseQueNoSePuedeMedirAntesNoImpideLaEscrituraQueLaArregla`, `siLaFotoResultanteNoResuelveYNoCompilaEsCompileFailed`, `siLaFotoResultanteCompilaPeroElAnalizadorNoResuelveEsUnLimiteDelAnalizador`, `AppliedTest` y `OperationJournalTest.unaEscrituraAplicadaRegistraLasMetricasAntesYDespues`. Medir agrega a la etapa `rules` el costo del symbol solver sobre las clases tocadas. Las reglas de la Fase 3, que corren en la misma etapa, tienen que seguir el mismo criterio (anotado como tarea de arrastre en el plan).
+
+## D-043 — Sin getters disfrazados en los descriptores de operaciones
+
+- **Fecha**: 2026-12-12 (Fase 2; tarea de arrastre de la Fase 1)
+- **Contexto**: `describeOn((name, description, parameters) -> name)` se repetía en `OperationCatalog`, `ToolAdapter`, `PipelinedOperation` y `OperationContext`: un getter con otro nombre (§5.3).
+- **Decisión**: cada uso pasa a pedirle a la operación lo que necesita, o a usar la descripción completa para construir algo:
+  - `Operation.sharesNameWith(Operation)` (método por defecto) responde si dos operaciones chocan; `OperationCatalog` lo usa para rechazar duplicados.
+  - `WriteOperation.answersTo(OperationId)`; `PipelinedOperation.answersTo` delega en ella.
+  - `ToolAdapter` arma la especificación MCP completa (herramienta y manejador, que conoce el nombre para un `INTERNAL_ERROR`) dentro del descriptor.
+  - `WritePipeline` construye el `OperationContext` dentro del descriptor de la escritura, con su nombre (para el `op` de cada resultado) y sus parámetros (para validar).
+- **Consecuencias**: `DependenciasEntrePaquetesTest.ningunDescriptorEsUnGetterDisfrazado` falla si en el código del servidor un `describeOn` recibe una lambda que solo devuelve uno de sus parámetros.
+
+## D-044 — Escenarios con estado final esperado y consultas que no tocan la bitácora
+
+- **Fecha**: 2026-12-12 (Fase 2; tarea de arrastre de la Fase 1)
+- **Decisión**: un escenario (§8.4) puede tener `esperado/` con los fuentes del paquete de dominio tal como deben quedar al final; `ScenarioRunner` compara byte a byte y nombra los archivos distintos, faltantes o sobrantes. Además, todo paso que responde `ok` no puede cambiar `.oop-protocol/audit.jsonl`. `ScenarioRunner.testsDelGrupo(recurso)` arma un test dinámico por escenario de un grupo.
+- **Consecuencias**: `escenarios/nucleo/crear-clase-y-rechazos` y `escenarios/consultas/leer-filtrar-y-rechazar` tienen `esperado/`. Lo fija `ScenarioRunnerTest`.
 
 ## D-046 — Sin commits, sin Maven, sin tests del usuario (original)
 

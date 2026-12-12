@@ -6,7 +6,7 @@ Servidor MCP por stdio, en Java 25, que es el único canal de escritura sobre el
 - Plan de implementación: [`wiki/plans/oop-protocol-mcp-plan.md`](wiki/plans/oop-protocol-mcp-plan.md)
 - Operaciones: [`wiki/OPERACIONES.md`](wiki/OPERACIONES.md) · Decisiones: [`wiki/DECISIONS.md`](wiki/DECISIONS.md) · Evasiones: [`wiki/EVASIONS.md`](wiki/EVASIONS.md)
 
-**Estado: Fase 1 (núcleo de escritura).** El servidor habla MCP por stdio y publica una sola herramienta, `describeModel`, que por ahora responde `{"op":"describeModel","status":"ok","classes":[]}`. El pipeline de escritura (parseo seguro de fragmentos, precondiciones, transformación AST en memoria, javac en memoria, escritura atómica y bitácora) está completo y probado con una operación de prueba de los tests; las operaciones de escritura del protocolo llegan con la Fase 4.
+**Estado: Fase 2 (métricas y consultas).** El servidor habla MCP por stdio y publica las tres consultas de solo lectura: `describeModel` (conceptos, responsabilidades, colaboradores y mensajes del dominio), `readSource` (el código de una clase del dominio) y `smells` (hallazgos de las reglas activas, todavía ninguna, y las métricas TCC, WOC, WMC, ATFD, LAA y FDP de la clase). El pipeline de escritura (parseo seguro de fragmentos, precondiciones, transformación AST en memoria, métricas antes y después, javac en memoria, escritura atómica y bitácora) está completo y probado con una operación de prueba de los tests; las reglas llegan con la Fase 3 y las operaciones de escritura del protocolo con la Fase 4.
 
 ## Requisitos
 
@@ -33,9 +33,9 @@ java -jar target/oopprotocol.jar serve --workspace <ruta del proyecto gobernado>
 ```
 
 - `stdout` queda reservado al protocolo (JSON-RPC, una línea por mensaje). Los mensajes del servidor y los logs van a `stderr`.
-- El workspace tiene que ser un directorio existente. Sin argumentos válidos, el comando imprime el uso en `stderr` y sale con código 2. Sin JDK, con una `.oop-protocol/config.json` inválida o si la entrada termina por un error de lectura, sale con código 1.
+- El workspace tiene que ser un directorio existente. Sin argumentos válidos, el comando imprime el uso en `stderr` y sale con código 2. Sin JDK, con una `.oop-protocol/config.json` inválida, si otro `serve` ya atiende el mismo workspace (candado `.oop-protocol/serve.lock`, [D-037](wiki/DECISIONS.md)) o si la entrada termina por un error de lectura, sale con código 1.
 - El servidor atiende hasta que el cliente cierra la entrada estándar. Las líneas vacías, las que no son mensajes JSON-RPC y las de más de 4 MiB se descartan con un aviso en `stderr`.
-- Configuración opcional del proyecto gobernado en `.oop-protocol/config.json` (solo la editan humanos): `domainPackage` (por defecto `com.empresa.proyecto.domain`), `sourceDirectory` (por defecto `src/main/java`) y `languageLevel` (por defecto 25). El servidor solo escribe dentro del paquete de dominio y en `.oop-protocol/audit.jsonl`.
+- Configuración opcional del proyecto gobernado en `.oop-protocol/config.json` (solo la editan humanos): `domainPackage` (por defecto `com.empresa.proyecto.domain`), `sourceDirectory` (por defecto `src/main/java`) y `languageLevel` (por defecto 25). El servidor solo escribe dentro del paquete de dominio y en `.oop-protocol/` (bitácora `audit.jsonl` y candado `serve.lock`).
 - **Limitación del SDK MCP 2.2.1** ([D-017](wiki/DECISIONS.md#d-017--fin-de-la-sesión-stdio-y-líneas-inválidas)): al cerrarse stdin, el SDK descarta las respuestas que todavía no escribió, a veces incluso la de `initialize`. Para probar a mano por pipe hay que mantener stdin abierto hasta recibir las respuestas:
 
   ```bash
@@ -65,7 +65,7 @@ claude mcp add oop-protocol --scope project -- java -jar /home/fernando/detodo/i
 claude mcp add oop-protocol -- java -jar /home/fernando/detodo/ia/mcp/target/oopprotocol.jar serve --workspace /home/fernando/detodo/ia/mcp/lab/sandbox
 ```
 
-Para verificar: `claude mcp list` debe mostrar `oop-protocol` conectado y, dentro de Claude Code, la herramienta `describeModel` se puede invocar (`/mcp` lista las herramientas del servidor).
+Para verificar: `claude mcp list` debe mostrar `oop-protocol` conectado y, dentro de Claude Code, las herramientas `describeModel`, `readSource` y `smells` se pueden invocar (`/mcp` lista las herramientas del servidor).
 
 ## Estructura del código
 
@@ -75,12 +75,14 @@ Paquete base `com.github.fpetrola.ooprot`:
 |---|---|
 | `cli` | Punto de entrada (`Main`) y subcomandos (`ServeCommand`). |
 | `protocol` | Adaptador MCP: único paquete que conoce el SDK. `McpServerBootstrap` arma el servidor; `ToolAdapter` presenta cada operación como herramienta (y una excepción como `INTERNAL_ERROR`); `JsonRpcInputFilter` descarta las líneas de entrada que no son JSON-RPC o que superan el tope. |
-| `operation` | `Operation`, `OperationCatalog`, `OperationRequest`, `ParameterSpec`, `WriteOperation`, `Precondition`. Subpaquete `query`: `DescribeModel`. |
-| `pipeline` | `WritePipeline` y sus etapas (`GuardStage`, `ParameterParsingStage`, `PreconditionStage`, `TransformationStage`, `RuleStage`, `CompilationStage`, `CommitStage`); `PipelinedOperation` publica una `WriteOperation` como `Operation`. |
-| `workspace` | `Workspace` (el proyecto gobernado; no sigue enlaces simbólicos con `NoLinksPath`), `DomainSnapshot` (foto inmutable del dominio con tipos resueltos), `ChangeSet`, `AtomicWriter`. |
+| `operation` | `Operation`, `OperationCatalog`, `OperationRequest`, `ParameterSpec`, `QueryOperation`, `WriteOperation`, `Precondition`. Subpaquete `query`: `DescribeModel`, `ReadSource`, `Smells` (con `SmellDetector` y `Smell`). |
+| `pipeline` | `WritePipeline` y sus etapas (`GuardStage`, `ParameterParsingStage`, `PreconditionStage`, `TransformationStage`, `RuleStage` (métricas antes/después; reglas desde la Fase 3), `CompilationStage`, `CommitStage`); `PipelinedOperation` publica una `WriteOperation` como `Operation`. |
+| `workspace` | `Workspace` (el proyecto gobernado; no sigue enlaces simbólicos con `NoLinksPath`; candado entre procesos y lectura/escritura coordinadas), `DomainSnapshot` (foto inmutable del dominio con tipos resueltos; entrega vistas de lectura y la declaración de un tipo a un `TypeInspector`), `ConceptReader`, `ChangeSet`, `AtomicWriter`. |
 | `parser` | `SnippetParser` (fragmentos del agente → AST, sin inyección ni escapes Unicode: `UnicodeEscapes`), `ParsedBody`, `ParsedType`, `SnapshotTypeSolver`. |
-| `model` | Value objects: `ClassName`, `Selector`, `TypeName`. |
+| `model` | Value objects: `ClassName`, `Selector`, `TypeName`, `PackageName`, y las vistas de lectura `ConceptView`, `MessageSignature`, `Collaborator`, `Responsibility`, `Stereotype`, `ClassSource`. |
+| `metrics` | `MetricsCalculator` (Lanza y Marinescu, definiciones en D-036), `ClassMetrics`, `MethodMetrics`, `ForeignDataAccess`, `UnresolvedSymbolException`. |
 | `compile` | `InMemoryCompiler` (javac en memoria, aislado del classpath del servidor) y `CompilationDiagnostics`. |
 | `audit` | `OperationJournal` y `JournalEntry`: la bitácora `.oop-protocol/audit.jsonl`. |
+| `durability` | `DirectorySync`: el `fsync` de directorios que comparten la escritura atómica y la bitácora. |
 | `config` | `ProtectedConfig`: `.oop-protocol/config.json`, de solo lectura. |
-| `outcome` | `Outcome` (`Ok`, `Applied`, `Rejected`, `ServerFault`), `Rejection`, `RejectedException`, `Timings`, `OperationId` y `ResponseWriter`. |
+| `outcome` | `Outcome` (`Ok`, `Applied`, `Rejected`, `ServerFault`), `Rejection`, `RejectedException`, `Timings`, `OperationId`, `RuleId` y `ResponseWriter`. |

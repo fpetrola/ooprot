@@ -1,12 +1,12 @@
 package com.github.fpetrola.ooprot.operation;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 
 import com.github.fpetrola.ooprot.operation.query.DescribeModel;
+import com.github.fpetrola.ooprot.operation.query.ReadSource;
+import com.github.fpetrola.ooprot.operation.query.Smells;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 
 /** Conoce todas las operaciones del protocolo por nombre. No admite dos operaciones con el mismo nombre. */
@@ -21,7 +21,7 @@ public final class OperationCatalog {
 
     /** El catálogo que publica el servidor. */
     public static OperationCatalog standard() {
-        return new OperationCatalog(List.of(new DescribeModel()));
+        return new OperationCatalog(List.of(new DescribeModel(), new ReadSource(), new Smells(List.of())));
     }
 
     public Optional<Operation> named(OperationId name) {
@@ -33,12 +33,13 @@ public final class OperationCatalog {
     }
 
     private void rejectDuplicateNames() {
-        Set<OperationId> names = new HashSet<>();
-        operations.forEach(operation -> {
-            OperationId name = operation.describeOn((operationName, description, parameters) -> operationName);
-            if (!names.add(name)) {
-                throw new IllegalArgumentException("Dos operaciones del catálogo se llaman igual: " + name);
+        for (int i = 0; i < operations.size(); i++) {
+            for (int j = i + 1; j < operations.size(); j++) {
+                if (operations.get(i).sharesNameWith(operations.get(j))) {
+                    throw new IllegalArgumentException(operations.get(i).<String>describeOn((name, description, parameters) ->
+                            "Dos operaciones del catálogo se llaman igual: " + name));
+                }
             }
-        });
+        }
     }
 }

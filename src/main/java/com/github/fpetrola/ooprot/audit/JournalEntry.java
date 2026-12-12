@@ -13,13 +13,15 @@ import com.github.fpetrola.ooprot.outcome.Timings;
 
 /**
  * Una línea de la bitácora: identificador de la ejecución ({@code opId}), instante UTC, operación,
- * argumentos tal como llegaron, resultado, regla que rechazó (o nulo), archivos, tiempos y, en una
- * falla interna, el detalle técnico que no se le devuelve al cliente ({@code detail}). Con los
+ * argumentos tal como llegaron, resultado, regla que rechazó (o nulo), archivos, métricas antes y
+ * después (solo si se aplicó), tiempos y, en una falla interna, el detalle técnico que no se le
+ * devuelve al cliente ({@code detail}). Con los
  * argumentos se puede rejugar la secuencia que reprodujo un leak (plan, §8.4).
  */
 public final class JournalEntry {
 
     private static final String DETAIL = "detail";
+    private static final String METRICS = "metrics";
 
     private final UUID executionId;
     private final Instant at;
@@ -44,6 +46,9 @@ public final class JournalEntry {
         line.put("status", response.get("status"));
         line.put("rule", response.get("rule"));
         line.put("files", response.getOrDefault("files", List.of()));
+        if (response.containsKey(METRICS)) {
+            line.put(METRICS, response.get(METRICS));
+        }
         if (response.containsKey(DETAIL)) {
             line.put(DETAIL, response.get(DETAIL));
         }

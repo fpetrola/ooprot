@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.github.fpetrola.ooprot.fixture.Dominios;
 import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 import com.github.javaparser.StaticJavaParser;
@@ -21,6 +25,7 @@ class DomainSnapshotTest {
     private static final ClassName CAJERO = new ClassName("Cajero");
     private static final ClassName CATALOGO = new ClassName("Catalogo");
     private static final ClassName DINERO = new ClassName("Dinero");
+    private static final ClassName LIBRO = new ClassName("Libro");
 
     @TempDir
     Path raiz;
@@ -129,5 +134,142 @@ class DomainSnapshotTest {
 
         assertThat(nueva.contains(CAJERO)).isFalse();
         assertThat(original.contains(CAJERO)).isTrue();
+    }
+
+    @Test
+    void describeCadaTipoDelDominioComoUnaVistaDeLectura() {
+        new Dominios(raiz).con("tuslibros");
+        new Dominios(raiz).conFuente("MedioDePago.java", """
+                package com.empresa.proyecto.domain;
+
+                /** Paga montos. */
+                public interface MedioDePago {
+                    Dinero pagar(Dinero monto);
+                }
+                """).conFuente("Tarjeta.java", """
+                package com.empresa.proyecto.domain;
+
+                /** Una tarjeta de crédito. Tiene número. */
+                public final class Tarjeta implements MedioDePago {
+                    private final Dinero limite;
+                    private static final int DIGITOS = 16;
+
+                    public Tarjeta(Dinero limite) {
+                        this.limite = limite;
+                    }
+
+                    public Dinero pagar(Dinero monto) {
+                        return monto;
+                    }
+
+                    public static Tarjeta sinLimite() {
+                        return new Tarjeta(null);
+                    }
+
+                    private void interno() {
+                    }
+
+                    @Override
+                    public boolean equals(Object otro) {
+                        return otro instanceof Tarjeta;
+                    }
+
+                    @Override
+                    public int hashCode() {
+                        return 1;
+                    }
+                }
+                """);
+
+        Map<String, Map<String, Object>> porNombre = new LinkedHashMap<>();
+        Workspace.at(raiz).snapshot().concepts().forEach(vista -> porNombre.put(
+                String.valueOf(vista.asJsonObject().get("name")), vista.asJsonObject()));
+
+        assertThat(porNombre.keySet()).containsExactly("Cajero", "Carrito", "Catalogo", "Dinero", "Libro", "MedioDePago", "Tarjeta");
+        assertThat(porNombre.get("MedioDePago")).containsEntry("kind", "INTERFACE").containsEntry("stereotype", "ROLE")
+                .containsEntry("responsibility", "Paga montos.")
+                .containsEntry("messages", List.of(Map.of("selector", "pagar", "arity", 1, "params", List.of("Dinero"),
+                        "returns", "Dinero", "static", false)));
+        Map<String, Object> tarjeta = porNombre.get("Tarjeta");
+        assertThat(tarjeta).containsEntry("class", "com.empresa.proyecto.domain.Tarjeta")
+                .containsEntry("package", "com.empresa.proyecto.domain").containsEntry("kind", "CLASS")
+                .containsEntry("stereotype", "VALUE_OBJECT").containsEntry("responsibility", "Una tarjeta de crédito.")
+                .containsEntry("extends", List.of()).containsEntry("implements", List.of("MedioDePago"))
+                .containsEntry("collaborators", List.of(Map.of("name", "limite", "type", "Dinero")));
+        assertThat(lista(tarjeta.get("messages"))).extracting(mensaje -> mensaje.get("selector"))
+                .containsExactly("pagar", "sinLimite", "equals", "hashCode");
+        assertThat(lista(tarjeta.get("messages")).get(1)).containsEntry("static", true).containsEntry("returns", "Tarjeta");
+        assertThat(porNombre.get("Carrito")).containsEntry("stereotype", "CONCEPT")
+                .containsEntry("collaborators", List.of(Map.of("name", "catalogo", "type", "Catalogo"),
+                        Map.of("name", "libros", "type", "List<Libro>")));
+        assertThat(lista(porNombre.get("Carrito").get("messages")).getFirst()).containsEntry("returns", "void");
+    }
+
+    @Test
+    void unaClaseSinJavadocTieneResponsabilidadVaciaYUnaQueExtiendeLoDice() {
+        new Dominios(raiz).conFuente("Base.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Base {
+                }
+                """).conFuente("Derivada.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Derivada extends Base {
+                }
+                """);
+
+        Map<String, Object> derivada = Workspace.at(raiz).snapshot().concepts().get(1).asJsonObject();
+
+        assertThat(derivada).containsEntry("name", "Derivada").containsEntry("responsibility", "")
+                .containsEntry("extends", List.of("Base"));
+    }
+
+    @Test
+    void conoceElNombreCalificadoYElFuenteDeUnaClaseDelDominio() {
+        DomainSnapshot foto = tusLibros();
+
+        assertThat(foto.qualifiedNameOf(LIBRO)).contains("com.empresa.proyecto.domain.Libro");
+        assertThat(foto.qualifiedNameOf(new ClassName("Editorial"))).isEmpty();
+        assertThat(foto.sourceOf(LIBRO).orElseThrow().asJsonObject())
+                .containsEntry("class", "com.empresa.proyecto.domain.Libro")
+                .hasEntrySatisfying("source", fuente -> assertThat((String) fuente)
+                        .startsWith("package com.empresa.proyecto.domain;").contains("public class Libro"));
+        assertThat(foto.sourceOf(new ClassName("Editorial"))).isEmpty();
+    }
+
+    @Test
+    void sabeQuePaquetesGobierna() {
+        DomainSnapshot foto = tusLibros();
+
+        assertThat(foto.governs(new PackageName("com.empresa.proyecto.domain"))).isTrue();
+        assertThat(foto.governs(new PackageName("com.empresa.proyecto.domain.ventas"))).isTrue();
+        assertThat(foto.governs(new PackageName("com.empresa.proyecto.app"))).isFalse();
+    }
+
+    @Test
+    void entregaLaDeclaracionDeUnaClaseAUnInspector() {
+        DomainSnapshot foto = tusLibros();
+
+        assertThat(foto.inspect(CARRITO, tipo -> tipo.getFullyQualifiedName().orElseThrow()))
+                .contains("com.empresa.proyecto.domain.Carrito");
+        assertThat(foto.inspect(new ClassName("Editorial"), tipo -> "no")).isEmpty();
+    }
+
+    @Test
+    void inspeccionaLasClasesQueTocaUnConjuntoDeCambiosPorNombreCalificado() {
+        DomainSnapshot original = tusLibros();
+        ChangeSet cambios = original.newClass(new ClassName("Editorial"), clase -> { })
+                .deleting(Dominios.DIRECTORIO_DEL_DOMINIO.resolve("Cajero.java"));
+
+        assertThat(original.inspectEach(cambios, tipo -> tipo.getNameAsString()))
+                .containsExactly(Map.entry("com.empresa.proyecto.domain.Cajero", "Cajero"));
+        assertThat(original.apply(cambios).inspectEach(cambios, tipo -> tipo.getNameAsString()))
+                .containsExactly(Map.entry("com.empresa.proyecto.domain.Editorial", "Editorial"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> lista(Object valor) {
+        return (List<Map<String, Object>>) valor;
     }
 }

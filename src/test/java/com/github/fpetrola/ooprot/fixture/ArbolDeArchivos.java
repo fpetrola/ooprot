@@ -5,8 +5,12 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /** Foto byte a byte de un árbol de directorios, para verificar que un rechazo no tocó nada. */
@@ -32,6 +36,15 @@ public final class ArbolDeArchivos {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Las rutas que están en uno solo de los dos árboles o que tienen otro contenido, ordenadas. */
+    public List<String> diferenciasCon(ArbolDeArchivos otro) {
+        Set<String> rutas = new TreeSet<>(contenidoPorRuta.keySet());
+        rutas.addAll(otro.contenidoPorRuta.keySet());
+        return rutas.stream()
+                .filter(ruta -> !Objects.equals(contenidoPorRuta.get(ruta), otro.contenidoPorRuta.get(ruta)))
+                .toList();
     }
 
     @Override

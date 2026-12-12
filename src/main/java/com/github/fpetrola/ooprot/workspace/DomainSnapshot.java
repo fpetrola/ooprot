@@ -15,6 +15,9 @@ import java.util.function.Predicate;
 
 import com.github.fpetrola.ooprot.config.ProtectedConfig;
 import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.model.ClassSource;
+import com.github.fpetrola.ooprot.model.ConceptView;
+import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
 import com.github.fpetrola.ooprot.parser.SnapshotTypeSolver;
 import com.github.javaparser.JavaParser;
@@ -54,6 +57,43 @@ public final class DomainSnapshot {
 
     public boolean contains(ClassName name) {
         return typesByName.containsKey(name);
+    }
+
+    /** Cada tipo del dominio como vista de lectura, en el orden de sus archivos. */
+    public List<ConceptView> concepts() {
+        return types.values().stream().map(DomainType::view).flatMap(Optional::stream).toList();
+    }
+
+    /** El nombre calificado de una clase del dominio, o vacío si no está en la foto. */
+    public Optional<String> qualifiedNameOf(ClassName name) {
+        return Optional.ofNullable(typesByName.get(name)).flatMap(DomainType::qualifiedName);
+    }
+
+    /** El texto de una clase del dominio tal como está en la foto, o vacío si no está. */
+    public Optional<ClassSource> sourceOf(ClassName name) {
+        return Optional.ofNullable(typesByName.get(name)).flatMap(type -> type.sourceFrom(sources));
+    }
+
+    /** Si el paquete es el de dominio o uno de sus subpaquetes. */
+    public boolean governs(PackageName packageName) {
+        return packageName.isWithin(new PackageName(config.domainPackage()));
+    }
+
+    /** Lo que responde el inspector sobre la declaración de una clase, o vacío si no está en la foto. */
+    public <T> Optional<T> inspect(ClassName name, TypeInspector<T> inspector) {
+        return Optional.ofNullable(typesByName.get(name)).flatMap(type -> type.inspectedBy(inspector));
+    }
+
+    /**
+     * Lo que responde el inspector sobre cada clase de esta foto que toca el conjunto de cambios, por
+     * nombre calificado. Un archivo nuevo no está en la foto de antes; uno borrado, en la de después.
+     */
+    public <T> Map<String, T> inspectEach(ChangeSet changes, TypeInspector<T> inspector) {
+        Map<String, T> inspected = new LinkedHashMap<>();
+        changes.forEachChange(change -> Optional.ofNullable(types.get(change.file())).ifPresent(type ->
+                type.qualifiedName().ifPresent(qualified ->
+                        type.inspectedBy(inspector).ifPresent(answer -> inspected.put(qualified, answer)))));
+        return Collections.unmodifiableMap(inspected);
     }
 
     /** Las clases del dominio que envían {@code selector} a instancias de {@code receiver}. Falla cerrado. */

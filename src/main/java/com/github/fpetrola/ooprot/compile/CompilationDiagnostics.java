@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 
 /** Los errores que encontró javac al compilar una foto. Sin errores, la foto compila. */
@@ -28,7 +29,7 @@ public final class CompilationDiagnostics {
         if (isClean()) {
             return;
         }
-        Rejection rejection = Rejection.of(Rejection.COMPILE_FAILED,
+        Rejection rejection = Rejection.of(RuleId.COMPILE_FAILED,
                         "El resultado de la operación no compila (" + errors.size() + " error(es) de javac).")
                 .requiring("Corregir los fragmentos enviados (cuerpo, tipos, nombres) para que el dominio compile.")
                 .notValid("quitar el código que no compila con otra operación para forzar el paso",

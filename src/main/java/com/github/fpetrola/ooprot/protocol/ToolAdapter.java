@@ -41,25 +41,23 @@ final class ToolAdapter {
         this.jsonMapper = jsonMapper;
     }
 
+    /** La herramienta se arma con la descripción de la operación: nombre, propósito y esquema de entrada. */
     SyncToolSpecification specification() {
-        Tool tool = operation.describeOn((name, description, parameters) ->
-                Tool.builder(name.toString(), parameters.jsonSchema()).description(description).build());
-        return SyncToolSpecification.builder()
-                .tool(tool)
-                .callHandler((exchange, request) -> call(request))
-                .build();
+        return operation.describeOn((name, description, parameters) -> SyncToolSpecification.builder()
+                .tool(Tool.builder(name.toString(), parameters.jsonSchema()).description(description).build())
+                .callHandler((exchange, request) -> call(name, request))
+                .build());
     }
 
-    private CallToolResult call(CallToolRequest request) {
+    private CallToolResult call(OperationId name, CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
-        return outcomeOf(new OperationRequest(arguments)).renderOn(new CallToolResultWriter());
+        return outcomeOf(name, new OperationRequest(arguments)).renderOn(new CallToolResultWriter());
     }
 
-    private Outcome outcomeOf(OperationRequest request) {
+    private Outcome outcomeOf(OperationId name, OperationRequest request) {
         try {
             return operation.execute(workspace, request);
         } catch (RuntimeException | StackOverflowError e) {
-            OperationId name = operation.describeOn((operationName, description, parameters) -> operationName);
             UUID executionId = UUID.randomUUID();
             LOGGER.error("Falla interna al ejecutar {} (opId {})", name, executionId, e);
             return ServerFault.loggedOnly(name, executionId, e);

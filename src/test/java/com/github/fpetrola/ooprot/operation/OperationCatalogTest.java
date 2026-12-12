@@ -9,6 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.github.fpetrola.ooprot.operation.query.DescribeModel;
+import com.github.fpetrola.ooprot.operation.query.ReadSource;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 
 class OperationCatalogTest {
@@ -38,7 +39,13 @@ class OperationCatalogTest {
         List<OperationId> nombres = new ArrayList<>();
         catalogo.forEach(operacion -> nombres.add(operacion.describeOn((nombre, descripcion, parametros) -> nombre)));
 
-        assertThat(nombres).containsExactly(DESCRIBE_MODEL);
+        assertThat(nombres).containsExactly(DESCRIBE_MODEL, new OperationId("readSource"), new OperationId("smells"));
+    }
+
+    @Test
+    void dosOperacionesCompartenNombreSiRespondenAlMismo() {
+        assertThat(new DescribeModel().sharesNameWith(new DescribeModel())).isTrue();
+        assertThat(new DescribeModel().sharesNameWith(new ReadSource())).isFalse();
     }
 
     @Test

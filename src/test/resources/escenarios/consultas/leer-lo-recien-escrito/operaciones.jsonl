@@ -1,0 +1,5 @@
+{"op": "readSource", "args": {"class": "Editorial"}}
+{"op": "crearClaseDePrueba", "args": {"name": "Editorial", "body": "Dinero precio = new Dinero(java.math.BigDecimal.ONE);"}}
+{"op": "readSource", "args": {"class": "Editorial"}}
+{"op": "describeModel", "args": {}}
+{"op": "smells", "args": {"class": "Editorial"}}

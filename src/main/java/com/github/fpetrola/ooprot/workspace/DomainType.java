@@ -7,12 +7,17 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.model.ClassSource;
+import com.github.fpetrola.ooprot.model.ConceptView;
+import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.printer.DefaultPrettyPrinter;
@@ -63,6 +68,27 @@ final class DomainType {
         return ChangeSet.empty().writing(file, new DefaultPrettyPrinter().print(copy));
     }
 
+    /** La vista de lectura del tipo principal del archivo, si lo declara. */
+    Optional<ConceptView> view() {
+        return name.flatMap(found -> packageOf().flatMap(inPackage ->
+                mainType().map(declaration -> new ConceptReader(found, inPackage, declaration).view())));
+    }
+
+    /** El nombre calificado del tipo principal. */
+    Optional<String> qualifiedName() {
+        return name.map(found -> found.qualifiedIn(packageName()));
+    }
+
+    /** El texto del archivo, tal como está en la foto, con el nombre calificado de su clase. */
+    Optional<ClassSource> sourceFrom(Map<Path, String> sources) {
+        return qualifiedName().map(qualified -> new ClassSource(qualified, sources.get(file)));
+    }
+
+    /** Lo que responde el inspector sobre el tipo principal del archivo, si lo declara. */
+    <T> Optional<T> inspectedBy(TypeInspector<T> inspector) {
+        return mainType().map(inspector::inspect);
+    }
+
     /** Agrega el fuente bajo el nombre calificado de su tipo principal, para compilar. */
     void addSourceTo(Map<String, String> sourcesByQualifiedName, String source) {
         name.ifPresent(found -> sourcesByQualifiedName.put(found.qualifiedIn(packageName()), source));
@@ -70,6 +96,17 @@ final class DomainType {
 
     void addTo(Map<ClassName, DomainType> byName) {
         name.ifPresent(found -> byName.put(found, this));
+    }
+
+    private Optional<TypeDeclaration<?>> mainType() {
+        return name.flatMap(found -> unit.getTypes().stream()
+                .filter(declared -> declared.getNameAsString().equals(found.toString()))
+                .<TypeDeclaration<?>>map(declared -> declared)
+                .findFirst());
+    }
+
+    private Optional<PackageName> packageOf() {
+        return unit.getPackageDeclaration().map(declaration -> new PackageName(declaration.getNameAsString()));
     }
 
     private String packageName() {
@@ -80,7 +117,7 @@ final class DomainType {
         try {
             return resolution.get();
         } catch (RuntimeException e) {
-            throw new RejectedException(Rejection.of(Rejection.UNRESOLVED_TYPE,
+            throw new RejectedException(Rejection.of(RuleId.UNRESOLVED_TYPE,
                             "No se pudo resolver el tipo de '" + node + "'; sin tipos resueltos no se puede decidir.")
                     .withEvidence(Map.of(
                             "class", name.map(found -> found.qualifiedIn(packageName())).orElse(file.toString()),

@@ -1,12 +1,5 @@
 package com.github.fpetrola.ooprot.escenario;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.URISyntaxException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -27,27 +20,7 @@ class EscenariosDelNucleoTest {
             new PipelinedOperation<>(new CrearClaseDePrueba(), new WritePipeline(new InMemoryCompiler())))));
 
     @TestFactory
-    Stream<DynamicTest> escenariosDelNucleo() throws URISyntaxException {
-        Path grupo = Path.of(EscenariosDelNucleoTest.class.getResource("/escenarios/nucleo").toURI());
-        List<Escenario> escenarios = Escenario.delGrupo(grupo);
-        assertThat(escenarios).isNotEmpty();
-        return escenarios.stream().map(escenario -> DynamicTest.dynamicTest(escenario.nombre(), () -> {
-            Path proyecto = Files.createTempDirectory("escenario-");
-            try {
-                assertThat(runner.ejecutar(escenario, proyecto)).isEmpty();
-            } finally {
-                borrar(proyecto);
-            }
-        }));
-    }
-
-    private static void borrar(Path directorio) {
-        try (Stream<Path> rutas = Files.walk(directorio)) {
-            for (Path ruta : rutas.sorted((a, b) -> b.compareTo(a)).toList()) {
-                Files.deleteIfExists(ruta);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    Stream<DynamicTest> escenariosDelNucleo() {
+        return runner.testsDelGrupo("/escenarios/nucleo");
     }
 }

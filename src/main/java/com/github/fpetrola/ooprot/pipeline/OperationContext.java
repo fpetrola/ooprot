@@ -2,7 +2,9 @@ package com.github.fpetrola.ooprot.pipeline;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,7 +14,10 @@ import org.slf4j.LoggerFactory;
 import com.github.fpetrola.ooprot.audit.JournalEntry;
 import com.github.fpetrola.ooprot.audit.OperationJournal;
 import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
+import com.github.fpetrola.ooprot.metrics.MetricsCalculator;
+import com.github.fpetrola.ooprot.metrics.UnresolvedSymbolException;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
+import com.github.fpetrola.ooprot.operation.ParameterSpec;
 import com.github.fpetrola.ooprot.operation.WriteOperation;
 import com.github.fpetrola.ooprot.outcome.Applied;
 import com.github.fpetrola.ooprot.outcome.OperationId;
@@ -23,7 +28,9 @@ import com.github.fpetrola.ooprot.outcome.ServerFault;
 import com.github.fpetrola.ooprot.outcome.Timings;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
+import com.github.fpetrola.ooprot.workspace.TypeInspector;
 import com.github.fpetrola.ooprot.workspace.Workspace;
+import com.github.javaparser.ast.body.TypeDeclaration;
 
 /**
  * El estado de una ejecución de una operación de escritura mientras recorre el pipeline: la
@@ -36,6 +43,7 @@ final class OperationContext<I> {
 
     private final WriteOperation<I> operation;
     private final OperationId operationId;
+    private final ParameterSpec parameters;
     private final Workspace workspace;
     private final OperationRequest request;
     private final OperationJournal journal;
@@ -47,10 +55,19 @@ final class OperationContext<I> {
     private DomainSnapshot before;
     private ChangeSet changes;
     private DomainSnapshot after;
+    private Map<String, Map<String, Object>> metricsBefore = Map.of();
+    private Map<String, Map<String, Object>> metricsAfter = Map.of();
+    private Optional<UnresolvedSymbolException> unresolvedAfter = Optional.empty();
 
-    OperationContext(WriteOperation<I> operation, Workspace workspace, OperationRequest request, Instant startedAt) {
+    /**
+     * @param operationId  el nombre con que la operación se describe (para el {@code op} de cada resultado)
+     * @param parameters   los parámetros con que se describe (para validar la forma del pedido)
+     */
+    OperationContext(WriteOperation<I> operation, OperationId operationId, ParameterSpec parameters, Workspace workspace,
+            OperationRequest request, Instant startedAt) {
         this.operation = operation;
-        this.operationId = operation.describeOn((name, description, parameters) -> name);
+        this.operationId = operationId;
+        this.parameters = parameters;
         this.workspace = workspace;
         this.request = request;
         this.journal = new OperationJournal(workspace.protocolFile("audit.jsonl"));
@@ -62,7 +79,7 @@ final class OperationContext<I> {
     Outcome runThrough(List<Stage> stages) {
         try {
             stages.forEach(this::timed);
-            return new Applied(operationId, changes.files(), timings);
+            return applied();
         } catch (RejectedException e) {
             return journaled(e.outcomeFor(operationId));
         } catch (RuntimeException | StackOverflowError e) {
@@ -72,7 +89,7 @@ final class OperationContext<I> {
     }
 
     void parseArguments() {
-        operation.describeOn((name, description, parameters) -> parameters).validate(request);
+        parameters.validate(request);
         intent = operation.parse(request, workspace.snippetParser());
     }
 
@@ -92,12 +109,49 @@ final class OperationContext<I> {
         after = before.apply(changes);
     }
 
+    /**
+     * Las métricas de cada clase tocada, en la foto de partida y en la resultante (D-042). La de
+     * partida nunca rechaza: una clase que no se puede medir va con sus métricas en {@code null}. Si la
+     * resultante no se puede medir, el veredicto espera a javac ({@link #compileWith}).
+     */
+    void measureWith(MetricsCalculator calculator) {
+        metricsBefore = metricsOf(before, type -> measuredOrUnmeasurable(calculator, type));
+        try {
+            metricsAfter = metricsOf(after, type -> calculator.measure(type).asJsonObject());
+        } catch (UnresolvedSymbolException e) {
+            unresolvedAfter = Optional.of(e);
+        }
+    }
+
+    /**
+     * La foto resultante tiene que compilar. Si compila pero no se pudo medir, el código es válido y el
+     * límite es del analizador: igual falla cerrado, con {@code UNRESOLVED_TYPE} (D-042).
+     */
     void compileWith(InMemoryCompiler compiler) {
         compiler.compile(after).requireClean();
+        if (unresolvedAfter.isPresent()) {
+            throw unresolvedAfter.get().asAnalyzerLimit();
+        }
     }
 
     void commit() {
-        workspace.commit(changes, () -> journal.append(entryFor(new Applied(operationId, changes.files(), timings))));
+        workspace.commit(changes, () -> journal.append(entryFor(applied())));
+    }
+
+    private Applied applied() {
+        return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings);
+    }
+
+    private Map<String, Map<String, Object>> metricsOf(DomainSnapshot snapshot, TypeInspector<Map<String, Object>> metrics) {
+        return new LinkedHashMap<>(snapshot.inspectEach(changes, metrics));
+    }
+
+    private static Map<String, Object> measuredOrUnmeasurable(MetricsCalculator calculator, TypeDeclaration<?> type) {
+        try {
+            return calculator.measure(type).asJsonObject();
+        } catch (UnresolvedSymbolException e) {
+            return e.asUnmeasuredMetrics();
+        }
     }
 
     private void timed(Stage stage) {

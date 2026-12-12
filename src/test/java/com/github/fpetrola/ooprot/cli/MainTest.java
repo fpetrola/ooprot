@@ -1,20 +1,27 @@
 package com.github.fpetrola.ooprot.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.github.fpetrola.ooprot.workspace.Workspace;
+import com.github.fpetrola.ooprot.workspace.WorkspaceInUseException;
 
 class MainTest {
 
@@ -140,6 +147,53 @@ class MainTest {
         assertThat(codigo).isEqualTo(1);
         assertThat(errores()).contains("enlace");
         assertThat(stdout.size()).isZero();
+    }
+
+    @Test
+    void serveFallaAlArrancarSiOtroServeAtiendeElMismoWorkspace(@TempDir Path workspace) {
+        try (Workspace enUso = Workspace.at(workspace)) {
+            int codigo = main.run("serve", "--workspace", workspace.toString());
+
+            assertThat(codigo).isEqualTo(1);
+            assertThat(errores()).contains("otro proceso");
+            assertThat(stdout.size()).isZero();
+        }
+    }
+
+    @Test
+    void alTerminarServeLiberaElWorkspace(@TempDir Path workspace) {
+        assertThat(main.run("serve", "--workspace", workspace.toString())).isZero();
+
+        try (Workspace otra = Workspace.at(workspace)) {
+            assertThat(otra.protocolFile("serve.lock")).exists();
+        }
+    }
+
+    /** El candado es del sistema operativo: un {@code serve} en otro proceso también bloquea el workspace. */
+    @Test
+    void unServeEnOtroProcesoBloqueaElWorkspace(@TempDir Path workspace) throws Exception {
+        Process otro = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("java.class.path"), Main.class.getName(), "serve", "--workspace", workspace.toString())
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        try {
+            BufferedReader erroresDelOtro = new BufferedReader(new InputStreamReader(otro.getErrorStream(), StandardCharsets.UTF_8));
+            assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
+                String linea;
+                do {
+                    linea = erroresDelOtro.readLine();
+                } while (linea != null && !linea.contains("atendiendo"));
+                assertThat(linea).isNotNull();
+            });
+
+            assertThatThrownBy(() -> Workspace.at(workspace)).isInstanceOf(WorkspaceInUseException.class);
+        } finally {
+            otro.getOutputStream().close();
+            assertThat(otro.waitFor(30, TimeUnit.SECONDS)).isTrue();
+        }
+        try (Workspace liberado = Workspace.at(workspace)) {
+            assertThat(liberado.protocolFile("serve.lock")).exists();
+        }
     }
 
     private String errores() {

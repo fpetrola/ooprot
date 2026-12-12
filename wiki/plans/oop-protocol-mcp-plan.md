@@ -415,12 +415,29 @@ A partir de la Fase 6 corre en forma permanente el **ciclo de endurecimiento** (
 
 **Archivos**
 
-- Crea: `M/rules/Rule.java`, `BodyRule.java`, `ClassRule.java`, `ModelRule.java`, `RuleSet.java`, `Violation.java`, `Evidence.java`, `Severity.java`, `RuleId.java`, `Profile.java`
+- Crea: `M/rules/Rule.java`, `BodyRule.java`, `ClassRule.java`, `ModelRule.java`, `RuleSet.java`, `Violation.java`, `Evidence.java`, `Severity.java`, `Profile.java` (`RuleId` ya existe en `M/outcome/RuleId.java`, D-035; no se crea en `rules`)
 - Crea: `M/rules/naming/Naming.java`, `ReservedSelector.java`, `Lexicon.java`
 - Crea: `M/rules/structure/PrimitiveCollaborator.java`, `EmptyValueObject.java`
 - Crea: `M/rules/body/LawOfDemeter.java`, `BodySubset.java`, `MessageSend.java`, `ReceiverKind.java`
 - Modifica: `M/config/ProtectedConfig.java` (léxicos, umbrales, lista blanca de estáticos), `M/pipeline/RuleStage.java`
 - Crea: tests espejo y escenarios `reglas/<REGLA>/{rechaza,acepta}-*`
+
+**Tareas de arrastre de la Fase 2** (surgieron en la revisión de la Fase 2; se hacen con TDD al empezar esta fase):
+
+- Colisión de nombres simples entre subpaquetes del dominio: `DomainType`/`DomainSnapshot` indexan por nombre simple (`DomainType.java`, alrededor de la línea 97); dos clases con el mismo nombre en subpaquetes distintos se pisan en `readSource`, `smells` e `inspect`. Decidir si se rechaza el dominio, si se piden nombres calificados o si el índice pasa a ser por nombre calificado, y registrarlo.
+- Estilo §5.3 en `metrics`: los helpers `private static` de `MetricsCalculator` (TCC, WOC, accesores implícitos, nombre de miembro) pasan a objetos con responsabilidad propia; `ForeignDataAccess.provider()` es un getter (lo usa el cálculo de FDP): reemplazarlo por un mensaje (por ejemplo, que el acceso se agregue a un conjunto de proveedores); la cadena de `instanceof` de `DataAccesses.examine` pasa a polimorfismo o a un visitor.
+- Las reglas que corren en la etapa `rules` siguen el criterio de D-042 ante un símbolo sin resolver: sobre la foto de partida no rechazan; sobre la resultante, el veredicto espera a javac (`COMPILE_FAILED` si no compila, `UNRESOLVED_TYPE/ANALYZER_LIMIT` si compila).
+- Evasiones de métricas prioritarias que tocan a esta fase: E-038 (código de clases anónimas, locales o anidadas, que hoy no se mide) y E-039 (lambdas en inicializadores de campo o bloques de inicialización). El motor recorre todo el tipo; decidir a qué clase se atribuye ese código.
+- Guarda en `OperationContext.commit()`: negarse a escribir si quedó un `unresolvedAfter` pendiente, para que el fallar cerrado de D-042 no dependa de que exista `CompilationStage` (hoy solo se consulta en `compileWith`). Las reglas de esta fase van a usar el mismo diferimiento.
+- Envolver las resoluciones del solver que quedan fuera de `measured.resolved` (`SwitchPatternVariable.java:47-51` con `getAllFields()`, y `DataAccesses.java:150,154,174` con `declaringType()` y `toAst()`). Hoy una excepción cruda ahí da `INTERNAL_ERROR` y, en `before`, rechaza la escritura.
+- Java válido que todavía rechaza con `UNRESOLVED_TYPE` (falla cerrado, no escribe). Para cada caso, arreglarlo o fijarlo como límite con un test en `MetricasEnCasosLimiteTest` y en D-036:
+  - campo sobre una variable de patrón de `instanceof` fuera de `if (... && ...)`: ternario, `while`, y `if (!(o instanceof Dato d)) return 0; return d.c;`;
+  - cadena sobre una variable de patrón de `switch` (`case Dato d -> d.otro.c`);
+  - `var` dentro de un patrón de record;
+  - índice después de `clone()` de un arreglo.
+  Corregir además el párrafo "Variables de patrón" de D-036, que hoy afirma de más.
+- `smells` usa siempre `asRejection()` ante un símbolo sin resolver; en las consultas, el `required` debe ser neutro (no afirmar que falta un tipo).
+- Anotar en D-036 que un patrón de record cuenta el componente aunque la variable ligada no se use (`case Reg(int x, var _)` suma `Reg.y`).
 
 **Tests primero** (por regla: rechazo, aceptación y evasión más barata)
 

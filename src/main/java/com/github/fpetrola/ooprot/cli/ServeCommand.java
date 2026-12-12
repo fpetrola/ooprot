@@ -14,6 +14,7 @@ import javax.tools.JavaCompiler;
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
 import com.github.fpetrola.ooprot.protocol.McpServerBootstrap;
 import com.github.fpetrola.ooprot.workspace.Workspace;
+import com.github.fpetrola.ooprot.workspace.WorkspaceInUseException;
 
 /**
  * {@code serve --workspace <ruta>}: atiende el protocolo MCP por stdio sobre el proyecto gobernado
@@ -57,9 +58,12 @@ final class ServeCommand implements Command {
         } catch (IllegalArgumentException e) {
             err.println("oop-protocol: configuración inválida en " + workspace + ": " + e.getMessage());
             return FAILURE;
+        } catch (WorkspaceInUseException e) {
+            err.println("oop-protocol: " + e.getMessage());
+            return FAILURE;
         }
-        err.println("oop-protocol: atendiendo MCP por stdio sobre el workspace " + workspace);
-        try {
+        try (governed) {
+            err.println("oop-protocol: atendiendo MCP por stdio sobre el workspace " + workspace);
             new McpServerBootstrap(OperationCatalog.standard(), governed).serve(in, out);
             return 0;
         } catch (UncheckedIOException e) {

@@ -1,0 +1,12 @@
+{"status": "ok"}
+{"status": "ok"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "ok"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "ok"}
+{"status": "rejected", "rule": "INVALID_INPUT"}
+{"status": "rejected", "rule": "INVALID_INPUT"}

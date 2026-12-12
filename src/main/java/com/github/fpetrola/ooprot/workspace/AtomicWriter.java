@@ -13,9 +13,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+
+import com.github.fpetrola.ooprot.durability.DirectorySync;
 
 /**
  * Escribe un {@link ChangeSet} todo o nada: cada contenido nuevo va primero a un temporal en el
@@ -23,6 +27,9 @@ import java.util.UUID;
  * renombre atómico. Si algo falla a mitad, o falla el paso final (la bitácora), se restauran los
  * destinos ya tocados desde su respaldo y se borran los temporales y los directorios creados. Si
  * una restauración falla, su respaldo se conserva y el error nombra dónde quedó.
+ *
+ * <p>Antes del paso final se hace {@code fsync} de cada directorio tocado (y del padre de cada
+ * directorio creado), para que los renombres lleguen a disco antes que la línea de la bitácora (D-040).
  */
 final class AtomicWriter {
 
@@ -30,6 +37,12 @@ final class AtomicWriter {
     @FunctionalInterface
     interface Mover {
         void move(Path source, Path target) throws IOException;
+    }
+
+    /** Copia de un destino a su respaldo. Se sustituye en tests para inyectar fallos. */
+    @FunctionalInterface
+    interface Copier {
+        void copy(Path source, Path target) throws IOException;
     }
 
     /** Lo que un {@link FileChange} le pide a la escritura en curso. */
@@ -45,16 +58,27 @@ final class AtomicWriter {
     private static final Mover ATOMIC_RENAME = (source, target) ->
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 
+    private static final Copier COPY_WITH_ATTRIBUTES = (source, target) ->
+            Files.copy(source, target, StandardCopyOption.COPY_ATTRIBUTES);
+
     private final Path root;
     private final Mover mover;
+    private final Copier copier;
+    private final DirectorySync directorySync;
 
     AtomicWriter(Path root) {
         this(root, ATOMIC_RENAME);
     }
 
     AtomicWriter(Path root, Mover mover) {
+        this(root, mover, COPY_WITH_ATTRIBUTES, DirectorySync.FORCE);
+    }
+
+    AtomicWriter(Path root, Mover mover, Copier copier, DirectorySync directorySync) {
         this.root = root;
         this.mover = mover;
+        this.copier = copier;
+        this.directorySync = directorySync;
     }
 
     /**
@@ -67,6 +91,7 @@ final class AtomicWriter {
         try {
             changes.forEachChange(change -> change.prepareOn(transaction));
             changes.forEachChange(change -> change.commitOn(transaction));
+            transaction.syncDirectories();
             finalStep.run();
             transaction.finish();
         } catch (Throwable e) {
@@ -82,6 +107,7 @@ final class AtomicWriter {
         private final List<Path> backups = new ArrayList<>();
         private final Deque<Undo> undos = new ArrayDeque<>();
         private final Map<Path, Path> stagedByTarget = new HashMap<>();
+        private final Set<Path> touchedDirectories = new LinkedHashSet<>();
 
         @Override
         public void stage(Path file, String content) {
@@ -100,6 +126,7 @@ final class AtomicWriter {
         @Override
         public void replace(Path file) {
             Path target = root.resolve(file);
+            touchedDirectories.add(target.getParent());
             try {
                 if (Files.exists(target)) {
                     Path backup = backUp(target);
@@ -119,6 +146,7 @@ final class AtomicWriter {
             if (!Files.exists(target)) {
                 return;
             }
+            touchedDirectories.add(target.getParent());
             try {
                 Path backup = sibling(target, "oop-bak");
                 backups.add(backup);
@@ -126,6 +154,23 @@ final class AtomicWriter {
                 undos.push(new Undo(backup, () -> mover.move(backup, target)));
             } catch (IOException e) {
                 throw new UncheckedIOException("No se pudo borrar " + file + ": " + e.getMessage(), e);
+            }
+        }
+
+        /** Lleva a disco las entradas de los directorios tocados y las de los directorios creados. */
+        void syncDirectories() {
+            Set<Path> directories = new LinkedHashSet<>(touchedDirectories);
+            createdDirectories.forEach(created -> directories.add(created.getParent()));
+            for (Path directory : directories) {
+                if (!Files.isDirectory(directory)) {
+                    continue; // al deshacer, un directorio creado ya se borró
+                }
+                try {
+                    directorySync.sync(directory);
+                } catch (IOException e) {
+                    throw new UncheckedIOException("No se pudo llevar a disco el directorio " + root.relativize(directory)
+                            + ": " + e.getMessage(), e);
+                }
             }
         }
 
@@ -144,16 +189,26 @@ final class AtomicWriter {
             for (int i = createdDirectories.size() - 1; i >= 0; i--) {
                 deleteQuietly(createdDirectories.get(i));
             }
+            syncRestoredQuietly(cause);
             if (!kept.isEmpty()) {
                 throw new UncheckedIOException("La escritura falló y no se pudieron restaurar todos los archivos;"
                         + " respaldos conservados: " + kept, new IOException(cause.getMessage(), cause));
             }
         }
 
+        /** Tras deshacer, intenta llevar a disco las restauraciones; si falla, la falla original manda. */
+        private void syncRestoredQuietly(Throwable cause) {
+            try {
+                syncDirectories();
+            } catch (RuntimeException e) {
+                cause.addSuppressed(e);
+            }
+        }
+
         private Path backUp(Path target) throws IOException {
             Path backup = sibling(target, "oop-bak");
             backups.add(backup);
-            Files.copy(target, backup, StandardCopyOption.COPY_ATTRIBUTES);
+            copier.copy(target, backup);
             return backup;
         }
 

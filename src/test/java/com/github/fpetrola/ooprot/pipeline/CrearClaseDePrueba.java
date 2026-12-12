@@ -12,6 +12,7 @@ import com.github.fpetrola.ooprot.operation.Precondition;
 import com.github.fpetrola.ooprot.operation.WriteOperation;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.parser.ParsedBody;
 import com.github.fpetrola.ooprot.parser.SnippetParser;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
@@ -53,6 +54,11 @@ public final class CrearClaseDePrueba implements WriteOperation<CrearClaseDePrue
     }
 
     @Override
+    public boolean answersTo(OperationId name) {
+        return NOMBRE.equals(name);
+    }
+
+    @Override
     public <T> T describeOn(OperationDescriber<T> describer) {
         return describer.describe(NOMBRE, "Crea una clase de prueba con un método probar().", ParameterSpec.none()
                 .withRequiredText("name", "Nombre simple de la clase.")
@@ -72,7 +78,7 @@ public final class CrearClaseDePrueba implements WriteOperation<CrearClaseDePrue
 
     private static Optional<Rejection> laClaseNoExiste(Intencion intencion, DomainSnapshot foto) {
         return foto.contains(intencion.nombre())
-                ? Optional.of(Rejection.of(Rejection.PRECONDITION_FAILED, "La clase " + intencion.nombre() + " ya existe.")
+                ? Optional.of(Rejection.of(RuleId.PRECONDITION_FAILED, "La clase " + intencion.nombre() + " ya existe.")
                         .withSubcode("CLASS_EXISTS")
                         .withEvidence(Map.of("class", intencion.nombre().toString()))
                         .requiring("Elegir otro nombre."))

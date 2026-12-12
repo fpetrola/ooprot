@@ -26,15 +26,21 @@ public final class WritePipeline {
     }
 
     WritePipeline(InMemoryCompiler compiler, Clock clock) {
-        this.stages = List.of(new GuardStage(), new ParameterParsingStage(), new PreconditionStage(),
-                new TransformationStage(), new RuleStage(), new CompilationStage(compiler), new CommitStage());
+        this(List.of(new GuardStage(), new ParameterParsingStage(), new PreconditionStage(),
+                new TransformationStage(), new RuleStage(), new CompilationStage(compiler), new CommitStage()), clock);
+    }
+
+    /** Con otras etapas, para probar cómo responde el pipeline cuando una falla. */
+    WritePipeline(List<Stage> stages, Clock clock) {
+        this.stages = List.copyOf(stages);
         this.clock = clock;
     }
 
     public <I> Outcome run(WriteOperation<I> operation, Workspace workspace, OperationRequest request) {
         writeLock.lock();
         try {
-            return new OperationContext<>(operation, workspace, request, clock.instant()).runThrough(stages);
+            return operation.describeOn((name, description, parameters) ->
+                    new OperationContext<>(operation, name, parameters, workspace, request, clock.instant()).runThrough(stages));
         } finally {
             writeLock.unlock();
         }

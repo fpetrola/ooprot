@@ -17,7 +17,9 @@ import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
+import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.FieldAccessExpr;
+import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 
@@ -51,15 +53,52 @@ class DependenciasEntrePaquetesTest {
     }
 
     @Test
-    void auditSoloImportaOutcomeDelServidor() {
+    void auditSoloImportaOutcomeYDurabilityDelServidor() {
         assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".audit"))
-                .allSatisfy(unidad -> assertThat(unidad.importaDelServidorFueraDe(BASE + ".outcome", BASE + ".audit")).isFalse());
+                .allSatisfy(unidad -> assertThat(unidad.importaDelServidorFueraDe(BASE + ".outcome", BASE + ".audit",
+                        BASE + ".durability")).isFalse());
+    }
+
+    /** El {@code fsync} de directorios lo comparten la bitácora y la escritura atómica; no conoce a nadie. */
+    @Test
+    void durabilityNoImportaOtrosPaquetesDelServidor() {
+        assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".durability"))
+                .isNotEmpty()
+                .allSatisfy(unidad -> assertThat(unidad.importaDelServidorFueraDe(BASE + ".durability")).isFalse());
     }
 
     @Test
     void modelYParserNoImportanWorkspace() {
         assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".model") || unidad.estaEn(BASE + ".parser"))
                 .noneSatisfy(unidad -> assertThat(unidad.importa(BASE + ".workspace")).isTrue());
+    }
+
+    /** D-034: las vistas de lectura viven en {@code model} como value objects; {@code model} no conoce a nadie. */
+    @Test
+    void modelNoImportaOtrosPaquetesDelServidor() {
+        assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".model"))
+                .isNotEmpty()
+                .allSatisfy(unidad -> assertThat(unidad.importaDelServidorFueraDe(BASE + ".model")).isFalse());
+    }
+
+    /**
+     * D-034: {@code metrics} lee el AST que le entrega la foto a través de un {@code TypeInspector}; no
+     * conoce el workspace, ni las operaciones, ni el pipeline, ni el protocolo. Solo usa {@code model} y
+     * {@code outcome} (para fallar cerrado con {@code UNRESOLVED_TYPE}).
+     */
+    @Test
+    void metricsSoloImportaModelYOutcomeDelServidor() {
+        assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".metrics"))
+                .isNotEmpty()
+                .allSatisfy(unidad -> assertThat(unidad.importaDelServidorFueraDe(BASE + ".metrics", BASE + ".model",
+                        BASE + ".outcome")).isFalse());
+    }
+
+    @Test
+    void workspaceNoConoceMetricsNiRules() {
+        assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".workspace"))
+                .noneSatisfy(unidad -> assertThat(unidad.importa(BASE + ".metrics") || unidad.importa(BASE + ".rules"))
+                        .isTrue());
     }
 
     @Test
@@ -96,7 +135,30 @@ class DependenciasEntrePaquetesTest {
                 .allSatisfy(unidad -> assertThat(unidad.paquete()).isEqualTo(BASE + ".cli"));
     }
 
+    /**
+     * §5.3: los objetos se describen a sí mismos ante un descriptor; un descriptor que solo devuelve
+     * uno de sus parámetros ({@code describeOn((name, d, p) -> name)}) es un getter disfrazado.
+     */
+    @Test
+    void ningunDescriptorEsUnGetterDisfrazado() {
+        assertThat(UNIDADES).allSatisfy(unidad -> assertThat(unidad.descriptoresQueSoloDevuelvenUnParametro()).isEmpty());
+    }
+
     private record Unidad(Path archivo, CompilationUnit unidad) {
+
+        List<String> descriptoresQueSoloDevuelvenUnParametro() {
+            return unidad.findAll(MethodCallExpr.class, llamada -> llamada.getNameAsString().equals("describeOn")).stream()
+                    .flatMap(llamada -> llamada.getArguments().stream())
+                    .filter(Expression::isLambdaExpr)
+                    .map(Expression::asLambdaExpr)
+                    .filter(lambda -> lambda.getExpressionBody()
+                            .filter(Expression::isNameExpr)
+                            .map(cuerpo -> lambda.getParameters().stream()
+                                    .anyMatch(parametro -> parametro.getNameAsString().equals(cuerpo.asNameExpr().getNameAsString())))
+                            .orElse(false))
+                    .map(lambda -> archivo + ": " + lambda)
+                    .toList();
+        }
 
         String paquete() {
             return unidad.getPackageDeclaration().map(declaracion -> declaracion.getNameAsString()).orElse("");

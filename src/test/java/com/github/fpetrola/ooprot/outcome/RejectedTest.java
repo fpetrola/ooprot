@@ -12,13 +12,13 @@ class RejectedTest {
 
     private static final OperationId DEFINE_CONCEPT = new OperationId("defineConcept");
 
-    private final Rejection precondicion = Rejection.of(Rejection.PRECONDITION_FAILED, "La clase ya existe.")
+    private final Rejection precondicion = Rejection.of(RuleId.PRECONDITION_FAILED, "La clase ya existe.")
             .withSubcode("CLASS_EXISTS")
             .withEvidence(Map.of("class", "com.empresa.proyecto.domain.Carrito"))
             .requiring("Elegir otro nombre o usar defineMessage sobre la clase existente.")
             .notValid("borrar la clase existente");
 
-    private final Rejection compilacion = Rejection.of(Rejection.COMPILE_FAILED, "No compila.");
+    private final Rejection compilacion = Rejection.of(RuleId.COMPILE_FAILED, "No compila.");
 
     @Test
     void laPrimeraViolacionEsLaPrincipalYTodasVanEnViolations() {
@@ -63,7 +63,7 @@ class RejectedTest {
 
     @Test
     void unaRejectionEsInmutable() {
-        Rejection base = Rejection.of(Rejection.INVALID_INPUT, "Falta el nombre.");
+        Rejection base = Rejection.of(RuleId.INVALID_INPUT, "Falta el nombre.");
         base.withSubcode("MISSING");
 
         Map<String, Object> respuesta = new Rejected(DEFINE_CONCEPT, List.of(base)).renderOn(new RespuestaCapturada());

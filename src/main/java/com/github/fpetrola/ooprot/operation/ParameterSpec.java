@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 
 /**
@@ -68,7 +69,7 @@ public final class ParameterSpec {
 
     private Rejection undeclared(String name) {
         List<String> accepted = parameters.stream().map(Parameter::name).toList();
-        return Rejection.of(Rejection.INVALID_INPUT, "El argumento '" + name + "' no existe en esta operación.")
+        return Rejection.of(RuleId.INVALID_INPUT, "El argumento '" + name + "' no existe en esta operación.")
                 .withEvidence(Map.of("argument", name))
                 .requiring("Usar solo los argumentos de la operación: " + accepted + ".");
     }
@@ -93,7 +94,7 @@ public final class ParameterSpec {
 
         void check(Object value, List<Rejection> violations) {
             if (value != null && !(value instanceof String)) {
-                violations.add(Rejection.of(Rejection.INVALID_INPUT, "El argumento '" + name + "' debe ser texto.")
+                violations.add(Rejection.of(RuleId.INVALID_INPUT, "El argumento '" + name + "' debe ser texto.")
                         .withEvidence(Map.of("argument", name, "expected", jsonType))
                         .requiring("Reenviar '" + name + "' como texto: " + description));
             }
@@ -101,7 +102,7 @@ public final class ParameterSpec {
 
         void checkPresence(OperationRequest request, List<Rejection> violations) {
             if (mandatory && request.text(name).isEmpty()) {
-                violations.add(Rejection.of(Rejection.INVALID_INPUT, "Falta el argumento obligatorio '" + name + "'.")
+                violations.add(Rejection.of(RuleId.INVALID_INPUT, "Falta el argumento obligatorio '" + name + "'.")
                         .withEvidence(Map.of("argument", name))
                         .requiring("Reenviar la operación con '" + name + "': " + description));
             }

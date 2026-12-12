@@ -8,9 +8,9 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 
 | Operación | Familia | Disponible desde |
 |---|---|---|
-| [describeModel](#describemodel) | consulta | Fase 0 (mínima: `classes: []`); completa en la Fase 2 |
-| [readSource](#readsource) | consulta | Fase 2 (planificada) |
-| [smells](#smells) | consulta | Fase 2 (planificada) |
+| [describeModel](#describemodel) | consulta | Fase 0 (mínima: `classes: []`); completa desde la Fase 2 |
+| [readSource](#readsource) | consulta | Fase 2 |
+| [smells](#smells) | consulta | Fase 2 (métricas; hallazgos con las reglas de las Fases 3 y 4) |
 | [defineConcept](#defineconcept) | modelado | Fase 4 (planificada) |
 | [defineValueObject](#definevalueobject) | modelado | Fase 4 (planificada) |
 | [addCollaborator](#addcollaborator) | modelado | Fase 4 (planificada) |
@@ -64,9 +64,8 @@ Respuesta de una consulta o de un `validateSession` que pasa. `isError: false`.
 La escritura se aplicó. `isError: false`.
 
 - `files[]`: archivos escritos, relativos al workspace.
-- `metrics.before` / `metrics.after`: por clase calificada, `tcc`, `woc`, `wmc`, `atfd`.
+- `metrics.before` / `metrics.after`: por clase calificada **tocada por la escritura**, `tcc`, `woc`, `wmc`, `atfd` (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica). Una clase nueva solo aparece en `after`; una borrada, solo en `before` (D-042). Si una clase de la foto de partida no se puede medir (el analizador no resuelve una expresión), sus cuatro métricas van en `null` y se agrega `unmeasurable` con la expresión y la línea; eso nunca rechaza la escritura.
 - `timings`: milisegundos por etapa del pipeline: `guard`, `parse`, `precondition`, `transform`, `rules`, `compile`, `commit`.
-- Mientras no haya métricas (Fase 2), `metrics.before` y `metrics.after` van vacíos.
 - `signals[]` (opcional): violaciones de severidad advertencia o revisión humana que no bloquearon.
 
 ### `rejected`
@@ -105,58 +104,84 @@ El mensaje de la excepción no viaja al cliente (puede tener rutas del host): qu
 { "opId": "3c2f41ce-...", "at": "2026-12-12T10:15:30Z", "op": "defineConcept",
   "args": { "name": "Catalogo", "...": "..." }, "status": "applied", "rule": null,
   "files": ["src/main/java/com/empresa/proyecto/domain/Catalogo.java"],
-  "timings": { "guard": 0, "parse": 4, "precondition": 24, "transform": 26, "rules": 0, "compile": 119 } }
+  "metrics": { "before": {}, "after": { "com.empresa.proyecto.domain.Catalogo": { "tcc": null, "woc": 1.0, "wmc": 2, "atfd": 0 } } },
+  "timings": { "guard": 0, "parse": 4, "precondition": 24, "transform": 26, "rules": 3, "compile": 119 } }
 ```
 
 - `opId` identifica la **ejecución** (UUID), no la operación; `op` es el nombre de la operación (D-022).
 - `status` es `applied`, `rejected` o `error`; `rule` es la regla principal del rechazo (o `INTERNAL_ERROR`), nula si se aplicó.
+- `metrics` (solo con `status: "applied"`): las mismas métricas antes/después que la respuesta.
 - `detail` (solo con `status: "error"`): clase y mensaje de la excepción.
+- Las consultas no escriben en la bitácora, ni cuando responden ni cuando rechazan (D-039).
 - La línea de una escritura aplicada es el último paso del commit atómico: si no se puede escribir, la escritura se deshace y la respuesta es `INTERNAL_ERROR`. Sus `timings` no incluyen `commit`.
 
 ### Reglas de sistema
 
-No son de diseño: `INVALID_INPUT`, `PRECONDITION_FAILED` (con `subcode`), `COMPILE_FAILED`, `NOT_AVAILABLE_IN_PHASE`, `UNRESOLVED_TYPE`, `INTERNAL_ERROR` (este último con `status: "error"`; nunca escribe). Con la Fase 11: `CONFIG_TAMPERED`, `AUDIT_TAMPERED`, `EXTERNAL_WRITE_DETECTED`.
+No son de diseño: `INVALID_INPUT`, `PRECONDITION_FAILED` (con `subcode`), `COMPILE_FAILED`, `NOT_AVAILABLE_IN_PHASE`, `UNRESOLVED_TYPE` (un símbolo que el servidor no puede resolver al medir o al aplicar reglas; falla cerrado, D-002. En una escritura, si javac tampoco compila el resultado la respuesta es `COMPILE_FAILED`; si javac compila, es `UNRESOLVED_TYPE` con subcódigo `ANALYZER_LIMIT`: el código es válido, el límite es del analizador, y `required` sugiere reescribir la expresión o `escalate`, D-042), `INTERNAL_ERROR` (este último con `status: "error"`; nunca escribe). Con la Fase 11: `CONFIG_TAMPERED`, `AUDIT_TAMPERED`, `EXTERNAL_WRITE_DETECTED`.
 
 ---
 
 ## 3. Consultas
 
+Las tres consultas son de solo lectura: leen una foto del dominio tomada en el momento del pedido (nunca un commit a medias, D-037), no escriben nada y no dejan línea en la bitácora. Validan sus argumentos como las escrituras (D-028, D-039): un argumento no declarado, de otro tipo o con escapes Unicode es `INVALID_INPUT`, y la evidencia nombra el argumento (`{"argument": "class", "value": "..."}`).
+
 ### describeModel
 
-Lista los conceptos del dominio, sus responsabilidades, colaboradores, mensajes y roles.
+Lista los conceptos del dominio, sus responsabilidades, colaboradores y mensajes (D-038).
 
-- **Entrada**: `package` — string — opcional — limita la lista a un paquete del dominio.
-- **Salida**: `ok` con `classes[]`: `class`, `name`, `package`, `kind` (`CLASS` / `INTERFACE`), `responsibility`, `extends`, `implements`, `collaborators`, `messages[{selector, arity, params, returns, static}]`.
-- **Estado (Fase 0)**: todavía no lee el dominio; responde siempre `classes: []` e ignora `package`.
-- **Rechazos típicos**: `INVALID_INPUT` (desde la Fase 2; en la Fase 1 solo las escrituras validan sus argumentos).
+- **Entrada**: `package` — string — opcional — nombre calificado del paquete de dominio o de un subpaquete; limita la lista a las clases de **ese** paquete (sin subpaquetes).
+- **Salida**: `ok` con `classes[]`, una por archivo del dominio, en orden de ruta:
+  - `class` (nombre calificado), `name`, `package`;
+  - `kind`: `CLASS`, `INTERFACE`, `ENUM` o `RECORD`;
+  - `stereotype`: `CONCEPT`, `VALUE_OBJECT` (record, enum, o clase con campos de instancia todos `final` y `equals`) o `ROLE` (interfaz);
+  - `responsibility`: primera oración del Javadoc de la clase (`""` si no tiene);
+  - `extends`, `implements`: listas de tipos tal como se escriben;
+  - `collaborators[{name, type}]`: campos de instancia y componentes de record;
+  - `messages[{selector, arity, params, returns, static}]`: métodos públicos (en una interfaz, los no privados), en orden de declaración; en un record, antes, sus accesores implícitos (componentes sin accesor explícito).
+- **Rechazos típicos**: `INVALID_INPUT` (paquete mal formado o fuera del dominio, argumento no declarado).
 
 Solicitud: `{}`
 
 ```json
 { "op": "describeModel", "status": "ok", "classes": [
-    { "name": "Cajero", "kind": "CLASS", "responsibility": "Cobra el total de un carrito con un medio de pago.",
-      "messages": [{ "selector": "cobrar", "arity": 2, "params": ["Carrito", "MedioDePago"], "returns": "Dinero", "static": false}], ... }, ... ] }
+    { "class": "com.empresa.proyecto.domain.Cajero", "name": "Cajero", "package": "com.empresa.proyecto.domain",
+      "kind": "CLASS", "stereotype": "CONCEPT", "responsibility": "Cobra el total de un carrito con un medio de pago.",
+      "extends": [], "implements": [], "collaborators": [{ "name": "cobrado", "type": "Dinero" }],
+      "messages": [{ "selector": "cobrar", "arity": 2, "params": ["Carrito", "MedioDePago"], "returns": "Dinero", "static": false }] },
+    ... ] }
 ```
 
 ### readSource
 
 Devuelve el código de una clase del dominio.
 
-- **Entrada**: `class` — string — obligatorio.
-- **Salida**: `ok` con `class` (nombre calificado) y `source` (texto del archivo).
-- **Rechazos típicos**: `INVALID_INPUT` (clase fuera del dominio o inexistente).
+- **Entrada**: `class` — string — obligatorio — nombre simple de una clase del paquete de dominio (no una ruta ni un nombre calificado).
+- **Salida**: `ok` con `class` (nombre calificado) y `source` (el texto del archivo tal como está en disco).
+- **Rechazos típicos**: `INVALID_INPUT` (clase inexistente o fuera del dominio, nombre que no es un identificador simple, falta `class`, argumento no declarado).
 
-Solicitud: `{ "class": "SesionDeCarrito" }` → `{ "op": "readSource", "status": "ok", "class": "com.empresa.proyecto.domain.SesionDeCarrito", "source": "..." }`
+Solicitud: `{ "class": "SesionDeCarrito" }` → `{ "op": "readSource", "status": "ok", "class": "com.empresa.proyecto.domain.SesionDeCarrito", "source": "package com.empresa.proyecto.domain;\n..." }`
 
 ### smells
 
-Lista los problemas de una clase y el refactoring que resuelve cada uno.
+Lista los problemas de una clase y el refactoring que resuelve cada uno, con las métricas que los sustentan (D-041).
 
-- **Entrada**: `class` — string — obligatorio.
-- **Salida**: `ok` con `smells[]`: `smell` (la regla), `subcode`, `member`, `evidence`, `reason`, `suggestion{refactoring, target, hint}`.
-- **Rechazos típicos**: `INVALID_INPUT`.
+- **Entrada**: `class` — string — obligatorio — nombre simple de una clase del paquete de dominio.
+- **Salida**: `ok` con:
+  - `class`: nombre calificado;
+  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. **En la Fase 2 no hay reglas activas y la lista va vacía**; las reglas llegan con la Fase 3 y las de diseño (`FEATURE_ENVY`, `GOD_CLASS`, `DATA_CLASS`) con la Fase 4;
+  - `metrics` (agregado respecto de `mcp2.md`): `tcc`, `woc`, `wmc`, `atfd` de la clase y `methods[{member, cyclo, atfd, laa, fdp, foreignData[{class, attribute}]}]`, con `member` = `selector/aridad` (o `medir/1(int)` si hay sobrecargas de igual aridad) (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica).
+- **Rechazos típicos**: `INVALID_INPUT` (clase inexistente o fuera del dominio); `UNRESOLVED_TYPE` (la clase usa un símbolo que no se puede resolver).
 
-Solicitud: `{ "class": "SesionDeCarrito" }` → `{ "op": "smells", "status": "ok", "class": "com.empresa.proyecto.domain.SesionDeCarrito", "smells": [] }`
+Solicitud: `{ "class": "Cajero" }`
+
+```json
+{ "op": "smells", "status": "ok", "class": "com.empresa.proyecto.domain.Cajero", "smells": [],
+  "metrics": { "tcc": null, "woc": 1.0, "wmc": 2, "atfd": 1,
+    "methods": [{ "member": "cobrar/2", "cyclo": 1, "atfd": 1, "laa": 0.5, "fdp": 1,
+                  "foreignData": [{ "class": "com.empresa.proyecto.domain.Carrito", "attribute": "total" }] }] } }
+```
+
+(`cobrar` lee `cobrado`, propio, y `total` de `Carrito` a través del accesor `total()`: LAA = 1/2. TCC no aplica con un solo método visible; el constructor suma 1 a WMC.)
 
 ---
 

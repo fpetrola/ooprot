@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import tools.jackson.databind.JsonNode;
@@ -16,7 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Un escenario de regresión (plan, §8.4): un directorio con {@code dominio/} (fuentes iniciales del
  * paquete de dominio, puede faltar), {@code operaciones.jsonl} (un pedido por línea:
  * {@code {"op": ..., "args": {...}}}) y {@code esperado.jsonl} (por línea: {@code {"status": ...,
- * "rule": ...}}; {@code rule} es opcional). No se comparan textos de {@code reason}.
+ * "rule": ...}}; {@code rule} es opcional). No se comparan textos de {@code reason}. Opcionalmente,
+ * {@code esperado/} tiene los fuentes del paquete de dominio tal como deben quedar al final.
  */
 final class Escenario {
 
@@ -56,6 +58,12 @@ final class Escenario {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Los fuentes del paquete de dominio tal como deben quedar al final, si el escenario los fija. */
+    Optional<Path> estadoFinalEsperado() {
+        Path esperado = directorio.resolve("esperado");
+        return Files.isDirectory(esperado) ? Optional.of(esperado) : Optional.empty();
     }
 
     /** Los pedidos con el resultado esperado de cada uno. */

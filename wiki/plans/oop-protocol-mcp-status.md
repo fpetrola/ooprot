@@ -1,17 +1,17 @@
 # Estado: OOP Protocol MCP
 
 - **Current Phase**: Implementation
-- **Plan Phases**: Fase 1 de 0–11
-- **Last Action**: Fase 1 aprobada y commiteada (165 tests).
-- **Next Action**: Fases 2 y 3 en paralelo.
+- **Plan Phases**: Fase 2 de 0–11
+- **Last Action**: Fase 2 aprobada y commiteada (284 tests).
+- **Next Action**: Re-revisión acotada de la Fase 2.
 
 ## Tabla de estado
 
 | Fase | Objetivo | Estado |
 |---|---|---|
 | 0 | Esqueleto andante: jar stdio conectable con describeModel mínimo | ✅ Aprobada y commiteada (1cab4c0) |
-| 1 | Núcleo de escritura: pipeline atómico, javac en memoria, bitácora | ✅ Aprobada y commiteada |
-| 2 | Métricas y consultas (describeModel, readSource, smells) | ⬜ Pendiente |
+| 1 | Núcleo de escritura: pipeline atómico, javac en memoria, bitácora | ✅ Aprobada y commiteada (24bb274) |
+| 2 | Métricas y consultas (describeModel, readSource, smells) | ✅ Aprobada y commiteada |
 | 3 | Motor de reglas y reglas base | ⬜ Pendiente |
 | 4 | Modelado y comportamiento (defineConcept, defineValueObject, defineMessage, addCollaborator) | ⬜ Pendiente |
 | 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ⬜ Pendiente |

@@ -14,25 +14,16 @@ import java.util.Map;
  */
 public final class Rejection {
 
-    /** Los argumentos no tienen la forma pedida o no parsean como el fragmento de Java esperado. */
-    public static final String INVALID_INPUT = "INVALID_INPUT";
-    /** Una precondición propia de la operación no se cumple; el {@code subcode} dice cuál. */
-    public static final String PRECONDITION_FAILED = "PRECONDITION_FAILED";
-    /** La foto resultante no compila con javac. */
-    public static final String COMPILE_FAILED = "COMPILE_FAILED";
-    /** Un tipo que hace falta para decidir no se pudo resolver: se falla cerrado (D-002). */
-    public static final String UNRESOLVED_TYPE = "UNRESOLVED_TYPE";
-
     private static final String ERROR = "error";
 
-    private final String rule;
+    private final RuleId rule;
     private final String subcode;
     private final List<Map<String, Object>> evidence;
     private final String reason;
     private final String required;
     private final List<String> notValid;
 
-    private Rejection(String rule, String subcode, List<Map<String, Object>> evidence, String reason,
+    private Rejection(RuleId rule, String subcode, List<Map<String, Object>> evidence, String reason,
             String required, List<String> notValid) {
         this.rule = rule;
         this.subcode = subcode;
@@ -42,7 +33,7 @@ public final class Rejection {
         this.notValid = List.copyOf(notValid);
     }
 
-    public static Rejection of(String rule, String reason) {
+    public static Rejection of(RuleId rule, String reason) {
         return new Rejection(rule, "", List.of(), reason, "", List.of());
     }
 
@@ -71,7 +62,7 @@ public final class Rejection {
 
     /** Escribe los campos de la violación principal de un rechazo. */
     void describeAsPrimaryOn(Map<String, Object> response) {
-        response.put("rule", rule);
+        response.put("rule", rule.toString());
         response.put("evidence", evidence);
         response.put("reason", reason);
         response.put("required", required);
@@ -81,7 +72,7 @@ public final class Rejection {
     /** La violación como elemento de {@code violations[]}. */
     Map<String, Object> asViolation() {
         Map<String, Object> violation = new LinkedHashMap<>();
-        violation.put("rule", rule);
+        violation.put("rule", rule.toString());
         violation.put("subcode", subcode);
         violation.put("severity", ERROR);
         violation.put("evidence", evidence);

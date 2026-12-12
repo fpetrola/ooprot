@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -125,4 +126,54 @@ class AtomicWriterTest {
         })).isInstanceOf(IllegalStateException.class);
         assertThat(ArbolDeArchivos.de(raiz)).isEqualTo(antes);
     }
+
+    @Test
+    void unaFallaAlCopiarElRespaldoBorraElRespaldoParcialYDejaElDestinoIntacto() {
+        ArbolDeArchivos antes = ArbolDeArchivos.de(raiz);
+        AtomicWriter.Copier copiaAMedias = (origen, destino) -> {
+            Files.writeString(destino, "class Exis");
+            throw new IOException("disco lleno al respaldar (inyectado)");
+        };
+
+        assertThatThrownBy(() -> new AtomicWriter(raiz, ATOMICO, copiaAMedias, directorio -> { }).write(tresArchivos, () -> { }))
+                .isInstanceOf(UncheckedIOException.class)
+                .hasMessageContaining("disco lleno al respaldar");
+        assertThat(ArbolDeArchivos.de(raiz)).isEqualTo(antes);
+    }
+
+    @Test
+    void losDirectoriosTocadosSeSincronizanAntesDelPasoFinal() {
+        List<String> eventos = new ArrayList<>();
+        ChangeSet conDirectorioNuevo = tresArchivos.writing(DOMINIO.resolve("sub/Otro.java"), "class Otro {}");
+
+        new AtomicWriter(raiz, ATOMICO, COPIA, directorio -> eventos.add("sync " + raiz.relativize(directorio)))
+                .write(conDirectorioNuevo, () -> eventos.add("paso final"));
+
+        assertThat(eventos).containsExactlyInAnyOrder("sync src/main/java/a", "sync src/main/java/a/sub", "paso final");
+        assertThat(eventos).last().isEqualTo("paso final");
+    }
+
+    @Test
+    void siLaEscrituraSeDeshaceTambienSeSincronizanLosDirectorios() {
+        List<Path> sincronizados = new ArrayList<>();
+
+        assertThatThrownBy(() -> new AtomicWriter(raiz, ATOMICO, COPIA, sincronizados::add).write(tresArchivos, () -> {
+            throw new IllegalStateException("bitácora inaccesible");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(sincronizados).contains(raiz.resolve(DOMINIO));
+    }
+
+    @Test
+    void laSincronizacionPorDefectoDeUnDirectorioNoFalla() {
+        new AtomicWriter(raiz).write(tresArchivos, () -> { });
+
+        assertThat(raiz.resolve(DOMINIO).resolve("Nuevo.java")).exists();
+    }
+
+    private static final AtomicWriter.Mover ATOMICO = (origen, destino) ->
+            Files.move(origen, destino, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+
+    private static final AtomicWriter.Copier COPIA = (origen, destino) ->
+            Files.copy(origen, destino, StandardCopyOption.COPY_ATTRIBUTES);
 }

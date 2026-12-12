@@ -23,7 +23,7 @@ import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 public final class McpServerBootstrap {
 
     private static final String SERVER_NAME = "oop-protocol";
-    private static final String SERVER_VERSION = "0.1.0-fase1";
+    private static final String SERVER_VERSION = "0.2.0-fase2";
     private static final String INSTRUCTIONS = """
             Este servidor es el único canal de escritura sobre el paquete de dominio del proyecto.
             No ofrece escritura libre: solo operaciones OOP. Un rechazo explica la regla, la evidencia,

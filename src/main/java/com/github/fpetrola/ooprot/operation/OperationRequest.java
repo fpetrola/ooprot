@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 
 /**
@@ -28,7 +29,7 @@ public final class OperationRequest {
 
     /** El texto de un argumento obligatorio; si falta, rechaza con {@code INVALID_INPUT}. */
     public String requiredText(String name) {
-        return text(name).orElseThrow(() -> new RejectedException(Rejection.of(Rejection.INVALID_INPUT,
+        return text(name).orElseThrow(() -> new RejectedException(Rejection.of(RuleId.INVALID_INPUT,
                         "Falta el argumento obligatorio '" + name + "'.")
                 .withEvidence(Map.of("argument", name))
                 .requiring("Reenviar la operación con el argumento '" + name + "' como texto.")));

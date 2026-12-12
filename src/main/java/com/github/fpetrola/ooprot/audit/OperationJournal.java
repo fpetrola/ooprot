@@ -9,28 +9,43 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
+import com.github.fpetrola.ooprot.durability.DirectorySync;
+
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * La bitácora de operaciones de escritura: JSONL append-only en {@code .oop-protocol/audit.jsonl}.
  * Cada operación aplicada o rechazada agrega una línea; las consultas no escriben aquí. Es la
  * materia prima del laboratorio. El encadenado por hash llega con la Fase 11.
+ *
+ * <p>Cada línea se fuerza a disco antes de volver. Si la línea creó el archivo (o su directorio),
+ * también se fuerza el directorio que lo contiene: si no, un corte de energía podría perder el
+ * archivo entero aunque su contenido estuviera en disco (D-040).
  */
 public final class OperationJournal {
 
     private final Path file;
     private final JsonMapper json;
+    private final DirectorySync directorySync;
 
     public OperationJournal(Path file) {
+        this(file, DirectorySync.FORCE);
+    }
+
+    OperationJournal(Path file, DirectorySync directorySync) {
         this.file = file;
         this.json = JsonMapper.builder().build();
+        this.directorySync = directorySync;
     }
 
     /** Agrega la entrada como una línea y la lleva a disco antes de volver. */
     public void append(JournalEntry entry) {
         byte[] line = (json.writeValueAsString(entry.asJsonObject()) + "\n").getBytes(StandardCharsets.UTF_8);
         try {
-            Files.createDirectories(file.getParent());
+            Path directory = file.getParent();
+            boolean newDirectory = !Files.isDirectory(directory);
+            boolean newFile = newDirectory || !Files.exists(file);
+            Files.createDirectories(directory);
             try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
                     StandardOpenOption.APPEND)) {
                 ByteBuffer bytes = ByteBuffer.wrap(line);
@@ -38,6 +53,12 @@ public final class OperationJournal {
                     channel.write(bytes);
                 }
                 channel.force(true);
+            }
+            if (newFile) {
+                directorySync.sync(directory);
+            }
+            if (newDirectory) {
+                directorySync.sync(directory.getParent());
             }
         } catch (IOException e) {
             throw new UncheckedIOException("No se pudo escribir la bitácora " + file + ": " + e.getMessage(), e);

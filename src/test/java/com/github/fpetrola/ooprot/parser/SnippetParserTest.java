@@ -8,6 +8,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
 import com.github.fpetrola.ooprot.model.TypeName;
 import com.github.fpetrola.ooprot.outcome.OperationId;
@@ -90,6 +91,20 @@ class SnippetParserTest {
         String anidado = "int x = " + "(".repeat(20_000) + "1" + ")".repeat(20_000) + ";";
 
         assertInvalidInput(() -> parser.body("body", anidado), "body");
+    }
+
+    @Test
+    void aceptaUnNombreDePaqueteCalificado() {
+        assertThat(parser.packageName("package", "com.empresa.proyecto.domain"))
+                .isEqualTo(new PackageName("com.empresa.proyecto.domain"));
+    }
+
+    @Test
+    void rechazaUnNombreDePaqueteInvalidoOConEscapesUnicode() {
+        assertInvalidInput(() -> parser.packageName("package", "com..domain"), "package");
+        assertInvalidInput(() -> parser.packageName("package", "com.empresa/domain"), "package");
+        assertInvalidInput(() -> parser.packageName("package", "com.\\u0061.domain"), "package");
+        assertInvalidInput(() -> parser.packageName("package", "com.empresa\n"), "package");
     }
 
     @Test

@@ -4,8 +4,10 @@ import java.util.Map;
 import java.util.function.Function;
 
 import com.github.fpetrola.ooprot.model.ClassName;
+import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
@@ -69,6 +71,12 @@ public final class SnippetParser {
                 "un nombre de clase simple, sin paquete, que empiece con mayúscula (por ejemplo Carrito)");
     }
 
+    public PackageName packageName(String argument, String text) {
+        rejectUnicodeEscapes(argument, text);
+        return valueObject(argument, text, PackageName::new,
+                "un nombre de paquete calificado (por ejemplo com.empresa.proyecto.domain)");
+    }
+
     private <N extends Node> N parse(String argument, String original, ParseStart<N> start, String source,
             String expected) {
         ParseResult<N> result;
@@ -94,7 +102,7 @@ public final class SnippetParser {
 
     private static void rejectUnicodeEscapes(String argument, String text) {
         new UnicodeEscapes(text).firstPosition().ifPresent(position -> {
-            throw new RejectedException(Rejection.of(Rejection.INVALID_INPUT,
+            throw new RejectedException(Rejection.of(RuleId.INVALID_INPUT,
                             "El argumento '" + argument + "' contiene un escape Unicode (\\u...) en la posición "
                                     + position + ". No se aceptan: javac los traduce antes de leer el código y"
                                     + " cambiarían el significado del fragmento.")
@@ -106,7 +114,7 @@ public final class SnippetParser {
     }
 
     private static RejectedException invalid(String argument, String text, String expected, String problem) {
-        return new RejectedException(Rejection.of(Rejection.INVALID_INPUT,
+        return new RejectedException(Rejection.of(RuleId.INVALID_INPUT,
                         "El argumento '" + argument + "' no es " + expected + ": " + firstLine(problem))
                 .withEvidence(Map.of("argument", argument, "value", shown(text)))
                 .requiring("Reenviar la operación con '" + argument + "' como " + expected + ".")

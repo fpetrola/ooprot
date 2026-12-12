@@ -11,6 +11,11 @@ public interface Operation {
 
     <T> T describeOn(OperationDescriber<T> describer);
 
+    /** Si esta operación y la otra responden al mismo nombre (el catálogo no admite dos así). */
+    default boolean sharesNameWith(Operation other) {
+        return describeOn((name, description, parameters) -> other.answersTo(name));
+    }
+
     /** Ejecuta la operación sobre el proyecto gobernado con los argumentos del agente. */
     Outcome execute(Workspace workspace, OperationRequest request);
 }

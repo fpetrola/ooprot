@@ -24,7 +24,7 @@ public final class PipelinedOperation<I> implements Operation {
 
     @Override
     public boolean answersTo(OperationId name) {
-        return write.describeOn((operationName, description, parameters) -> operationName).equals(name);
+        return write.answersTo(name);
     }
 
     @Override

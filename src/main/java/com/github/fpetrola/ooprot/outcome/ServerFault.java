@@ -13,8 +13,6 @@ import java.util.UUID;
  */
 public final class ServerFault implements Outcome {
 
-    private static final String RULE = "INTERNAL_ERROR";
-
     private final OperationId operation;
     private final UUID executionId;
     private final String detail;
@@ -43,7 +41,7 @@ public final class ServerFault implements Outcome {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("op", operation.toString());
         response.put("status", "error");
-        response.put("rule", RULE);
+        response.put("rule", RuleId.INTERNAL_ERROR.toString());
         response.put("reason", "Falla interna del servidor; no se escribió nada. El detalle quedó "
                 + detailDestination + " con opId " + executionId + ".");
         response.put("opId", executionId.toString());

@@ -10,7 +10,6 @@ import java.io.InputStreamReader;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.PrintStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -23,12 +22,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.github.fpetrola.ooprot.fixture.ArbolDeArchivos;
 import com.github.fpetrola.ooprot.operation.Operation;
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
 import com.github.fpetrola.ooprot.operation.OperationDescriber;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.operation.ParameterSpec;
 import com.github.fpetrola.ooprot.operation.query.DescribeModel;
+import com.github.fpetrola.ooprot.operation.query.ReadSource;
+import com.github.fpetrola.ooprot.operation.query.Smells;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.Outcome;
 import com.github.fpetrola.ooprot.workspace.Workspace;
@@ -67,7 +69,7 @@ class ServidorPorStdioTest {
         PipedOutputStream servidorEscribe = new PipedOutputStream(salidaDelServidor);
         desdeElServidor = new BufferedReader(new InputStreamReader(salidaDelServidor, StandardCharsets.UTF_8));
 
-        OperationCatalog catalogo = new OperationCatalog(List.of(new DescribeModel(),
+        OperationCatalog catalogo = new OperationCatalog(List.of(new DescribeModel(), new ReadSource(), new Smells(List.of()),
                 new OperacionQueFalla("romperse", new IllegalStateException("falla de prueba")),
                 new OperacionQueFalla("desbordarse", new StackOverflowError("pila agotada de prueba"))));
         McpServerBootstrap bootstrap = new McpServerBootstrap(catalogo, Workspace.at(workspace));
@@ -104,6 +106,34 @@ class ServidorPorStdioTest {
             assertThat(herramienta.path("inputSchema").path("type").asString()).isEqualTo("object");
             assertThat(herramienta.path("inputSchema").path("properties").path("package").path("type").asString())
                     .isEqualTo("string");
+        });
+    }
+
+    @Test
+    void toolsListIncluyeReadSourceYSmellsConLaClaseObligatoria() {
+        assertTimeoutPreemptively(LIMITE, () -> {
+            inicializar();
+
+            JsonNode herramientas = pedir(2, "tools/list", Map.of()).path("result").path("tools");
+
+            for (String nombre : List.of("readSource", "smells")) {
+                JsonNode herramienta = herramientaLlamada(herramientas, nombre);
+                assertThat(herramienta.path("inputSchema").path("required").get(0).asString()).isEqualTo("class");
+            }
+        });
+    }
+
+    @Test
+    void readSourceDeUnaClaseQueNoEstaSeRechazaComoErrorDeHerramienta() {
+        assertTimeoutPreemptively(LIMITE, () -> {
+            inicializar();
+
+            JsonNode resultado = pedir(3, "tools/call", Map.of("name", "readSource", "arguments", Map.of("class", "Libro")))
+                    .path("result");
+
+            assertThat(resultado.path("isError").asBoolean()).isTrue();
+            assertThat(resultado.path("structuredContent").path("status").asString()).isEqualTo("rejected");
+            assertThat(resultado.path("structuredContent").path("rule").asString()).isEqualTo("INVALID_INPUT");
         });
     }
 
@@ -206,6 +236,7 @@ class ServidorPorStdioTest {
     void unaExcepcionDeLaOperacionSeRespondeComoErrorInternoSinEscribirNada() {
         assertTimeoutPreemptively(LIMITE, () -> {
             inicializar();
+            ArbolDeArchivos antes = ArbolDeArchivos.de(workspace);
 
             JsonNode respuesta = pedir(3, "tools/call", Map.of("name", "romperse", "arguments", Map.of()));
 
@@ -219,9 +250,7 @@ class ServidorPorStdioTest {
             assertThat(resultado.path("structuredContent").path("opId").asString()).isNotBlank();
             assertThat(json.readTree(resultado.path("content").get(0).path("text").asString()))
                     .isEqualTo(resultado.path("structuredContent"));
-            try (var archivos = Files.list(workspace)) {
-                assertThat(archivos).isEmpty();
-            }
+            assertThat(ArbolDeArchivos.de(workspace)).isEqualTo(antes);
         });
     }
 
