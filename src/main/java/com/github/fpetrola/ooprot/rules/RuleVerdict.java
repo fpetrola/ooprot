@@ -1,0 +1,133 @@
+package com.github.fpetrola.ooprot.rules;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+
+import com.github.fpetrola.ooprot.metrics.UnresolvedSymbolException;
+import com.github.fpetrola.ooprot.outcome.RejectedException;
+import com.github.fpetrola.ooprot.outcome.Rejection;
+
+/**
+ * Lo que dicen las reglas (y, en una escritura, las métricas) sobre una foto: las violaciones
+ * encontradas y, si el analizador no pudo resolver algún símbolo, el primero que no resolvió. Decide
+ * según D-042: en una consulta, un símbolo sin resolver es {@code UNRESOLVED_TYPE} con un
+ * {@code required} neutro; en la foto resultante de una escritura, el veredicto espera a javac (si no
+ * compila, manda {@code COMPILE_FAILED}; si compila, las violaciones encontradas más
+ * {@code UNRESOLVED_TYPE/ANALYZER_LIMIT}). Inmutable.
+ */
+public final class RuleVerdict {
+
+    private static final RuleVerdict CLEAN = new RuleVerdict(List.of(), Optional.empty());
+
+    private final List<Violation> violations;
+    private final Optional<UnresolvedSymbolException> unresolved;
+
+    private RuleVerdict(List<Violation> violations, Optional<UnresolvedSymbolException> unresolved) {
+        this.violations = List.copyOf(violations);
+        this.unresolved = unresolved;
+    }
+
+    public static RuleVerdict clean() {
+        return CLEAN;
+    }
+
+    /** Los veredictos de varias clases, en orden. */
+    public static RuleVerdict combining(Collection<RuleVerdict> verdicts) {
+        return verdicts.stream().reduce(CLEAN, RuleVerdict::plus);
+    }
+
+    public RuleVerdict plus(RuleVerdict other) {
+        List<Violation> joined = new ArrayList<>(violations);
+        joined.addAll(other.violations);
+        return new RuleVerdict(joined, unresolved.or(() -> other.unresolved));
+    }
+
+    RuleVerdict with(List<Violation> found) {
+        return plus(new RuleVerdict(found, Optional.empty()));
+    }
+
+    /** El mismo veredicto con un símbolo que no se pudo resolver (se conserva el primero). */
+    public RuleVerdict unresolvedAt(UnresolvedSymbolException e) {
+        return new RuleVerdict(violations, unresolved.or(() -> Optional.of(e)));
+    }
+
+    /**
+     * Lo que este veredicto agrega respecto de uno anterior de la misma clase: las violaciones que no
+     * estaban (misma regla, subcódigo y miembro) y el símbolo sin resolver solo si antes resolvía todo.
+     * Es lo que una escritura introduce en una clase que no tocó (D-051).
+     */
+    public RuleVerdict introducedSince(RuleVerdict earlier) {
+        return new RuleVerdict(violations.stream()
+                .filter(violation -> earlier.violations.stream().noneMatch(violation::sameFindingAs)).toList(),
+                earlier.unresolved.isPresent() ? Optional.empty() : unresolved);
+    }
+
+    /** Solo las violaciones sobre una clase (nombre calificado). */
+    public RuleVerdict about(String qualifiedClass) {
+        return aboutAny(List.of(qualifiedClass));
+    }
+
+    /** Solo las violaciones sobre alguna de esas clases (nombres calificados). */
+    public RuleVerdict aboutAny(Collection<String> qualifiedClasses) {
+        return new RuleVerdict(violations.stream()
+                .filter(violation -> qualifiedClasses.stream().anyMatch(violation::concerns)).toList(), unresolved);
+    }
+
+    /**
+     * Para una consulta: cada violación convertida con {@code finding}, en orden. Si un símbolo no se
+     * resolvió, {@code UNRESOLVED_TYPE} con un {@code required} neutro.
+     */
+    public <T> List<T> findings(Function<Violation, T> finding) {
+        unresolved.ifPresent(e -> {
+            throw e.asQueryRejection();
+        });
+        return violations.stream().map(finding).toList();
+    }
+
+    /**
+     * Antes de compilar: si todo resolvió y alguna violación bloquea, rechaza con todas (también las que
+     * no bloquean, que viajan en {@code violations[]}). Si algo no
+     * resolvió, no decide todavía: espera a javac ({@link #enforceAfterCompiling()}).
+     */
+    public void enforceBeforeCompiling() {
+        if (unresolved.isEmpty()) {
+            rejectBlocking(List.of());
+        }
+    }
+
+    /**
+     * Con la foto resultante ya compilada sin errores: rechaza con las violaciones que bloquean y, si
+     * algo no resolvió, con {@code UNRESOLVED_TYPE/ANALYZER_LIMIT} al final (falla cerrado, D-042).
+     */
+    public void enforceAfterCompiling() {
+        rejectBlocking(unresolved.map(e -> List.of(e.asAnalyzerLimit())).orElse(List.of()));
+    }
+
+    /**
+     * Antes de escribir: si quedó un símbolo sin resolver es porque nadie compiló la foto resultante;
+     * no se escribe (el fallar cerrado no depende de que exista la etapa de compilación).
+     */
+    public void requireResolved() {
+        unresolved.ifPresent(e -> {
+            throw e.asRejection();
+        });
+    }
+
+    /** Si alguna violación bloquea (o hay un rechazo al final), rechaza con todas, en orden, y el final. */
+    private void rejectBlocking(List<Rejection> trailing) {
+        if (violations.stream().noneMatch(Violation::blocks) && trailing.isEmpty()) {
+            return;
+        }
+        List<Rejection> rejections = new ArrayList<>(violations.stream().map(Violation::asRejection).toList());
+        rejections.addAll(trailing);
+        throw new RejectedException(rejections);
+    }
+
+    @Override
+    public String toString() {
+        return violations + unresolved.map(e -> " sin resolver: " + e.getMessage()).orElse("");
+    }
+}

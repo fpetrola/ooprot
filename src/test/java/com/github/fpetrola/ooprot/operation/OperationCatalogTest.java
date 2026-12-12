@@ -8,15 +8,17 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.operation.query.DescribeModel;
 import com.github.fpetrola.ooprot.operation.query.ReadSource;
 import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.rules.Profile;
 
 class OperationCatalogTest {
 
     private static final OperationId DESCRIBE_MODEL = new OperationId("describeModel");
 
-    private final OperationCatalog catalogo = OperationCatalog.standard();
+    private final OperationCatalog catalogo = OperationCatalog.standard(Profile.DOMAIN.rulesWith(RuleSettings.defaults()));
 
     @Test
     void conoceDescribeModel() {

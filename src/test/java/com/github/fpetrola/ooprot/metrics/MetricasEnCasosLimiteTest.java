@@ -242,7 +242,8 @@ class MetricasEnCasosLimiteTest {
                 }
                 """));
 
-        assertThat(metodo(foto, "Anonima", "valor/0")).containsEntry("atfd", 0).containsEntry("cyclo", 1);
+        // E-038: el método de la clase anónima es código de valor() (1 + 1 por el método anónimo)
+        assertThat(metodo(foto, "Anonima", "valor/0")).containsEntry("atfd", 0).containsEntry("cyclo", 2);
     }
 
     /**
@@ -253,7 +254,6 @@ class MetricasEnCasosLimiteTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "return Stream.of(new Reg(1, 2)).reduce(new Reg(0, 0), (a, b) -> new Reg(a.x() + b.x(), a.y())).y();",
-        "return rs.stream().sorted(Comparator.comparing(Reg::x).thenComparing(Reg::y)).findFirst().map(Reg::x).orElse(0);",
         "return rs.stream().map(r -> Map.entry(r.x(), r)).filter(e -> e.getValue().y() > 0).mapToInt(e -> e.getKey()).sum();"
     })
     void laInferenciaQueElSolverNoCompletaFallaCerrado(String cuerpo) {
@@ -276,6 +276,92 @@ class MetricasEnCasosLimiteTest {
                 .isInstanceOf(UnresolvedSymbolException.class);
     }
 
+    // --- Revisión de la Fase 3: lo que el solver no infiere se deduce por el receptor (Invocation, StaticType) ---
+
+    private static final String DINERO = """
+            package com.empresa.proyecto.domain;
+
+            public record Dinero(int monto) {
+                public static Dinero cero() {
+                    return new Dinero(0);
+                }
+
+                public Dinero sumar(Dinero otro) {
+                    return new Dinero(monto + otro.monto);
+                }
+
+                public Dinero por(int veces) {
+                    return new Dinero(monto * veces);
+                }
+            }
+            """;
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "return ds.stream().reduce(Dinero.cero(), Dinero::sumar);",
+        "Map<String, Dinero> m = new HashMap<>(); m.merge(\"k\", d, Dinero::sumar); return d;",
+        "Map<String, List<Dinero>> m = new HashMap<>(); m.computeIfAbsent(\"k\", l -> new ArrayList<>()).add(d); return d;"
+    })
+    void lasReferenciasYCadenasQueElSolverNoInfiereSeDeducenPorElReceptor(String cuerpo) {
+        DomainSnapshot foto = dominio(Map.of("Dinero.java", DINERO, "Suma.java", """
+                package com.empresa.proyecto.domain;
+
+                import java.util.ArrayList;
+                import java.util.HashMap;
+                import java.util.List;
+                import java.util.Map;
+
+                public class Suma {
+                    public Dinero sumar(List<Dinero> ds, Dinero d) {
+                        %s
+                    }
+                }
+                """.formatted(cuerpo)));
+
+        assertThat(metodo(foto, "Suma", "sumar/2")).containsEntry("atfd", 0);
+    }
+
+    @Test
+    void unaReferenciaAAccesoresImplicitosEnUnComparadorSeDeduce() {
+        DomainSnapshot foto = dominio(Map.of("Reg.java", REG, "Orden.java", """
+                package com.empresa.proyecto.domain;
+
+                import java.util.Comparator;
+                import java.util.List;
+
+                public class Orden {
+                    public int medir(List<Reg> rs) {
+                        return rs.stream().sorted(Comparator.comparing(Reg::x).thenComparing(Reg::y)).findFirst().map(Reg::x).orElse(0);
+                    }
+                }
+                """));
+
+        assertThat(metodo(foto, "Orden", "medir/1")).containsEntry("atfd", 2);
+    }
+
+    @Test
+    void superEnElCuerpoDeUnaConstanteDeEnumSeResuelveEnElEnum() {
+        DomainSnapshot foto = dominio(Map.of("Dinero.java", DINERO, "Recargo.java", """
+                package com.empresa.proyecto.domain;
+
+                public enum Recargo {
+                    NORMAL,
+                    DOBLE {
+                        @Override
+                        public Dinero aplicarA(Dinero precio) {
+                            return super.aplicarA(precio).por(2);
+                        }
+                    };
+
+                    public Dinero aplicarA(Dinero precio) {
+                        return precio;
+                    }
+                }
+                """));
+
+        assertThat(miembros(foto, "Recargo")).contains("aplicarA/1", "DOBLE.aplicarA/1");
+    }
+
     @Test
     void unTipoInexistenteSigueFallandoCerrado() {
         DomainSnapshot foto = dominio(Map.of("Roto.java", """
@@ -290,6 +376,233 @@ class MetricasEnCasosLimiteTest {
 
         assertThatThrownBy(() -> foto.inspect(new ClassName("Roto"), calculadora::measure))
                 .isInstanceOf(UnresolvedSymbolException.class);
+    }
+
+    // --- Fase 3: variables de patrón fuera de un if con && (D-036) ---
+
+    private static final String CON_OTRO = """
+            package com.empresa.proyecto.domain;
+
+            public class ConOtro {
+                public Dato otro;
+                public int c;
+
+                public ConOtro() {
+                }
+            }
+            """;
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "return o instanceof ConOtro d ? d.c : 0;",
+        "int suma = 0; while (o instanceof ConOtro d && suma < d.c) { suma++; } return suma;",
+        "if (!(o instanceof ConOtro d)) { return 0; } return d.c;",
+        "if (!(o instanceof ConOtro d)) return 0; return d.c;"
+    })
+    void unaVariableDePatronDeInstanceofFueraDeUnIfConYSeResuelve(String cuerpo) {
+        DomainSnapshot foto = dominio(Map.of("Dato.java", DATO, "ConOtro.java", CON_OTRO, "Mirador.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Mirador {
+                    public int mirar(Object o) {
+                        %s
+                    }
+                }
+                """.formatted(cuerpo)));
+
+        assertThat(metodo(foto, "Mirador", "mirar/1")).containsEntry("atfd", 1)
+                .containsEntry("foreignData", List.of(Map.of("class", DOMINIO + "ConOtro", "attribute", "c")));
+    }
+
+    @Test
+    void unaCadenaSobreUnaVariableDePatronDeSwitchSeResuelve() {
+        DomainSnapshot foto = dominio(Map.of("Dato.java", DATO, "ConOtro.java", CON_OTRO, "Mirador.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Mirador {
+                    public int mirar(Object o) {
+                        return switch (o) {
+                            case ConOtro d -> d.otro.a;
+                            default -> 0;
+                        };
+                    }
+                }
+                """));
+
+        assertThat(metodo(foto, "Mirador", "mirar/1")).containsEntry("atfd", 2);
+    }
+
+    @Test
+    void varDentroDeUnPatronDeRecordSeResuelve() {
+        DomainSnapshot foto = dominio(Map.of("Reg.java", REG, "Mirador.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Mirador {
+                    public int mirar(Object o) {
+                        if (o instanceof Reg(var x, var y)) {
+                            return x + y;
+                        }
+                        return 0;
+                    }
+                }
+                """));
+
+        assertThat(metodo(foto, "Mirador", "mirar/1")).containsEntry("atfd", 2);
+    }
+
+    @Test
+    void unIndiceDespuesDelCloneDeUnArregloNoEsUnDato() {
+        DomainSnapshot foto = dominio(Map.of("Arreglos.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Arreglos {
+                    public int primero(int[] xs) {
+                        return xs.clone()[0];
+                    }
+                }
+                """));
+
+        assertThat(metodo(foto, "Arreglos", "primero/1")).containsEntry("atfd", 0);
+    }
+
+    /** D-036: un patrón de record lee cada componente que deconstruye, aunque la variable ligada no se use. */
+    @Test
+    void unPatronDeRecordCuentaElComponenteAunqueNoSeUseLaVariable() {
+        DomainSnapshot foto = dominio(Map.of("Reg.java", REG, "Mirador.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Mirador {
+                    public int mirar(Object o) {
+                        return switch (o) {
+                            case Reg(int x, var _) -> x;
+                            default -> 0;
+                        };
+                    }
+                }
+                """));
+
+        assertThat(metodo(foto, "Mirador", "mirar/1")).containsEntry("atfd", 2);
+    }
+
+    // --- Fase 3: E-038 y E-039, todo el código del archivo se atribuye a su clase (D-036) ---
+
+    @Test
+    void elCodigoDeUnaClaseAnonimaEsCodigoDelMetodoQueLaContiene() {
+        DomainSnapshot foto = dominio(Map.of("Dato.java", DATO, "Ordenador.java", """
+                package com.empresa.proyecto.domain;
+
+                import java.util.Comparator;
+
+                public class Ordenador {
+                    private int pivote;
+
+                    public Comparator<Dato> comparador() {
+                        return new Comparator<>() {
+                            private int veces;
+
+                            public int compare(Dato uno, Dato otro) {
+                                veces++;
+                                return uno.a > otro.b && pivote > 0 ? 1 : 0;
+                            }
+                        };
+                    }
+                }
+                """));
+
+        // 1 + método anónimo (1) + && (1) + ternario (1); datos ajenos Dato.a y Dato.b; veces y pivote no son ajenos
+        assertThat(metodo(foto, "Ordenador", "comparador/0")).containsEntry("cyclo", 4).containsEntry("atfd", 2)
+                .containsEntry("fdp", 1);
+        assertThat(deClase(foto, "Ordenador")).containsEntry("wmc", 4).containsEntry("atfd", 2);
+    }
+
+    @Test
+    void elCodigoDeUnaClaseLocalEsCodigoDelMetodoQueLaContiene() {
+        DomainSnapshot foto = dominio(Map.of("Dato.java", DATO, "Local.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Local {
+                    public int calcular(Dato dato) {
+                        class Ayuda {
+                            int doble() {
+                                return dato.a > 0 ? dato.a * 2 : 0;
+                            }
+                        }
+                        return new Ayuda().doble();
+                    }
+                }
+                """));
+
+        assertThat(metodo(foto, "Local", "calcular/1")).containsEntry("cyclo", 3).containsEntry("atfd", 1);
+    }
+
+    @Test
+    void elCodigoDeUnaClaseAnidadaSeMideEnLaClaseQueLaContiene() {
+        DomainSnapshot foto = dominio(Map.of("Dato.java", DATO, "Externa.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Externa {
+                    private int propio;
+
+                    public int propio() {
+                        return propio;
+                    }
+
+                    static class Interna {
+                        private int suyo;
+
+                        int envidia(Dato dato, Externa externa) {
+                            return dato.a + dato.b > suyo ? externa.propio : 0;
+                        }
+                    }
+                }
+                """));
+
+        assertThat(miembros(foto, "Externa")).containsExactly("propio/0", "Interna.envidia/2");
+        assertThat(metodo(foto, "Externa", "Interna.envidia/2")).containsEntry("cyclo", 2).containsEntry("atfd", 2);
+        assertThat(deClase(foto, "Externa")).containsEntry("wmc", 3).containsEntry("atfd", 2)
+                .containsEntry("woc", 0.0);
+    }
+
+    @Test
+    void laLogicaEnUnInicializadorDeCampoCuentaEnLaClase() {
+        DomainSnapshot foto = dominio(Map.of("Dato.java", DATO, "Funciones.java", """
+                package com.empresa.proyecto.domain;
+
+                import java.util.function.Function;
+
+                public class Funciones {
+                    private final Function<Dato, Integer> total = dato -> dato.a > 0 ? dato.a + dato.b : 0;
+                    private final int simple = 3;
+                }
+                """));
+
+        // la lambda (1) y el ternario (1); un inicializador sin decisiones no suma
+        assertThat(deClase(foto, "Funciones")).containsEntry("wmc", 2).containsEntry("atfd", 2);
+    }
+
+    @Test
+    void unBloqueDeInicializacionCuentaComoUnConstructor() {
+        DomainSnapshot foto = dominio(Map.of("Dato.java", DATO, "Bloque.java", """
+                package com.empresa.proyecto.domain;
+
+                public class Bloque {
+                    private static final Dato DATO = new Dato();
+                    private int valor;
+
+                    {
+                        if (DATO.a > 0) {
+                            valor = DATO.b;
+                        }
+                    }
+
+                    static {
+                        DATO.a = 1;
+                    }
+                }
+                """));
+
+        // bloque de instancia: 1 + if; bloque estático: 1
+        assertThat(deClase(foto, "Bloque")).containsEntry("wmc", 3).containsEntry("atfd", 2);
     }
 
     // --- Punto 5: sobrecargas de igual aridad ---

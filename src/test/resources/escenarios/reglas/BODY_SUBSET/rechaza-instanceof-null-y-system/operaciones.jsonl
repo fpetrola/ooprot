@@ -1,0 +1,3 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero cobrar(Object medio, Dinero monto) { if (medio instanceof Carrito) { return monto; } return monto; }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero cobrar(Carrito carrito) { return null; }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero cobrar(Carrito carrito, Dinero inicial) { System.out.println(inicial); return inicial; }"}}

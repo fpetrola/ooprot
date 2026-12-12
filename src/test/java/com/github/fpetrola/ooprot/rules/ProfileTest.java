@@ -1,0 +1,54 @@
+package com.github.fpetrola.ooprot.rules;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import com.github.fpetrola.ooprot.config.RuleSettings;
+
+/** El perfil de dominio trae las reglas de la Fase 3, cada una con su ficha completa (plan, §5.6). */
+class ProfileTest {
+
+    private final List<Map<String, Object>> fichas = fichasDelPerfil();
+
+    @Test
+    void elPerfilDeDominioTraeLasReglasBase() {
+        assertThat(fichas).extracting(ficha -> ficha.get("id")).containsExactly("NAMING", "RESERVED_SELECTOR",
+                "PRIMITIVE_COLLABORATOR", "EMPTY_VALUE_OBJECT", "BODY_SUBSET", "LAW_OF_DEMETER", "NAMING");
+    }
+
+    @Test
+    void cadaReglaDeclaraAlcanceSeveridadTipoDescripcionYEvasionMasBarata() {
+        assertThat(fichas).allSatisfy(ficha -> {
+            assertThat(ficha).containsKeys("id", "description", "scope", "severity", "kind", "cheapestEvasion");
+            assertThat(ficha.get("scope")).isIn("method", "class", "model");
+            assertThat(ficha.get("severity")).isIn("error", "warning", "human_review");
+            assertThat(ficha.get("kind")).isIn("deterministic", "heuristic");
+            assertThat((String) ficha.get("cheapestEvasion")).isNotBlank();
+        });
+    }
+
+    @Test
+    void cadaReglaBaseCitaSuEvasionEnElCatalogo() {
+        assertThat(fichas.subList(0, 6)).allSatisfy(ficha ->
+                assertThat((String) ficha.get("cheapestEvasion")).matches("E-0\\d\\d: .*"));
+    }
+
+    @Test
+    void lasReglasBaseSonDeterministasYBloquean() {
+        assertThat(fichas).allSatisfy(ficha -> {
+            assertThat(ficha.get("kind")).isEqualTo("deterministic");
+            assertThat(ficha.get("severity")).isEqualTo("error");
+        });
+    }
+
+    private static List<Map<String, Object>> fichasDelPerfil() {
+        List<Map<String, Object>> fichas = new ArrayList<>();
+        Profile.DOMAIN.rulesWith(RuleSettings.defaults()).forEachRule(regla -> fichas.add(regla.description().asJsonObject()));
+        return fichas;
+    }
+}

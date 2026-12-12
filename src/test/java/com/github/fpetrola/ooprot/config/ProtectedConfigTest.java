@@ -94,6 +94,61 @@ class ProtectedConfigTest {
                 .hasMessageContaining("config.json");
     }
 
+    // --- Fase 3: léxicos, umbrales y listas blancas de las reglas (perfil por defecto embebido) ---
+
+    @Test
+    void sinArchivoLasReglasTienenLexicosEnEspanolEIngles() {
+        RuleSettings reglas = ProtectedConfig.readFrom(raiz).ruleSettings();
+
+        assertThat(reglas.forbiddenNameSuffixes()).contains("Service", "Manager", "Helper", "Util", "Handler", "Processor",
+                "Controller", "Data", "Info", "DTO", "Impl", "Gestor", "Manejador");
+        assertThat(reglas.forbiddenNamePrefixes()).contains("Servicio", "Gestor", "Ayudante", "Datos");
+        assertThat(reglas.responsibilityConnectors()).contains("y además", "también", "and also", "as well as");
+        assertThat(reglas.maxResponsibilityWords()).isEqualTo(25);
+        assertThat(reglas.reservedSelectorPrefixes()).containsExactly("get", "set", "is", "obtener", "establecer");
+        assertThat(reglas.reservedSelectorNames()).containsExactly("equals", "hashCode", "toString");
+        assertThat(reglas.primitiveTypes()).contains("java.lang.String", "java.lang.Object", "java.lang.Long",
+                "java.math.BigDecimal");
+        assertThat(reglas.fluentTypes()).contains("java.util.stream.*", "java.math.BigDecimal", "java.util.Optional",
+                "java.util.Collection", "java.util.Map");
+        assertThat(reglas.staticCallWhitelist()).contains("java.util.List", "java.util.stream.*", "java.lang.Math")
+                .doesNotContain("java.lang.System", "java.lang.Thread", "java.lang.Class");
+    }
+
+    @Test
+    void unaListaDeLaConfigReemplazaALaDelPerfilYLasDemasQuedanPorDefecto() throws IOException {
+        escribirConfig("""
+                {"rules": {"naming": {"forbiddenSuffixes": ["Coordinador"], "maxResponsibilityWords": 12},
+                           "reservedSelectors": {"prefixes": ["get"]}}}""");
+
+        RuleSettings reglas = ProtectedConfig.readFrom(raiz).ruleSettings();
+
+        assertThat(reglas.forbiddenNameSuffixes()).containsExactly("Coordinador");
+        assertThat(reglas.maxResponsibilityWords()).isEqualTo(12);
+        assertThat(reglas.reservedSelectorPrefixes()).containsExactly("get");
+        assertThat(reglas.reservedSelectorNames()).containsExactly("equals", "hashCode", "toString");
+        assertThat(reglas.forbiddenNamePrefixes()).contains("Servicio");
+    }
+
+    @Test
+    void rechazaUnaSeccionDeReglasMalFormada() throws IOException {
+        escribirConfig("{\"rules\": {\"naming\": {\"forbiddenSuffixes\": \"Service\"}}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules.naming.forbiddenSuffixes");
+
+        escribirConfig("{\"rules\": {\"naming\": {\"forbiddenSuffixes\": [3]}}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules.naming.forbiddenSuffixes");
+
+        escribirConfig("{\"rules\": {\"naming\": {\"maxResponsibilityWords\": 0}}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules.naming.maxResponsibilityWords");
+
+        escribirConfig("{\"rules\": []}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules");
+    }
+
     private void escribirConfig(String contenido) throws IOException {
         Files.createDirectories(raiz.resolve(".oop-protocol"));
         Files.writeString(raiz.resolve(".oop-protocol/config.json"), contenido);

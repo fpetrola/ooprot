@@ -1,0 +1,2 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Carrito", "member": "public Catalogo getCatalogo() { return catalogo; }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Carrito", "member": "public String toString() { return \"carrito\"; }"}}

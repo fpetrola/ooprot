@@ -1,0 +1,2 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero precio(Carrito carrito, Libro libro) { return carrito.catalogo().precioDe(libro); }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero precio(Carrito carrito, Libro libro) { Catalogo catalogo = carrito.catalogo(); return catalogo.precioDe(libro); }"}}

@@ -10,7 +10,7 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 |---|---|---|
 | [describeModel](#describemodel) | consulta | Fase 0 (mínima: `classes: []`); completa desde la Fase 2 |
 | [readSource](#readsource) | consulta | Fase 2 |
-| [smells](#smells) | consulta | Fase 2 (métricas; hallazgos con las reglas de las Fases 3 y 4) |
+| [smells](#smells) | consulta | Fase 2 (métricas); hallazgos de las reglas base desde la Fase 3; de diseño, Fase 4 |
 | [defineConcept](#defineconcept) | modelado | Fase 4 (planificada) |
 | [defineValueObject](#definevalueobject) | modelado | Fase 4 (planificada) |
 | [addCollaborator](#addcollaborator) | modelado | Fase 4 (planificada) |
@@ -73,6 +73,7 @@ La escritura se aplicó. `isError: false`.
 No se escribió nada. `isError: true` (D-009).
 
 - `rule`, `evidence[]`, `reason`, `required`, `not_valid[]`: los de la violación principal (la primera de severidad `error` en el orden del pipeline).
+- Las reglas (Fase 3, D-047) se evalúan sobre la foto resultante, en las clases que toca la escritura y en las que las mencionan; tocar una clase que ya viola obliga a dejarla bien. Si una regla no puede resolver un símbolo, el veredicto espera a javac: `COMPILE_FAILED` si no compila; si compila, las violaciones encontradas más `UNRESOLVED_TYPE/ANALYZER_LIMIT`.
 - `violations[]`: todas las violaciones, cada una con los mismos campos más `subcode` y `severity`.
 
 ```json
@@ -168,9 +169,21 @@ Lista los problemas de una clase y el refactoring que resuelve cada uno, con las
 - **Entrada**: `class` — string — obligatorio — nombre simple de una clase del paquete de dominio.
 - **Salida**: `ok` con:
   - `class`: nombre calificado;
-  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. **En la Fase 2 no hay reglas activas y la lista va vacía**; las reglas llegan con la Fase 3 y las de diseño (`FEATURE_ENVY`, `GOD_CLASS`, `DATA_CLASS`) con la Fase 4;
+  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. Desde la Fase 3, los de las reglas base del perfil de dominio (`NAMING`, `RESERVED_SELECTOR`, `PRIMITIVE_COLLABORATOR`, `EMPTY_VALUE_OBJECT`, `LAW_OF_DEMETER`, `BODY_SUBSET`; definiciones en D-050, refinadas en D-054 y D-055), uno por violación, en el orden de las reglas; las de diseño (`FEATURE_ENVY`, `GOD_CLASS`, `DATA_CLASS`) llegan con la Fase 4. Los léxicos y listas salen de la sección `rules` de la config protegida (D-048);
   - `metrics` (agregado respecto de `mcp2.md`): `tcc`, `woc`, `wmc`, `atfd` de la clase y `methods[{member, cyclo, atfd, laa, fdp, foreignData[{class, attribute}]}]`, con `member` = `selector/aridad` (o `medir/1(int)` si hay sobrecargas de igual aridad) (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica).
-- **Rechazos típicos**: `INVALID_INPUT` (clase inexistente o fuera del dominio); `UNRESOLVED_TYPE` (la clase usa un símbolo que no se puede resolver).
+- **Rechazos típicos**: `INVALID_INPUT` (clase inexistente o fuera del dominio; `AMBIGUOUS_CLASS_NAME` si el nombre simple está en dos subpaquetes, D-045); `UNRESOLVED_TYPE` (la clase usa un símbolo que el analizador no resuelve; el `required` no afirma si falta un tipo o es un límite del analizador). Un enum o una interfaz local no deja la consulta en error interno: es el hallazgo `BODY_SUBSET/LOCAL_CLASS` (D-052).
+
+Ejemplo de hallazgo (Fase 3, salida real del jar), para un método con `Catalogo catalogo = carrito.catalogo(); return catalogo.precioDe(libro);`:
+
+```json
+{ "smell": "LAW_OF_DEMETER", "subcode": "MESSAGE_TO_STRANGER", "member": "cobrar/3",
+  "evidence": [{ "class": "com.empresa.proyecto.domain.CobroService", "member": "cobrar/3", "line": 10,
+                 "expression": "catalogo.precioDe(libro)" },
+               { "receiver": "catalogo", "receiverType": "com.empresa.proyecto.domain.Catalogo",
+                 "receiverKind": "un objeto que devolvió otro objeto", "message": "precioDe" }],
+  "reason": "El mensaje 'precioDe' va a catalogo (Catalogo), un objeto que devolvió otro objeto: el método conoce la estructura interna de sus colaboradores.",
+  "suggestion": { "refactoring": "defineMessage", "target": "Catalogo", "hint": "El colaborador directo ofrece el mensaje y delega en su Catalogo." } }
+```
 
 Solicitud: `{ "class": "Cajero" }`
 

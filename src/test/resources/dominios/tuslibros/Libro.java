@@ -3,9 +3,9 @@ package com.empresa.proyecto.domain;
 /** Un libro que se puede vender. */
 public class Libro {
 
-    private final String isbn;
+    private final Isbn isbn;
 
-    public Libro(String isbn) {
+    public Libro(Isbn isbn) {
         this.isbn = isbn;
     }
 }

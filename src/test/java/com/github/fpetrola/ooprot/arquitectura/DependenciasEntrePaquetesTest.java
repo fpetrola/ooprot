@@ -46,6 +46,26 @@ class DependenciasEntrePaquetesTest {
                 .noneSatisfy(unidad -> assertThat(unidad.importa(BASE + ".operation")).isTrue());
     }
 
+    /**
+     * D-047: las reglas leen el AST que les entrega la foto ({@code TypeInspector}, {@code ModelInspector}) y
+     * solo conocen {@code model}, {@code metrics} (accesores, símbolos sin resolver), {@code config} (léxicos
+     * y umbrales), {@code outcome} (rechazos) y {@code parser} (estereotipo declarado).
+     */
+    @Test
+    void rulesSoloImportaModelMetricsConfigOutcomeYParserDelServidor() {
+        assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".rules"))
+                .isNotEmpty()
+                .allSatisfy(unidad -> assertThat(unidad.importaDelServidorFueraDe(BASE + ".rules", BASE + ".model",
+                        BASE + ".metrics", BASE + ".config", BASE + ".outcome", BASE + ".parser")).isFalse());
+    }
+
+    @Test
+    void parserNoImportaMetricsNiRules() {
+        assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".parser"))
+                .noneSatisfy(unidad -> assertThat(unidad.importa(BASE + ".metrics") || unidad.importa(BASE + ".rules"))
+                        .isTrue());
+    }
+
     @Test
     void operationNoImportaPipeline() {
         assertThat(UNIDADES).filteredOn(unidad -> unidad.estaEn(BASE + ".operation"))

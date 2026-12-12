@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
+import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.operation.Operation;
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
 import com.github.fpetrola.ooprot.operation.OperationDescriber;
@@ -24,6 +25,7 @@ import com.github.fpetrola.ooprot.outcome.Outcome;
 import com.github.fpetrola.ooprot.pipeline.CrearClaseDePrueba;
 import com.github.fpetrola.ooprot.pipeline.PipelinedOperation;
 import com.github.fpetrola.ooprot.pipeline.WritePipeline;
+import com.github.fpetrola.ooprot.rules.Profile;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
 class ScenarioRunnerTest {
@@ -37,7 +39,7 @@ class ScenarioRunnerTest {
     Path proyecto;
 
     private final ScenarioRunner runner = new ScenarioRunner(new OperationCatalog(List.of(
-            new PipelinedOperation<>(new CrearClaseDePrueba(), new WritePipeline(new InMemoryCompiler())),
+            new PipelinedOperation<>(new CrearClaseDePrueba(), new WritePipeline(new InMemoryCompiler(), Profile.DOMAIN.rulesWith(RuleSettings.defaults()))),
             new ConsultaQueEscribe())));
 
     @BeforeEach

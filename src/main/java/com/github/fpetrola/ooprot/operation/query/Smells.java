@@ -50,12 +50,12 @@ public final class Smells extends QueryOperation<DomainClassArgument> {
         return fields;
     }
 
-    /** Las métricas de la clase; si un símbolo no resuelve, {@code UNRESOLVED_TYPE} (D-002). */
+    /** Las métricas de la clase; si un símbolo no resuelve, {@code UNRESOLVED_TYPE} con un {@code required} neutro. */
     private ClassMetrics measured(DomainClassArgument requested, DomainSnapshot snapshot) {
         try {
             return requested.inspectedIn(snapshot, calculator::measure);
         } catch (UnresolvedSymbolException e) {
-            throw e.asRejection();
+            throw e.asQueryRejection();
         }
     }
 }

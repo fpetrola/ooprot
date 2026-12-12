@@ -1,0 +1,1 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Cajero", "member": "public Dinero cobrar(Carrito carrito, Dinero inicial) { return carrito.total(inicial.sumar(new Dinero(java.math.BigDecimal.valueOf(Math.max(1, 2))))); }"}}

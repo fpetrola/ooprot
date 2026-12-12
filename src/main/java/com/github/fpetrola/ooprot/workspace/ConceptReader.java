@@ -10,8 +10,8 @@ import com.github.fpetrola.ooprot.model.MessageSignature;
 import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Responsibility;
 import com.github.fpetrola.ooprot.model.Selector;
-import com.github.fpetrola.ooprot.model.Stereotype;
 import com.github.fpetrola.ooprot.model.TypeName;
+import com.github.fpetrola.ooprot.parser.DeclaredStereotype;
 import com.github.javaparser.ast.NodeList;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
@@ -41,7 +41,7 @@ final class ConceptReader {
     }
 
     ConceptView view() {
-        return new ConceptView(name, packageName, kind(), stereotype(), responsibility(), extended(), implemented(),
+        return new ConceptView(name, packageName, kind(), new DeclaredStereotype(type).stereotype(), responsibility(), extended(), implemented(),
                 collaborators(), messages());
     }
 
@@ -53,21 +53,6 @@ final class ConceptReader {
             return ConceptView.Kind.ENUM;
         }
         return type instanceof RecordDeclaration ? ConceptView.Kind.RECORD : ConceptView.Kind.INTERFACE;
-    }
-
-    /** Rol: interfaz. Value object: record, enum o clase con estado propio todo final que define {@code equals}. */
-    private Stereotype stereotype() {
-        return switch (kind()) {
-            case INTERFACE -> Stereotype.ROLE;
-            case RECORD, ENUM -> Stereotype.VALUE_OBJECT;
-            case CLASS -> immutableWithValueEquality() ? Stereotype.VALUE_OBJECT : Stereotype.CONCEPT;
-        };
-    }
-
-    private boolean immutableWithValueEquality() {
-        List<FieldDeclaration> state = instanceFields();
-        boolean definesEquals = type.getMethodsBySignature("equals", "Object").stream().findAny().isPresent();
-        return !state.isEmpty() && state.stream().allMatch(FieldDeclaration::isFinal) && definesEquals;
     }
 
     private Responsibility responsibility() {

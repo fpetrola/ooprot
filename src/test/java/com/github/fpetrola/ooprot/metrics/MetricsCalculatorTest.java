@@ -48,14 +48,14 @@ class MetricsCalculatorTest {
 
     @Test
     void wmcSumaLaComplejidadCiclomaticaContandoLambdasTernariosYPrivados() {
-        assertThat(deClase("Complejidad")).containsEntry("wmc", 23);
+        assertThat(deClase("Complejidad")).containsEntry("wmc", 25);
         assertThat(metodo("Complejidad", "signo/0")).containsEntry("cyclo", 3);
         assertThat(metodo("Complejidad", "esPar/0")).containsEntry("cyclo", 3);
         assertThat(metodo("Complejidad", "sumarHasta/0")).containsEntry("cyclo", 4);
         assertThat(metodo("Complejidad", "nombre/0")).containsEntry("cyclo", 4);
         assertThat(metodo("Complejidad", "intentar/0")).containsEntry("cyclo", 3);
         assertThat(metodo("Complejidad", "bucles/0")).containsEntry("cyclo", 4);
-        assertThat(metodo("Complejidad", "conClaseLocal/0")).containsEntry("cyclo", 1);
+        assertThat(metodo("Complejidad", "conClaseLocal/0")).containsEntry("cyclo", 3);
     }
 
     @Test

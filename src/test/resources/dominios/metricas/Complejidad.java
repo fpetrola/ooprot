@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.function.IntUnaryOperator;
 
 /**
- * WMC calculado a mano = 23:
- * constructor 1; signo 3; esPar 3; sumarHasta 4; nombre 4; intentar 3; bucles 4; conClaseLocal 1.
+ * WMC calculado a mano = 25:
+ * constructor 1; signo 3; esPar 3; sumarHasta 4; nombre 4; intentar 3; bucles 4; conClaseLocal 3.
  */
 public class Complejidad {
 
@@ -74,7 +74,7 @@ public class Complejidad {
         }
     }
 
-    // 1: el if de la clase local no es de esta clase
+    // 1 + método de la clase local (1) + su if (1) = 3: la clase local es código de este método (E-038)
     public int conClaseLocal() {
         class Local {
             int f(int x) {

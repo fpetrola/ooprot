@@ -1,7 +1,8 @@
 package com.github.fpetrola.ooprot.metrics;
 
-import java.util.Collections;
+import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -16,23 +17,26 @@ import com.github.javaparser.ast.expr.MethodReferenceExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.RecordPatternExpr;
+import com.github.javaparser.ast.visitor.VoidVisitorWithDefaults;
 import com.github.javaparser.resolution.declarations.ResolvedFieldDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedMethodDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedReferenceTypeDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedValueDeclaration;
 
 /**
- * Los datos que usa el cuerpo de una operación de la clase medida (D-036):
+ * Los datos que usa el código de una operación de la clase medida (D-036):
  * <ul>
  * <li>atributos declarados en la clase usados directamente (con cualquier receptor), para TCC;</li>
- * <li>datos locales: atributos de la clase o de sus ancestros, directos o por accesores, para LAA;</li>
+ * <li>datos locales: atributos de la clase, de sus ancestros o de los tipos que declara adentro
+ *     (anidados, locales, anónimos), directos o por accesores, para LAA;</li>
  * <li>datos ajenos ({@link ForeignDataAccess}): atributos de instancia de otras clases, directos o
  *     por accesores de clases del dominio, para ATFD y FDP;</li>
  * <li>métodos de la propia clase que invoca, para el cierre transitivo de TCC.</li>
  * </ul>
  * Los campos estáticos (constantes) no son datos. Del JDK solo cuentan los accesos directos a campos.
+ * Cada nodo se examina con un visitor que no recorre los hijos (los recorre {@link OperationBody}).
  */
-final class DataAccesses {
+final class DataAccesses extends VoidVisitorWithDefaults<Void> {
 
     private final MeasuredClass measured;
     private final Set<String> declaredAttributes = new LinkedHashSet<>();
@@ -50,96 +54,105 @@ final class DataAccesses {
 
     static DataAccesses in(Node body, MeasuredClass measured) {
         DataAccesses accesses = new DataAccesses(measured);
-        new OperationBody(body).nodes().forEach(accesses::examine);
+        new OperationBody(body).nodes().forEach(node -> node.accept(accesses, null));
         return accesses;
     }
 
-    Set<String> declaredAttributes() {
-        return Collections.unmodifiableSet(declaredAttributes);
+    void addDeclaredAttributesTo(Collection<String> attributes) {
+        attributes.addAll(declaredAttributes);
     }
 
-    Set<MethodDeclaration> ownCalls() {
-        return Collections.unmodifiableSet(ownCalls);
+    void addOwnCallsTo(Collection<MethodDeclaration> methods) {
+        methods.addAll(ownCalls);
     }
 
-    Set<ForeignDataAccess> foreignData() {
-        return Collections.unmodifiableSet(foreignData);
+    void addForeignDataTo(Collection<ForeignDataAccess> accesses) {
+        accesses.addAll(foreignData);
     }
 
-    int localDataCount() {
-        return localData.size();
+    MethodMetrics metricsOf(MemberName member, int cyclomaticComplexity) {
+        return new MethodMetrics(member.toString(), cyclomaticComplexity, foreignData, localData.size());
     }
 
-    private void examine(Node node) {
-        if (node instanceof FieldAccessExpr access) {
-            valueOf(access).ifPresent(value -> recordField(value, access.getNameAsString()));
-        } else if (node instanceof NameExpr name && measured.mayReferToField(name.getNameAsString())) {
-            recordField(measured.resolved(name, name::resolve), name.getNameAsString());
-        } else if (node instanceof MethodCallExpr call) {
-            methodOf(call).ifPresent(this::recordMethod);
-        } else if (node instanceof MethodReferenceExpr reference && !"new".equals(reference.getIdentifier())) {
-            recordMethod(measured.resolved(reference, reference::resolve));
-        } else if (node instanceof RecordPatternExpr pattern) {
-            recordDeconstruction(pattern);
+    @Override
+    public void defaultAction(Node node, Void unused) {
+        // los demás nodos no son accesos a datos
+    }
+
+    @Override
+    public void visit(FieldAccessExpr access, Void unused) {
+        valueOf(access).ifPresent(value -> recordField(access, value, access.getNameAsString()));
+    }
+
+    @Override
+    public void visit(NameExpr name, Void unused) {
+        if (measured.mayReferToField(name.getNameAsString())) {
+            recordField(name, measured.resolved(name, name::resolve), name.getNameAsString());
+        }
+    }
+
+    @Override
+    public void visit(MethodCallExpr call, Void unused) {
+        methodsOf(call).ifPresent(methods -> recordMethods(call, methods));
+    }
+
+    @Override
+    public void visit(MethodReferenceExpr reference, Void unused) {
+        if (!"new".equals(reference.getIdentifier())) {
+            recordMethods(reference, measured.resolved(reference, () -> new Invocation(reference).candidates()));
         }
     }
 
     /**
      * Un patrón de record ({@code case Reg(int x, var y)}) lee los componentes que deconstruye, como
-     * sus accesores implícitos. Solo para records de la foto (del JDK cuentan solo los campos directos).
+     * sus accesores implícitos, aunque la variable ligada no se use. Solo para records de la foto (del
+     * JDK cuentan solo los campos directos).
      */
-    private void recordDeconstruction(RecordPatternExpr pattern) {
+    @Override
+    public void visit(RecordPatternExpr pattern, Void unused) {
         ResolvedReferenceTypeDeclaration type = measured.resolved(pattern, () -> pattern.getType().resolve()
                 .asReferenceType().getTypeDeclaration().orElseThrow());
-        type.toAst().filter(RecordDeclaration.class::isInstance).map(RecordDeclaration.class::cast).ifPresent(record -> {
-            int deconstructed = Math.min(record.getParameters().size(), pattern.getPatternList().size());
-            for (int i = 0; i < deconstructed; i++) {
-                record(type.getQualifiedName(), record.getParameter(i).getNameAsString());
-            }
-        });
+        measured.resolved(pattern, type::toAst).filter(RecordDeclaration.class::isInstance).map(RecordDeclaration.class::cast)
+                .ifPresent(record -> {
+                    int deconstructed = Math.min(record.getParameters().size(), pattern.getPatternList().size());
+                    for (int i = 0; i < deconstructed; i++) {
+                        record(type.getQualifiedName(), record.getParameter(i).getNameAsString());
+                    }
+                });
     }
 
     /**
      * El método que invoca una llamada. No son accesos a datos (y no se resuelven): un método de una
      * clase anónima usada como receptor ni el {@code clone()} de un arreglo.
      */
-    private Optional<ResolvedMethodDeclaration> methodOf(MethodCallExpr call) {
-        if (call.getScope().filter(DataAccesses::isAnonymousClassCreation).isPresent()) {
+    private Optional<List<ResolvedMethodDeclaration>> methodsOf(MethodCallExpr call) {
+        if (call.getScope().filter(DataAccesses::isAnonymousClassCreation).isPresent() || isArrayClone(call)) {
             return Optional.empty();
         }
-        try {
-            return Optional.of(call.resolve());
-        } catch (RuntimeException e) {
-            if (isArrayClone(call)) {
-                return Optional.empty();
-            }
-            return Optional.of(measured.resolved(call, () -> {
-                throw e;
-            }));
-        }
+        return Optional.of(measured.resolved(call, () -> new Invocation(call).candidates()));
     }
 
     /**
-     * Lo que nombra un acceso con punto. Si no resuelve como valor y es una cadena de nombres que es
-     * receptor de otra expresión ({@code java.math} en {@code java.math.BigInteger.ONE}), es un nombre de
-     * paquete o de tipo y no un dato. El {@code length} de un arreglo tampoco es un dato.
+     * Lo que nombra un acceso con punto. Si el solver no lo resuelve, se intenta a través de una variable
+     * de patrón ({@link PatternVariable}). Si tampoco y es una cadena de nombres que es receptor de otra
+     * expresión ({@code java.math} en {@code java.math.BigInteger.ONE}), es un nombre de paquete o de
+     * tipo y no un dato. El {@code length} de un arreglo tampoco es un dato.
      */
     private Optional<ResolvedValueDeclaration> valueOf(FieldAccessExpr access) {
         try {
             return Optional.of(access.resolve());
         } catch (RuntimeException e) {
-            if (isQualifiedNameUsedAsScope(access) || isArrayLength(access)) {
-                return Optional.empty();
+            Optional<ResolvedValueDeclaration> throughPattern = PatternVariable.fieldOf(access, measured);
+            if (throughPattern.isPresent() || isQualifiedNameUsedAsScope(access) || isArrayLength(access)) {
+                return throughPattern;
             }
-            Optional<ResolvedValueDeclaration> throughPattern = SwitchPatternVariable.namedBy(access.getScope())
-                    .flatMap(variable -> variable.field(access.getNameAsString(), measured));
-            return Optional.of(throughPattern.orElseGet(() -> measured.resolved(access, () -> {
+            return Optional.of(measured.resolved(access, () -> {
                 throw e;
-            })));
+            }));
         }
     }
 
-    private void recordField(ResolvedValueDeclaration value, String name) {
+    private void recordField(Node node, ResolvedValueDeclaration value, String name) {
         if (!value.isField()) {
             return;
         }
@@ -147,31 +160,46 @@ final class DataAccesses {
         if (field.isStatic()) {
             return;
         }
-        record(field.declaringType().getQualifiedName(), name);
+        record(measured.resolved(node, () -> field.declaringType().getQualifiedName()), name);
     }
 
-    private void recordMethod(ResolvedMethodDeclaration method) {
-        String owner = method.declaringType().getQualifiedName();
-        Optional<MethodDeclaration> source = method.toAst().filter(MethodDeclaration.class::isInstance)
-                .map(MethodDeclaration.class::cast);
-        if (measured.isItself(owner)) {
-            source.ifPresent(ownCalls::add);
+    /**
+     * Los métodos que puede invocar una llamada o referencia ({@link Invocation}): uno si el solver la
+     * resuelve, varios si se dedujo por nombre. Es un acceso si todos los candidatos leen el mismo
+     * atributo; si ninguno es accesor, no lo es; si no coinciden, no se puede saber y falla cerrado.
+     */
+    private void recordMethods(Node node, List<ResolvedMethodDeclaration> methods) {
+        Set<Optional<String>> reads = new LinkedHashSet<>();
+        for (ResolvedMethodDeclaration method : methods) {
+            String owner = measured.resolved(node, () -> method.declaringType().getQualifiedName());
+            Optional<MethodDeclaration> source = measured.resolved(node, method::toAst)
+                    .filter(MethodDeclaration.class::isInstance)
+                    .map(MethodDeclaration.class::cast);
+            if (measured.isItself(owner)) {
+                source.ifPresent(ownCalls::add);
+            }
+            reads.add((source.isPresent()
+                    ? source.flatMap(declaration -> new Accessor(declaration).attribute())
+                    : implicitRecordAccessor(node, method)).map(attribute -> owner + "#" + attribute));
         }
-        Optional<String> attribute = source.isPresent()
-                ? source.flatMap(declaration -> new Accessor(declaration).attribute())
-                : implicitRecordAccessor(method);
-        attribute.ifPresent(read -> record(owner, read));
+        if (reads.size() > 1) {
+            measured.resolved(node, () -> {
+                throw new IllegalStateException("Candidatos que leen datos distintos: " + reads);
+            });
+        }
+        reads.iterator().next().ifPresent(read -> record(read.substring(0, read.indexOf('#')),
+                read.substring(read.indexOf('#') + 1)));
     }
 
     /**
      * El componente que lee un accesor implícito de un record de la foto: un método sin AST, sin
      * parámetros, con el nombre de un componente.
      */
-    private static Optional<String> implicitRecordAccessor(ResolvedMethodDeclaration method) {
+    private Optional<String> implicitRecordAccessor(Node node, ResolvedMethodDeclaration method) {
         if (method.getNumberOfParams() != 0) {
             return Optional.empty();
         }
-        return method.declaringType().toAst()
+        return measured.resolved(node, () -> method.declaringType().toAst())
                 .filter(RecordDeclaration.class::isInstance)
                 .map(RecordDeclaration.class::cast)
                 .flatMap(record -> record.getParameters().stream()

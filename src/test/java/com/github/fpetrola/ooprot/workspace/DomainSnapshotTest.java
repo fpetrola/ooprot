@@ -185,7 +185,7 @@ class DomainSnapshotTest {
         Workspace.at(raiz).snapshot().concepts().forEach(vista -> porNombre.put(
                 String.valueOf(vista.asJsonObject().get("name")), vista.asJsonObject()));
 
-        assertThat(porNombre.keySet()).containsExactly("Cajero", "Carrito", "Catalogo", "Dinero", "Libro", "MedioDePago", "Tarjeta");
+        assertThat(porNombre.keySet()).containsExactly("Cajero", "Carrito", "Catalogo", "Dinero", "Isbn", "Libro", "MedioDePago", "Tarjeta");
         assertThat(porNombre.get("MedioDePago")).containsEntry("kind", "INTERFACE").containsEntry("stereotype", "ROLE")
                 .containsEntry("responsibility", "Paga montos.")
                 .containsEntry("messages", List.of(Map.of("selector", "pagar", "arity", 1, "params", List.of("Dinero"),
@@ -266,6 +266,59 @@ class DomainSnapshotTest {
                 .containsExactly(Map.entry("com.empresa.proyecto.domain.Cajero", "Cajero"));
         assertThat(original.apply(cambios).inspectEach(cambios, tipo -> tipo.getNameAsString()))
                 .containsExactly(Map.entry("com.empresa.proyecto.domain.Editorial", "Editorial"));
+    }
+
+    /** Las reglas (Fase 3) evalúan las clases tocadas y las que dependen de ellas en la foto resultante. */
+    @Test
+    void inspeccionaLasClasesAfectadasPorUnConjuntoDeCambiosYSusDependientes() {
+        DomainSnapshot original = tusLibros();
+        ChangeSet cambios = original.edit(CATALOGO, clase -> clase.addMethod("vacio", Modifier.Keyword.PUBLIC));
+
+        // Catalogo es la tocada; Carrito y Cajero la nombran; Libro y Dinero no dependen de ella
+        assertThat(original.apply(cambios).inspectAffected(cambios, tipo -> tipo.getNameAsString()))
+                .containsOnlyKeys("com.empresa.proyecto.domain.Catalogo", "com.empresa.proyecto.domain.Carrito",
+                        "com.empresa.proyecto.domain.Cajero");
+    }
+
+    /** D-051: si cambia el contrato de una tocada, las demás clases también se evalúan; si no, ninguna más. */
+    @Test
+    void lasDependientesPorContratoSonTodasLasDemasSoloSiCambiaElContratoDeUnaTocada() {
+        DomainSnapshot original = tusLibros();
+        ChangeSet privado = original.edit(CATALOGO, clase -> clase.addMethod("vacio", Modifier.Keyword.PRIVATE));
+        ChangeSet publico = original.edit(CATALOGO, clase -> clase.addMethod("vacio", Modifier.Keyword.PUBLIC));
+
+        assertThat(original.apply(privado).inspectContractDependents(original, privado, tipo -> tipo.getNameAsString()))
+                .isEmpty();
+        assertThat(original.apply(publico).inspectContractDependents(original, publico, tipo -> tipo.getNameAsString()))
+                .containsOnlyKeys("com.empresa.proyecto.domain.Libro", "com.empresa.proyecto.domain.Dinero",
+                        "com.empresa.proyecto.domain.Isbn");
+    }
+
+    @Test
+    void entregaTodasLasDeclaracionesDelDominioAUnInspectorDelModelo() {
+        List<String> nombres = tusLibros().inspectModel(tipos -> tipos.stream().map(tipo -> tipo.getNameAsString()).toList());
+
+        assertThat(nombres).containsExactly("Cajero", "Carrito", "Catalogo", "Dinero", "Isbn", "Libro");
+    }
+
+    /** D-045: un nombre simple repetido en dos subpaquetes no se pisa; pedirlo por nombre simple es ambiguo. */
+    @Test
+    void unNombreSimpleRepetidoEnDosSubpaquetesEsAmbiguoYNoSePisa() {
+        DomainSnapshot foto = Workspace.at(new Dominios(raiz)
+                .conFuente("ventas/Item.java", "package com.empresa.proyecto.domain.ventas;\n\npublic class Item {\n}\n")
+                .conFuente("stock/Item.java", "package com.empresa.proyecto.domain.stock;\n\npublic class Item {\n}\n")
+                .con("tuslibros")).snapshot();
+        ClassName item = new ClassName("Item");
+
+        assertThat(foto.contains(item)).isTrue();
+        assertThat(foto.concepts()).hasSize(8);
+        assertThatThrownBy(() -> foto.qualifiedNameOf(item)).isInstanceOf(RejectedException.class)
+                .hasMessageContaining("INVALID_INPUT/AMBIGUOUS_CLASS_NAME")
+                .hasMessageContaining("com.empresa.proyecto.domain.stock.Item")
+                .hasMessageContaining("com.empresa.proyecto.domain.ventas.Item");
+        assertThatThrownBy(() -> foto.sourceOf(item)).isInstanceOf(RejectedException.class);
+        assertThatThrownBy(() -> foto.inspect(item, tipo -> tipo)).isInstanceOf(RejectedException.class);
+        assertThat(foto.qualifiedNameOf(CARRITO)).contains("com.empresa.proyecto.domain.Carrito");
     }
 
     @SuppressWarnings("unchecked")

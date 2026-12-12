@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.github.fpetrola.ooprot.config.ProtectedConfig;
+import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.parser.SnippetParser;
 
 /**
@@ -118,6 +119,11 @@ public final class Workspace implements AutoCloseable {
             }
         }
         return sources;
+    }
+
+    /** Los léxicos, umbrales y listas blancas de las reglas, de la config protegida del proyecto. */
+    public RuleSettings ruleSettings() {
+        return config.ruleSettings();
     }
 
     /** El parser de fragmentos con el nivel de lenguaje del dominio. */

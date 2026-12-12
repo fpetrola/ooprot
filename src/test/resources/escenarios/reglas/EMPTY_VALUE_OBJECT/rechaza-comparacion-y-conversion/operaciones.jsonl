@@ -1,0 +1,2 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Codigo", "member": "public boolean esIgualA(Codigo otro) { return valor.equals(otro.valor); }"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Codigo", "member": "public String comoTexto() { return \"#\" + valor; }"}}

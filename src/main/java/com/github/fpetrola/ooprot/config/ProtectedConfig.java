@@ -15,8 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * La configuración del perfil, en {@code .oop-protocol/config.json} del proyecto gobernado. El
- * servidor solo la lee; la edita un humano. Si falta, rige el perfil por defecto. En la Fase 1
- * tiene el paquete de dominio, el directorio de fuentes y el nivel de lenguaje.
+ * servidor solo la lee; la edita un humano. Si falta, rige el perfil por defecto. Tiene el paquete de
+ * dominio, el directorio de fuentes, el nivel de lenguaje y (Fase 3) la sección {@code rules}.
  */
 public final class ProtectedConfig {
 
@@ -31,8 +31,9 @@ public final class ProtectedConfig {
     private final String domainPackage;
     private final Path sourceDirectory;
     private final int javaRelease;
+    private final RuleSettings ruleSettings;
 
-    private ProtectedConfig(String domainPackage, Path sourceDirectory, int javaRelease) {
+    private ProtectedConfig(String domainPackage, Path sourceDirectory, int javaRelease, RuleSettings ruleSettings) {
         if (!PACKAGE.matcher(domainPackage).matches()) {
             throw new IllegalArgumentException("config.json: domainPackage no es un paquete Java: '" + domainPackage + "'");
         }
@@ -43,19 +44,22 @@ public final class ProtectedConfig {
         this.domainPackage = domainPackage;
         this.sourceDirectory = sourceDirectory.normalize();
         this.javaRelease = javaRelease;
+        this.ruleSettings = ruleSettings;
     }
 
     /** Lee la configuración del proyecto con raíz dada, o el perfil por defecto si no hay archivo. */
     public static ProtectedConfig readFrom(Path projectRoot) {
         Path file = projectRoot.resolve(CONFIG_FILE);
         if (!Files.exists(file)) {
-            return new ProtectedConfig(DEFAULT_DOMAIN_PACKAGE, Path.of(DEFAULT_SOURCE_DIRECTORY), DEFAULT_JAVA_RELEASE);
+            return new ProtectedConfig(DEFAULT_DOMAIN_PACKAGE, Path.of(DEFAULT_SOURCE_DIRECTORY), DEFAULT_JAVA_RELEASE,
+                    RuleSettings.defaults());
         }
         JsonNode json = parse(file);
         return new ProtectedConfig(
                 text(json, "domainPackage", DEFAULT_DOMAIN_PACKAGE),
                 Path.of(text(json, "sourceDirectory", DEFAULT_SOURCE_DIRECTORY)),
-                javaRelease(json));
+                javaRelease(json),
+                RuleSettings.from(json.path("rules")));
     }
 
     private static String text(JsonNode json, String field, String fallback) {
@@ -104,6 +108,11 @@ public final class ProtectedConfig {
     /** La versión de Java del dominio gobernado (nivel de lenguaje de JavaParser y {@code --release} de javac). */
     public int javaRelease() {
         return javaRelease;
+    }
+
+    /** Los léxicos, umbrales y listas blancas de las reglas de diseño (Fase 3). */
+    public RuleSettings ruleSettings() {
+        return ruleSettings;
     }
 
     private static JsonNode parse(Path file) {

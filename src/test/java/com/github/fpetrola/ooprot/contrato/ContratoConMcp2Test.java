@@ -17,11 +17,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.fixture.Dominios;
 import com.github.fpetrola.ooprot.fixture.Respuesta;
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.rules.Profile;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
 import tools.jackson.databind.JsonNode;
@@ -40,7 +42,7 @@ class ContratoConMcp2Test {
     private static final Pattern ELISION = Pattern.compile(",\\s*\\.\\.\\.(?=\\s*[}\\]])");
 
     private final JsonMapper json = JsonMapper.builder().build();
-    private final OperationCatalog catalogo = OperationCatalog.standard();
+    private final OperationCatalog catalogo = OperationCatalog.standard(Profile.DOMAIN.rulesWith(RuleSettings.defaults()));
 
     @TempDir
     Path raiz;

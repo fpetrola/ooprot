@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Un dato ajeno que usa un método: un atributo de instancia de otra clase (que no es la propia ni
@@ -23,8 +24,9 @@ public final class ForeignDataAccess implements Comparable<ForeignDataAccess> {
         this.attribute = attribute;
     }
 
-    String provider() {
-        return owner;
+    /** Agrega la clase dueña del dato al conjunto de proveedores (para FDP). */
+    void addProviderTo(Set<String> providers) {
+        providers.add(owner);
     }
 
     /** {@code {"class": <dueño calificado>, "attribute": <campo>}}. */

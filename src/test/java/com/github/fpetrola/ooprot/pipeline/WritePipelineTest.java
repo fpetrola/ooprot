@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
+import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.fixture.ArbolDeArchivos;
 import com.github.fpetrola.ooprot.fixture.Dominios;
 import com.github.fpetrola.ooprot.model.ClassName;
@@ -32,10 +33,16 @@ import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.Outcome;
 import com.github.fpetrola.ooprot.outcome.ResponseWriter;
 import com.github.fpetrola.ooprot.parser.SnippetParser;
+import com.github.fpetrola.ooprot.rules.Profile;
+import com.github.fpetrola.ooprot.rules.ReglaDePrueba;
+import com.github.fpetrola.ooprot.rules.RuleSet;
+import com.github.fpetrola.ooprot.rules.RuleVerdict;
+import com.github.fpetrola.ooprot.rules.Severity;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 
 import tools.jackson.databind.JsonNode;
@@ -47,11 +54,13 @@ class WritePipelineTest {
     private static final String LIMITE = """
             package com.empresa.proyecto.domain;
 
+            import java.util.Map;
             import java.util.stream.Stream;
 
+            /** Mide la concatenación de un texto. */
             public class Limite {
                 public int medir() {
-                    return Stream.of("a").reduce("", (a, b) -> a.concat(b)).length();
+                    return Stream.of("a").map(r -> Map.entry(r.length(), r)).filter(e -> e.getValue().isEmpty()).mapToInt(e -> e.getKey()).sum();
                 }
             }
             """;
@@ -62,7 +71,7 @@ class WritePipelineTest {
     Path raiz;
 
     private Workspace workspace;
-    private final WritePipeline pipeline = new WritePipeline(COMPILADOR);
+    private final WritePipeline pipeline = new WritePipeline(COMPILADOR, Profile.DOMAIN.rulesWith(RuleSettings.defaults()));
     private final JsonMapper json = JsonMapper.builder().build();
 
     @BeforeEach
@@ -126,7 +135,7 @@ class WritePipelineTest {
         Map<String, Object> antes = mapa(mapa(metricas.get("before")).get("com.empresa.proyecto.domain.Limite"));
         assertThat(antes).containsEntry("tcc", null).containsEntry("woc", null).containsEntry("wmc", null)
                 .containsEntry("atfd", null);
-        assertThat((String) antes.get("unmeasurable")).contains("a.concat(b)");
+        assertThat((String) antes.get("unmeasurable")).contains("e.getValue()");
         assertThat(mapa(mapa(metricas.get("after")).get("com.empresa.proyecto.domain.Limite"))).containsEntry("wmc", 1);
     }
 
@@ -149,13 +158,341 @@ class WritePipelineTest {
         ArbolDeArchivos antes = ArbolDeArchivos.de(raiz.resolve("src"));
 
         com.github.fpetrola.ooprot.fixture.Respuesta respuesta = editar(EdicionDePrueba.agregando("Cajero",
-                "public int limite() { return java.util.stream.Stream.of(\"a\").reduce(\"\", (a, b) -> a.concat(b)).length(); }"));
+                "public int limite() { return java.util.stream.Stream.of(\"a\").map(r -> java.util.Map.entry(r.length(), r)).filter(e -> e.getValue().isEmpty()).mapToInt(e -> e.getKey()).sum(); }"));
 
         assertThat(respuesta.campos()).containsEntry("status", "rejected").containsEntry("rule", "UNRESOLVED_TYPE");
         assertThat((String) respuesta.campos().get("reason")).contains("compila").contains("límite del analizador");
         assertThat((String) respuesta.campos().get("required")).contains("escalate");
         assertThat(respuesta.lista("violations").getFirst()).containsEntry("subcode", "ANALYZER_LIMIT");
         assertThat(ArbolDeArchivos.de(raiz.resolve("src"))).isEqualTo(antes);
+    }
+
+    // --- Fase 3: reglas en la etapa rules (D-042 aplicado a las reglas, D-047) ---
+
+    @Test
+    void unaViolacionDeUnaReglaRechazaConTodasLasViolacionesYNoEscribeNada() throws IOException {
+        ArbolDeArchivos antes = fuentes();
+        WritePipeline conReglas = new WritePipeline(COMPILADOR, new RuleSet(List.of(
+                ReglaDePrueba.queSiempreViola("PRIMERA", Severity.ERROR),
+                ReglaDePrueba.queSiempreViola("SEGUNDA", Severity.ERROR)), List.of(), List.of()));
+
+        com.github.fpetrola.ooprot.fixture.Respuesta respuesta = com.github.fpetrola.ooprot.fixture.Respuesta.de(
+                new PipelinedOperation<>(new CrearClaseDePrueba(), conReglas)
+                        .execute(workspace, new OperationRequest(Map.of("name", "Editorial"))));
+
+        assertThat(respuesta.campos()).containsEntry("status", "rejected").containsEntry("rule", "PRIMERA");
+        assertThat(respuesta.lista("violations")).extracting(violacion -> violacion.get("rule"))
+                .containsExactly("PRIMERA", "SEGUNDA");
+        assertThat(fuentes()).isEqualTo(antes);
+        JsonNode linea = json.readTree(Files.readAllLines(workspace.protocolFile("audit.jsonl")).getFirst());
+        assertThat(linea.path("rule").asString()).isEqualTo("PRIMERA");
+    }
+
+    @Test
+    void unaReglaQueNoResuelveSobreUnResultadoQueNoCompilaEsCompileFailed() {
+        ArbolDeArchivos antes = fuentes();
+
+        com.github.fpetrola.ooprot.fixture.Respuesta respuesta = ejecutarConReglas(reglaQueNoResuelve(),
+                new CrearClaseDePrueba(), Map.of("name", "Editorial", "body", "return 1;"));
+
+        assertThat(respuesta.campos()).containsEntry("rule", "COMPILE_FAILED");
+        assertThat(fuentes()).isEqualTo(antes);
+    }
+
+    @Test
+    void unaReglaQueNoResuelveSobreUnResultadoQueCompilaDaLasViolacionesYElLimiteDelAnalizador() {
+        ArbolDeArchivos antes = fuentes();
+        RuleSet reglas = new RuleSet(List.of(ReglaDePrueba.queSiempreViola("ENCONTRADA", Severity.ERROR),
+                reglaQueNoResuelve()), List.of(), List.of());
+
+        com.github.fpetrola.ooprot.fixture.Respuesta respuesta = com.github.fpetrola.ooprot.fixture.Respuesta.de(
+                new PipelinedOperation<>(new CrearClaseDePrueba(), new WritePipeline(COMPILADOR, reglas))
+                        .execute(workspace, new OperationRequest(Map.of("name", "Editorial"))));
+
+        assertThat(respuesta.campos()).containsEntry("rule", "ENCONTRADA");
+        assertThat(respuesta.lista("violations")).extracting(violacion -> violacion.get("rule") + "/" + violacion.get("subcode"))
+                .containsExactly("ENCONTRADA/", "UNRESOLVED_TYPE/ANALYZER_LIMIT");
+        assertThat(fuentes()).isEqualTo(antes);
+    }
+
+    /**
+     * E-068, D-051: si la escritura cambia el estereotipo o el contrato de una clase tocada, las reglas
+     * reevalúan todo el dominio. Usuario no nombra a Dato, pero le habla a través de {@code t.dato()}:
+     * mientras Dato es value object la cadena es legítima; cuando deja de serlo, es un extraño.
+     */
+    @Test
+    void siLaEscrituraCambiaElEstereotipoDeUnaClaseSeReevaluaTodoElDominio() throws IOException {
+        Path dominio = raiz.resolve(Dominios.DIRECTORIO_DEL_DOMINIO);
+        Files.writeString(dominio.resolve("Dato.java"), """
+                package com.empresa.proyecto.domain;
+
+                /** Recuerda el catálogo de un libro. */
+                public final class Dato {
+                    private final Catalogo catalogo;
+
+                    public Dato(Catalogo catalogo) {
+                        this.catalogo = catalogo;
+                    }
+
+                    public Dinero precio(Libro libro) {
+                        return catalogo.precioDe(libro);
+                    }
+
+                    @Override
+                    public boolean equals(Object otro) {
+                        return otro instanceof Dato dato && catalogo == dato.catalogo;
+                    }
+
+                    @Override
+                    public int hashCode() {
+                        return 7;
+                    }
+                }
+                """);
+        Files.writeString(dominio.resolve("Tenedor.java"), """
+                package com.empresa.proyecto.domain;
+
+                /** Guarda el dato de un catálogo. */
+                public class Tenedor {
+                    private final Dato dato;
+
+                    public Tenedor(Dato dato) {
+                        this.dato = dato;
+                    }
+
+                    public Dato dato() {
+                        return dato;
+                    }
+                }
+                """);
+        Files.writeString(dominio.resolve("Usuario.java"), """
+                package com.empresa.proyecto.domain;
+
+                /** Consulta precios a través de lo que tiene. */
+                public class Usuario {
+                    public Dinero usar(Tenedor t, Libro l) {
+                        return t.dato().precio(l);
+                    }
+                }
+                """);
+        assertThat(editar(EdicionDePrueba.agregando("Usuario", "public int nada() { return 0; }")).exito()).isTrue();
+
+        com.github.fpetrola.ooprot.fixture.Respuesta respuesta = editar(new EdicionDePrueba("Dato", clase -> {
+            clase.getMethodsByName("equals").forEach(com.github.javaparser.ast.Node::remove);
+            clase.getMethodsByName("hashCode").forEach(com.github.javaparser.ast.Node::remove);
+        }));
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "rejected");
+        assertThat(respuesta.lista("violations")).extracting(violacion -> violacion.get("rule") + "/"
+                + violacion.get("subcode") + "@" + violacion.get("evidence"))
+                .singleElement().asString().startsWith("LAW_OF_DEMETER/MESSAGE_TO_STRANGER@")
+                .contains("com.empresa.proyecto.domain.Usuario", "usar/2");
+    }
+
+    /**
+     * D-051: el contrato incluye los mensajes no privados. {@code Rama.hoja()} es de paquete; si pasa a
+     * devolver un concepto en lugar de un value object, {@code Usuario}, que no nombra a {@code Rama}, le
+     * habla a un extraño.
+     */
+    @Test
+    void elContratoIncluyeLosMensajesNoPublicos() throws IOException {
+        Path dominio = raiz.resolve(Dominios.DIRECTORIO_DEL_DOMINIO);
+        Map<String, String> clases = Map.of(
+                "Tronco", """
+                        /** Sostiene una rama. */
+                        public class Tronco {
+                            private final Rama rama = new Rama(new Hoja(new Catalogo()));
+
+                            public Rama rama() {
+                                return rama;
+                            }
+                        }
+                        """,
+                "Rama", """
+                        public final class Rama {
+                            private final Hoja hoja;
+
+                            public Rama(Hoja hoja) {
+                                this.hoja = hoja;
+                            }
+
+                            Hoja hoja() {
+                                return hoja;
+                            }
+
+                            public Dinero precio(Libro libro) {
+                                return hoja.precio(libro);
+                            }
+
+                            @Override
+                            public boolean equals(Object otro) {
+                                return otro instanceof Rama rama && hoja.equals(rama.hoja);
+                            }
+
+                            @Override
+                            public int hashCode() {
+                                return 7;
+                            }
+                        }
+                        """,
+                "Hoja", """
+                        public final class Hoja {
+                            private final Catalogo catalogo;
+
+                            public Hoja(Catalogo catalogo) {
+                                this.catalogo = catalogo;
+                            }
+
+                            public Dinero precio(Libro libro) {
+                                return catalogo.precioDe(libro);
+                            }
+
+                            @Override
+                            public boolean equals(Object otro) {
+                                return otro instanceof Hoja hoja && catalogo == hoja.catalogo;
+                            }
+
+                            @Override
+                            public int hashCode() {
+                                return 7;
+                            }
+                        }
+                        """,
+                "HojaViva", """
+                        /** Conoce los precios de un catálogo. */
+                        public class HojaViva {
+                            private final Catalogo catalogo = new Catalogo();
+
+                            public Dinero precio(Libro libro) {
+                                return catalogo.precioDe(libro);
+                            }
+                        }
+                        """,
+                "Usuario", """
+                        /** Consulta precios a través de un tronco. */
+                        public class Usuario {
+                            public Dinero usar(Tronco tronco, Libro libro) {
+                                return tronco.rama().hoja().precio(libro);
+                            }
+                        }
+                        """);
+        for (Map.Entry<String, String> clase : clases.entrySet()) {
+            Files.writeString(dominio.resolve(clase.getKey() + ".java"), "package com.empresa.proyecto.domain;\n\n"
+                    + clase.getValue());
+        }
+
+        com.github.fpetrola.ooprot.fixture.Respuesta respuesta = editar(new EdicionDePrueba("Rama", clase -> {
+            MethodDeclaration hoja = clase.getMethodsByName("hoja").getFirst();
+            hoja.setType("HojaViva");
+            hoja.setBody(StaticJavaParser.parseBlock("{ return new HojaViva(); }"));
+        }));
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "rejected");
+        assertThat(respuesta.lista("violations")).extracting(violacion -> violacion.get("subcode") + "@"
+                        + violacion.get("evidence"))
+                .anySatisfy(texto -> assertThat(texto).startsWith("MESSAGE_TO_STRANGER@")
+                        .contains("com.empresa.proyecto.domain.Usuario", "usar/2"));
+    }
+
+    /** El fixture {@code tuslibros} cumple todas las reglas del perfil de dominio: no arrastra deuda a los tests. */
+    @Test
+    void elFixtureTusLibrosEstaLimpio() {
+        RuleSet reglas = Profile.DOMAIN.rulesWith(RuleSettings.defaults());
+        DomainSnapshot foto = workspace.snapshot();
+        Map<String, RuleVerdict> veredictos = foto.inspectQualified(foto.concepts().stream()
+                .map(clase -> clase.asJsonObject().get("class").toString()).toList(), reglas::evaluate);
+
+        assertThat(veredictos).hasSize(6);
+        veredictos.forEach((clase, veredicto) -> assertThat(veredicto.findings(violacion -> violacion)).as(clase).isEmpty());
+    }
+
+    /**
+     * D-051 con deuda previa ({@code tuslibros-con-deuda}: Carrito viola LoD y Libro tiene un String).
+     * En una clase que la escritura toca (o que nombra a una tocada) bloquea todo; en una dependiente por
+     * contrato, solo lo que la escritura introduce.
+     */
+    @Test
+    void laDeudaPreviaBloqueaEnLasAfectadasYSeToleraEnLasDependientesPorContrato(@TempDir Path otraRaiz) {
+        try (Workspace conDeuda = Workspace.at(new Dominios(otraRaiz).con("tuslibros-con-deuda"))) {
+            com.github.fpetrola.ooprot.fixture.Respuesta cambiaContratoDeCajero = com.github.fpetrola.ooprot.fixture.Respuesta.de(
+                    new PipelinedOperation<>(EdicionDePrueba.agregando("Cajero",
+                            "public Carrito otroCarrito() { return new Carrito(catalogo); }"), pipeline)
+                            .execute(conDeuda, new OperationRequest(Map.of())));
+            com.github.fpetrola.ooprot.fixture.Respuesta tocaCarrito = com.github.fpetrola.ooprot.fixture.Respuesta.de(
+                    new PipelinedOperation<>(EdicionDePrueba.agregando("Carrito",
+                            "public boolean estaVacio() { return libros.isEmpty(); }"), pipeline)
+                            .execute(conDeuda, new OperationRequest(Map.of())));
+
+            assertThat(cambiaContratoDeCajero.exito()).as(cambiaContratoDeCajero.campos().toString()).isTrue();
+            assertThat(tocaCarrito.campos()).containsEntry("status", "rejected").containsEntry("rule", "LAW_OF_DEMETER");
+        }
+    }
+
+    /** D-052: una escritura nunca imprime la lectura reubicada de un archivo con tipos locales: rechaza sin escribir. */
+    @Test
+    void unaEscrituraSobreUnArchivoConTiposLocalesSeRechazaSinEscribir() throws IOException {
+        Path cajero = raiz.resolve(Dominios.DIRECTORIO_DEL_DOMINIO).resolve("Cajero.java");
+        String original = """
+                package com.empresa.proyecto.domain;
+
+                /** Cobra los carritos. */
+                public class Cajero {
+                    public int pasos() {
+                        enum Paso { ABRIR, CERRAR }
+                        return Paso.values().length;
+                    }
+                }
+                """;
+        Files.writeString(cajero, original);
+
+        com.github.fpetrola.ooprot.fixture.Respuesta respuesta = com.github.fpetrola.ooprot.fixture.Respuesta.de(
+                new PipelinedOperation<>(new AgregarMiembroDePrueba(), pipeline).execute(workspace,
+                        new OperationRequest(Map.of("class", "Cajero", "member", "public int uno() { return 1; }"))));
+
+        assertThat(respuesta.campos()).containsEntry("status", "rejected").containsEntry("rule", "BODY_SUBSET");
+        assertThat(respuesta.lista("violations").getFirst()).containsEntry("subcode", "LOCAL_CLASS");
+        assertThat(Files.readString(cajero)).isEqualTo(original);
+    }
+
+    /** El fallar cerrado de D-042 no depende de que exista la etapa de compilación: el commit se niega a escribir. */
+    @Test
+    void sinEtapaDeCompilacionUnSimboloSinResolverNoSeEscribe() {
+        WritePipeline sinCompilar = new WritePipeline(List.of(new GuardStage(), new ParameterParsingStage(),
+                new PreconditionStage(), new TransformationStage(), new RuleStage(new RuleSet(List.of(reglaQueNoResuelve()),
+                        List.of(), List.of())), new CommitStage()), Clock.systemUTC());
+        ArbolDeArchivos antes = fuentes();
+
+        com.github.fpetrola.ooprot.fixture.Respuesta respuesta = com.github.fpetrola.ooprot.fixture.Respuesta.de(
+                new PipelinedOperation<>(new CrearClaseDePrueba(), sinCompilar)
+                        .execute(workspace, new OperationRequest(Map.of("name", "Editorial"))));
+
+        assertThat(respuesta.campos()).containsEntry("status", "rejected").containsEntry("rule", "UNRESOLVED_TYPE");
+        assertThat(fuentes()).isEqualTo(antes);
+    }
+
+    /** Las reglas de modelo solo bloquean por lo que dicen de las clases afectadas por la escritura. */
+    @Test
+    void unNombreRepetidoEnOtraParteDelDominioNoBloqueaUnaEscrituraAjena() {
+        new Dominios(raiz)
+                .conFuente("ventas/Item.java", "package com.empresa.proyecto.domain.ventas;\n\n/** Un ítem. */\npublic class Item {\n}\n")
+                .conFuente("stock/Item.java", "package com.empresa.proyecto.domain.stock;\n\n/** Un ítem. */\npublic class Item {\n}\n");
+
+        Respuesta respuesta = ejecutar(new CrearClaseDePrueba(), Map.of("name", "Editorial"));
+
+        assertThat(respuesta.exito).as(respuesta.campos.toString()).isTrue();
+    }
+
+    private static ReglaDePrueba reglaQueNoResuelve() {
+        return new ReglaDePrueba("SIN_RESOLVER", Severity.ERROR, tipo -> tipo.resolved(tipo.declaration(), () -> {
+            throw new IllegalStateException("el solver no pudo");
+        }));
+    }
+
+    private com.github.fpetrola.ooprot.fixture.Respuesta ejecutarConReglas(ReglaDePrueba regla, CrearClaseDePrueba operacion,
+            Map<String, Object> argumentos) {
+        return com.github.fpetrola.ooprot.fixture.Respuesta.de(new PipelinedOperation<>(operacion,
+                new WritePipeline(COMPILADOR, new RuleSet(List.of(regla), List.of(), List.of())))
+                .execute(workspace, new OperationRequest(argumentos)));
     }
 
     @Test

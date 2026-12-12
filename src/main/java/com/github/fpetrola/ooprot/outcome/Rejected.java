@@ -6,8 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * La operación fue rechazada y no se escribió nada. La primera violación es la principal (la que
- * encontró primero el pipeline); {@code violations[]} las trae todas (OPERACIONES.md §2).
+ * La operación fue rechazada y no se escribió nada. La principal es la primera violación de severidad
+ * {@code error} en el orden del pipeline; {@code violations[]} las trae todas, también las que no
+ * bloquean (OPERACIONES.md §2, plan §5.4).
  */
 public final class Rejected implements Outcome {
 
@@ -27,7 +28,8 @@ public final class Rejected implements Outcome {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("op", operation.toString());
         response.put("status", "rejected");
-        violations.getFirst().describeAsPrimaryOn(response);
+        violations.stream().filter(Rejection::isError).findFirst().orElse(violations.getFirst())
+                .describeAsPrimaryOn(response);
         response.put("violations", violations.stream().map(Rejection::asViolation).toList());
         return writer.failure(Collections.unmodifiableMap(response));
     }

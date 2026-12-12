@@ -4,14 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.github.javaparser.ast.Node;
-import com.github.javaparser.ast.body.BodyDeclaration;
-import com.github.javaparser.ast.body.TypeDeclaration;
-import com.github.javaparser.ast.expr.ObjectCreationExpr;
 
 /**
- * Los nodos del cuerpo de una operación (método o constructor) que son código de la clase medida:
- * incluye los cuerpos de las lambdas y excluye las clases locales y los cuerpos de clases anónimas,
- * que son otras clases (D-036).
+ * Los nodos del cuerpo de una operación (método, constructor, inicializador) que son código de la
+ * clase medida: todos, incluidos los cuerpos de lambdas, de clases anónimas y de clases locales
+ * (E-038, D-036).
  */
 final class OperationBody {
 
@@ -21,20 +18,17 @@ final class OperationBody {
         this.body = body;
     }
 
+    /** El cuerpo mismo (un inicializador de campo puede ser una lambda o un acceso) y todos sus descendientes. */
     List<Node> nodes() {
-        List<Node> nodes = new ArrayList<>();
+        List<Node> nodes = new ArrayList<>(List.of(body));
         collect(body, nodes);
         return nodes;
     }
 
     private static void collect(Node parent, List<Node> nodes) {
         for (Node child : parent.getChildNodes()) {
-            boolean anotherClass = child instanceof TypeDeclaration<?>
-                    || child instanceof BodyDeclaration<?> && parent instanceof ObjectCreationExpr;
-            if (!anotherClass) {
-                nodes.add(child);
-                collect(child, nodes);
-            }
+            nodes.add(child);
+            collect(child, nodes);
         }
     }
 }

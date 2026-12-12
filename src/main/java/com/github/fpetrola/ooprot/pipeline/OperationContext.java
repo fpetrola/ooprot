@@ -26,6 +26,8 @@ import com.github.fpetrola.ooprot.outcome.RejectedException;
 import com.github.fpetrola.ooprot.outcome.Rejection;
 import com.github.fpetrola.ooprot.outcome.ServerFault;
 import com.github.fpetrola.ooprot.outcome.Timings;
+import com.github.fpetrola.ooprot.rules.RuleSet;
+import com.github.fpetrola.ooprot.rules.RuleVerdict;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
 import com.github.fpetrola.ooprot.workspace.TypeInspector;
@@ -57,7 +59,7 @@ final class OperationContext<I> {
     private DomainSnapshot after;
     private Map<String, Map<String, Object>> metricsBefore = Map.of();
     private Map<String, Map<String, Object>> metricsAfter = Map.of();
-    private Optional<UnresolvedSymbolException> unresolvedAfter = Optional.empty();
+    private RuleVerdict verdict = RuleVerdict.clean();
 
     /**
      * @param operationId  el nombre con que la operación se describe (para el {@code op} de cada resultado)
@@ -119,22 +121,40 @@ final class OperationContext<I> {
         try {
             metricsAfter = metricsOf(after, type -> calculator.measure(type).asJsonObject());
         } catch (UnresolvedSymbolException e) {
-            unresolvedAfter = Optional.of(e);
+            verdict = verdict.unresolvedAt(e);
         }
     }
 
     /**
-     * La foto resultante tiene que compilar. Si compila pero no se pudo medir, el código es válido y el
-     * límite es del analizador: igual falla cerrado, con {@code UNRESOLVED_TYPE} (D-042).
+     * Las reglas sobre la foto resultante: las clases que toca el cambio y las que dependen de ellas, y
+     * las reglas del dominio entero en lo que dicen de esas clases (una violación preexistente en otra
+     * parte del dominio no bloquea esta escritura). Si todo resolvió y alguna violación bloquea, rechaza; si algo no
+     * resolvió, el veredicto espera a javac (D-042). Las reglas no miran la foto de partida.
+     */
+    void checkWith(RuleSet rules) {
+        Map<String, RuleVerdict> affected = after.inspectAffected(changes, rules::evaluate);
+        Map<String, RuleVerdict> dependents = after.inspectContractDependents(before, changes, rules::evaluate);
+        Map<String, RuleVerdict> previously = before.inspectQualified(dependents.keySet(), rules::evaluate);
+        dependents.forEach((qualified, found) -> verdict = verdict.plus(
+                found.introducedSince(previously.getOrDefault(qualified, RuleVerdict.clean()))));
+        verdict = verdict.plus(RuleVerdict.combining(affected.values()))
+                .plus(after.inspectModel(rules::evaluateModel).aboutAny(affected.keySet()));
+        verdict.enforceBeforeCompiling();
+    }
+
+    /**
+     * La foto resultante tiene que compilar. Si compila pero quedó un símbolo sin resolver, el código es
+     * válido y el límite es del analizador: igual falla cerrado, con las violaciones encontradas y
+     * {@code UNRESOLVED_TYPE/ANALYZER_LIMIT} (D-042).
      */
     void compileWith(InMemoryCompiler compiler) {
         compiler.compile(after).requireClean();
-        if (unresolvedAfter.isPresent()) {
-            throw unresolvedAfter.get().asAnalyzerLimit();
-        }
+        verdict.enforceAfterCompiling();
     }
 
+    /** Escribe. Si quedó un símbolo sin resolver (nadie compiló la foto resultante), no escribe: falla cerrado. */
     void commit() {
+        verdict.requireResolved();
         workspace.commit(changes, () -> journal.append(entryFor(applied())));
     }
 

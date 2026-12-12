@@ -13,6 +13,8 @@ import javax.tools.JavaCompiler;
 
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
 import com.github.fpetrola.ooprot.protocol.McpServerBootstrap;
+import com.github.fpetrola.ooprot.rules.Profile;
+import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 import com.github.fpetrola.ooprot.workspace.WorkspaceInUseException;
 
@@ -64,7 +66,8 @@ final class ServeCommand implements Command {
         }
         try (governed) {
             err.println("oop-protocol: atendiendo MCP por stdio sobre el workspace " + workspace);
-            new McpServerBootstrap(OperationCatalog.standard(), governed).serve(in, out);
+            RuleSet rules = Profile.DOMAIN.rulesWith(governed.ruleSettings());
+            new McpServerBootstrap(OperationCatalog.standard(rules), governed).serve(in, out);
             return 0;
         } catch (UncheckedIOException e) {
             err.println("oop-protocol: la sesión terminó por un error de entrada: " + e.getMessage());

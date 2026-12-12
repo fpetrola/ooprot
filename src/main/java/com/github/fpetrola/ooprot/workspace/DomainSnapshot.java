@@ -2,6 +2,7 @@ package com.github.fpetrola.ooprot.workspace;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,6 +20,9 @@ import com.github.fpetrola.ooprot.model.ClassSource;
 import com.github.fpetrola.ooprot.model.ConceptView;
 import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
+import com.github.fpetrola.ooprot.outcome.RejectedException;
+import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 import com.github.fpetrola.ooprot.parser.SnapshotTypeSolver;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
@@ -39,13 +43,13 @@ public final class DomainSnapshot {
     private final ProtectedConfig config;
     private final Map<Path, String> sources;
     private final Map<Path, DomainType> types;
-    private final Map<ClassName, DomainType> typesByName;
+    private final Map<ClassName, List<DomainType>> typesByName;
 
     private DomainSnapshot(ProtectedConfig config, Map<Path, String> sources) {
         this.config = config;
         this.sources = Collections.unmodifiableMap(new TreeMap<>(sources));
         this.types = parse(config, this.sources);
-        Map<ClassName, DomainType> byName = new LinkedHashMap<>();
+        Map<ClassName, List<DomainType>> byName = new LinkedHashMap<>();
         types.values().forEach(type -> type.addTo(byName));
         this.typesByName = Collections.unmodifiableMap(byName);
     }
@@ -64,14 +68,17 @@ public final class DomainSnapshot {
         return types.values().stream().map(DomainType::view).flatMap(Optional::stream).toList();
     }
 
-    /** El nombre calificado de una clase del dominio, o vacío si no está en la foto. */
+    /**
+     * El nombre calificado de una clase del dominio, o vacío si no está en la foto. Si el nombre simple
+     * está en más de un subpaquete, rechaza con {@code INVALID_INPUT/AMBIGUOUS_CLASS_NAME} (D-045).
+     */
     public Optional<String> qualifiedNameOf(ClassName name) {
-        return Optional.ofNullable(typesByName.get(name)).flatMap(DomainType::qualifiedName);
+        return typeNamed(name).flatMap(DomainType::qualifiedName);
     }
 
-    /** El texto de una clase del dominio tal como está en la foto, o vacío si no está. */
+    /** El texto de una clase del dominio tal como está en la foto, o vacío si no está. Ambiguo: rechaza (D-045). */
     public Optional<ClassSource> sourceOf(ClassName name) {
-        return Optional.ofNullable(typesByName.get(name)).flatMap(type -> type.sourceFrom(sources));
+        return typeNamed(name).flatMap(type -> type.sourceFrom(sources));
     }
 
     /** Si el paquete es el de dominio o uno de sus subpaquetes. */
@@ -79,9 +86,68 @@ public final class DomainSnapshot {
         return packageName.isWithin(new PackageName(config.domainPackage()));
     }
 
-    /** Lo que responde el inspector sobre la declaración de una clase, o vacío si no está en la foto. */
+    /** Lo que responde el inspector sobre la declaración de una clase, o vacío si no está en la foto. Ambiguo: rechaza (D-045). */
     public <T> Optional<T> inspect(ClassName name, TypeInspector<T> inspector) {
-        return Optional.ofNullable(typesByName.get(name)).flatMap(type -> type.inspectedBy(inspector));
+        return typeNamed(name).flatMap(type -> type.inspectedBy(inspector));
+    }
+
+    /**
+     * Lo que responde el inspector sobre cada clase de esta foto afectada por el conjunto de cambios, por
+     * nombre calificado: las que el conjunto toca y las que dependen de ellas (nombran a una clase tocada
+     * en su código, también a una borrada). Es el alcance de las reglas en una escritura.
+     */
+    public <T> Map<String, T> inspectAffected(ChangeSet changes, TypeInspector<T> inspector) {
+        Set<Path> touched = new LinkedHashSet<>();
+        changes.forEachChange(change -> touched.add(change.file()));
+        Set<ClassName> touchedNames = new LinkedHashSet<>();
+        touched.forEach(file -> DomainType.classNameOf(file).ifPresent(touchedNames::add));
+        Map<String, T> inspected = new LinkedHashMap<>();
+        types.forEach((file, type) -> {
+            if (touched.contains(file) || type.mentionsAny(touchedNames)) {
+                type.qualifiedName().ifPresent(qualified ->
+                        type.inspectedBy(inspector).ifPresent(answer -> inspected.put(qualified, answer)));
+            }
+        });
+        return Collections.unmodifiableMap(inspected);
+    }
+
+    /**
+     * Las clases que no alcanza {@link #inspectAffected(ChangeSet, TypeInspector)} pero pueden depender
+     * de una tocada por una cadena de mensajes sin nombrarla: todas las demás, si el conjunto cambia el
+     * contrato de una clase tocada respecto de la foto de partida (su estereotipo, su clase de tipo, sus
+     * supertipos, sus mensajes no privados con su tipo de retorno y los tipos de sus campos no privados,
+     * también de sus tipos anidados); ninguna si no lo cambia (E-068, D-051).
+     */
+    public <T> Map<String, T> inspectContractDependents(DomainSnapshot before, ChangeSet changes, TypeInspector<T> inspector) {
+        Set<Path> touched = new LinkedHashSet<>();
+        changes.forEachChange(change -> touched.add(change.file()));
+        boolean contractChanged = touched.stream().anyMatch(file -> before.contractOf(file).isPresent()
+                && contractOf(file).isPresent() && !before.contractOf(file).equals(contractOf(file)));
+        Set<String> affected = inspectAffected(changes, type -> true).keySet();
+        Map<String, T> inspected = new LinkedHashMap<>();
+        if (contractChanged) {
+            types.values().forEach(type -> type.qualifiedName().filter(qualified -> !affected.contains(qualified))
+                    .ifPresent(qualified -> type.inspectedBy(inspector).ifPresent(answer -> inspected.put(qualified, answer))));
+        }
+        return Collections.unmodifiableMap(inspected);
+    }
+
+    /** Lo que responde el inspector sobre las clases de esta foto con esos nombres calificados. */
+    public <T> Map<String, T> inspectQualified(Collection<String> qualifiedNames, TypeInspector<T> inspector) {
+        Map<String, T> inspected = new LinkedHashMap<>();
+        types.values().forEach(type -> type.qualifiedName().filter(qualifiedNames::contains)
+                .ifPresent(qualified -> type.inspectedBy(inspector).ifPresent(answer -> inspected.put(qualified, answer))));
+        return Collections.unmodifiableMap(inspected);
+    }
+
+    private Optional<List<String>> contractOf(Path file) {
+        return Optional.ofNullable(types.get(file)).flatMap(DomainType::contract);
+    }
+
+    /** Lo que responde el inspector sobre todas las declaraciones principales del dominio, en el orden de sus archivos. */
+    public <T> T inspectModel(ModelInspector<T> inspector) {
+        return inspector.inspect(types.values().stream().map(DomainType::mainDeclaration).flatMap(Optional::stream)
+                .toList());
     }
 
     /**
@@ -118,7 +184,7 @@ public final class DomainSnapshot {
 
     /** Propone una versión editada de una clase existente, impresa en forma canónica (D-004). */
     public ChangeSet edit(ClassName name, Consumer<ClassOrInterfaceDeclaration> edit) {
-        return Optional.ofNullable(typesByName.get(name))
+        return typeNamed(name)
                 .orElseThrow(() -> new IllegalStateException("La clase " + name + " no está en la foto"))
                 .editedWith(edit);
     }
@@ -138,12 +204,28 @@ public final class DomainSnapshot {
 
     private Set<ClassName> classesWhere(Predicate<DomainType> condition) {
         Set<ClassName> found = new LinkedHashSet<>();
-        typesByName.forEach((name, type) -> {
-            if (condition.test(type)) {
+        typesByName.forEach((name, named) -> {
+            if (named.stream().anyMatch(condition)) {
                 found.add(name);
             }
         });
         return Collections.unmodifiableSet(found);
+    }
+
+    /** El tipo con ese nombre simple; si hay más de uno (en distintos subpaquetes), es ambiguo y rechaza (D-045). */
+    private Optional<DomainType> typeNamed(ClassName name) {
+        List<DomainType> named = typesByName.getOrDefault(name, List.of());
+        if (named.size() > 1) {
+            List<String> candidates = named.stream().map(DomainType::qualifiedName).flatMap(Optional::stream).sorted().toList();
+            throw new RejectedException(Rejection.of(RuleId.INVALID_INPUT, "El nombre simple '" + name
+                            + "' está en más de un paquete del dominio: " + String.join(", ", candidates) + ".")
+                    .withSubcode("AMBIGUOUS_CLASS_NAME")
+                    .withEvidence(Map.of("class", name.toString(), "candidates", candidates))
+                    .requiring("Pedir revisión humana con escalate: dos clases del dominio no pueden compartir el nombre"
+                            + " simple (NAMING/DUPLICATE_SIMPLE_NAME) y el protocolo las nombra por nombre simple.")
+                    .notValid("usar nombres calificados o rutas", "borrar una de las clases por fuera del protocolo"));
+        }
+        return named.stream().findFirst();
     }
 
     private static Map<Path, DomainType> parse(ProtectedConfig config, Map<Path, String> sources) {
@@ -159,8 +241,6 @@ public final class DomainSnapshot {
     }
 
     private static CompilationUnit parsed(JavaParser parser, Path file, String source) {
-        ParseResult<CompilationUnit> result = parser.parse(source);
-        return result.getResult().filter(unit -> result.isSuccessful()).orElseThrow(() -> new IllegalStateException(
-                "El fuente " + file + " del dominio no parsea: " + List.copyOf(result.getProblems())));
+        return new LocalTypeDeclarations(parser).read(file, source);
     }
 }

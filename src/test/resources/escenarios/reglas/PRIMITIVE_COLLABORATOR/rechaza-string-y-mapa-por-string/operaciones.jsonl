@@ -1,0 +1,2 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Libro", "member": "private String titulo;"}}
+{"op": "agregarMiembroDePrueba", "args": {"class": "Carrito", "member": "private final java.util.Map<String, Libro> porTitulo = new java.util.HashMap<>();"}}

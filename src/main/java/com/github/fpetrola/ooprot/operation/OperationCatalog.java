@@ -6,8 +6,10 @@ import java.util.function.Consumer;
 
 import com.github.fpetrola.ooprot.operation.query.DescribeModel;
 import com.github.fpetrola.ooprot.operation.query.ReadSource;
+import com.github.fpetrola.ooprot.operation.query.RuleSetDetector;
 import com.github.fpetrola.ooprot.operation.query.Smells;
 import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.rules.RuleSet;
 
 /** Conoce todas las operaciones del protocolo por nombre. No admite dos operaciones con el mismo nombre. */
 public final class OperationCatalog {
@@ -19,9 +21,10 @@ public final class OperationCatalog {
         rejectDuplicateNames();
     }
 
-    /** El catálogo que publica el servidor. */
-    public static OperationCatalog standard() {
-        return new OperationCatalog(List.of(new DescribeModel(), new ReadSource(), new Smells(List.of())));
+    /** El catálogo que publica el servidor; {@code smells} muestra los hallazgos de las reglas dadas (D-041). */
+    public static OperationCatalog standard(RuleSet rules) {
+        return new OperationCatalog(List.of(new DescribeModel(), new ReadSource(),
+                new Smells(List.of(new RuleSetDetector(rules)))));
     }
 
     public Optional<Operation> named(OperationId name) {

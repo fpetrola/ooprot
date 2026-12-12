@@ -72,6 +72,9 @@ class SmellsTest {
 
             assertThat(respuesta.exito()).isFalse();
             assertThat(respuesta.campos()).containsEntry("rule", "UNRESOLVED_TYPE");
+            // una consulta no sabe si falta un tipo o si es un límite del analizador: el required es neutro
+            assertThat((String) respuesta.campos().get("required")).doesNotContain("tipo que falta")
+                    .contains("escalate");
         }
     }
 

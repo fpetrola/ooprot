@@ -1,8 +1,12 @@
 package com.github.fpetrola.ooprot.workspace;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -11,15 +15,19 @@ import com.github.fpetrola.ooprot.model.ClassSource;
 import com.github.fpetrola.ooprot.model.ConceptView;
 import com.github.fpetrola.ooprot.model.PackageName;
 import com.github.fpetrola.ooprot.model.Selector;
+import com.github.fpetrola.ooprot.outcome.RejectedException;
 import com.github.fpetrola.ooprot.outcome.Rejection;
 import com.github.fpetrola.ooprot.outcome.RuleId;
-import com.github.fpetrola.ooprot.outcome.RejectedException;
+import com.github.fpetrola.ooprot.parser.DeclaredStereotype;
+import com.github.fpetrola.ooprot.parser.LocalTypeReading;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
+import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.printer.DefaultPrettyPrinter;
 
 /**
@@ -61,6 +69,16 @@ final class DomainType {
 
     /** Una copia editada del archivo, impresa en forma canónica. La foto no cambia. */
     ChangeSet editedWith(Consumer<ClassOrInterfaceDeclaration> edit) {
+        if (new LocalTypeReading(unit).differsFromSource()) {
+            throw new RejectedException(Rejection.of(new RuleId("BODY_SUBSET"), "El archivo " + file + " declara enums o"
+                            + " interfaces locales: el analizador lo lee reubicándolos (D-052) y una escritura imprimiría esa"
+                            + " lectura en lugar del texto.")
+                    .withSubcode("LOCAL_CLASS")
+                    .withEvidence(Map.of("file", file.toString()))
+                    .requiring("Sacar primero los tipos locales del archivo: darles un lugar en el modelo como conceptos,"
+                            + " value objects o roles con nombre (defineConcept, defineValueObject, defineRole).")
+                    .notValid("editar el archivo por fuera del protocolo"));
+        }
         CompilationUnit copy = unit.clone();
         ClassOrInterfaceDeclaration declaration = name.flatMap(found -> copy.getClassByName(found.toString()))
                 .orElseThrow(() -> new IllegalStateException("El archivo " + file + " no declara una clase editable"));
@@ -72,6 +90,30 @@ final class DomainType {
     Optional<ConceptView> view() {
         return name.flatMap(found -> packageOf().flatMap(inPackage ->
                 mainType().map(declaration -> new ConceptReader(found, inPackage, declaration).view())));
+    }
+
+    /**
+     * Lo que otra clase del dominio puede usar de este archivo sin nombrarlo (D-051): por cada tipo
+     * (principal y anidados) su clase de tipo, estereotipo y supertipos, sus mensajes no privados con
+     * parámetros y retorno, y sus campos no privados con su tipo, tal como están escritos.
+     */
+    Optional<List<String>> contract() {
+        return mainType().map(main -> {
+            List<String> contract = new ArrayList<>();
+            main.walk(TypeDeclaration.class, raw -> {
+                TypeDeclaration<?> type = raw;
+                contract.add("type " + type.getNameAsString() + " " + type.getClass().getSimpleName() + " "
+                        + new DeclaredStereotype(type).stereotype()
+                        + (type instanceof ClassOrInterfaceDeclaration declaration
+                                ? " " + declaration.getExtendedTypes() + " " + declaration.getImplementedTypes() : ""));
+                type.getMethods().stream().filter(method -> !method.isPrivate()).forEach(method -> contract.add(
+                        type.getNameAsString() + "#" + method.getDeclarationAsString(true, false, false)));
+                type.getFields().stream().filter(field -> !field.isPrivate()).forEach(field -> field.getVariables()
+                        .forEach(variable -> contract.add(type.getNameAsString() + "." + variable.getNameAsString() + ":"
+                                + variable.getTypeAsString() + (field.isStatic() ? " static" : ""))));
+            });
+            return List.copyOf(contract);
+        });
     }
 
     /** El nombre calificado del tipo principal. */
@@ -94,8 +136,21 @@ final class DomainType {
         name.ifPresent(found -> sourcesByQualifiedName.put(found.qualifiedIn(packageName()), source));
     }
 
-    void addTo(Map<ClassName, DomainType> byName) {
-        name.ifPresent(found -> byName.put(found, this));
+    void addTo(Map<ClassName, List<DomainType>> byName) {
+        name.ifPresent(found -> byName.computeIfAbsent(found, unused -> new ArrayList<>()).add(this));
+    }
+
+    /** Si el código del archivo nombra alguna de esas clases (como tipo o como nombre). */
+    boolean mentionsAny(Set<ClassName> names) {
+        Set<String> simpleNames = new HashSet<>();
+        names.forEach(candidate -> simpleNames.add(candidate.toString()));
+        return !unit.findAll(ClassOrInterfaceType.class, type -> simpleNames.contains(type.getNameAsString())).isEmpty()
+                || !unit.findAll(NameExpr.class, expression -> simpleNames.contains(expression.getNameAsString())).isEmpty();
+    }
+
+    /** La declaración del tipo principal, para un inspector del modelo. */
+    Optional<TypeDeclaration<?>> mainDeclaration() {
+        return mainType();
     }
 
     private Optional<TypeDeclaration<?>> mainType() {
@@ -128,7 +183,8 @@ final class DomainType {
         }
     }
 
-    private static Optional<ClassName> classNameOf(Path file) {
+    /** El nombre de la clase que declara un archivo, por su nombre de archivo. */
+    static Optional<ClassName> classNameOf(Path file) {
         String fileName = file.getFileName().toString();
         try {
             return Optional.of(new ClassName(fileName.substring(0, fileName.length() - ".java".length())));

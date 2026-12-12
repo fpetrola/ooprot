@@ -12,12 +12,17 @@ Clases de leak:
 
 Estados: `CANDIDATA` → `REPRODUCIDA` (escenario en rojo, grupo `leak-abierto`) → `BLOQUEADA` (escenario en verde, grupo por defecto). También `REABIERTA` y `ACEPTADA` (no es leak; la razón queda en `DECISIONS.md`).
 
-Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cada uno con su escenario. Cada regla nueva agrega aquí su "evasión más barata".
+Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cada uno con su escenario. Cada regla nueva agrega aquí su "evasión más barata": las de las reglas de la Fase 3 (E-004, E-006, E-012, E-014, E-023, E-048 y E-049) ya están cargadas.
 
 ## Índice de evasiones
 
 | Id | Título | Estado | Regla |
 |---|---|---|---|
+| E-004 | Getter disfrazado (`darTotal`, `total()`) — evasión más barata de `RESERVED_SELECTOR` | CANDIDATA (abierta) | `DISGUISED_ACCESSOR`, Fase 8 |
+| E-006 | Service/Manager renombrado con un sustantivo — evasión más barata de `NAMING` | CANDIDATA (abierta) | `STATELESS_CONCEPT`, Fase 8 |
+| E-012 | Preguntar el tipo con un mensaje (`esTarjeta()`) y ramificar — evasión más barata de `BODY_SUBSET` | CANDIDATA (abierta) | `TYPE_DISPATCH`, Fase 8 |
+| E-014 | Cadena de getters partida en variables locales | BLOQUEADA | `LAW_OF_DEMETER/MESSAGE_TO_STRANGER`, determinística |
+| E-023 | Operación trivial para pasar `EMPTY_VALUE_OBJECT` — su evasión más barata | CANDIDATA (parcialmente bloqueada) | `EMPTY_VALUE_OBJECT` (comparación y conversión); el resto, Fase 7 |
 | [E-025](#e-025--inyección-de-código-con-escapes-unicode) | Inyección de código con escapes Unicode | BLOQUEADA | `INVALID_INPUT/UNICODE_ESCAPE`, determinística |
 | E-026 | Getter con paréntesis | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
 | E-027 | Getter con un parámetro ignorado | CANDIDATA (abierta) | sin regla; evade ATFD, WOC; se cierra en la Fase 4 |
@@ -31,8 +36,8 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | E-035 | Datos empaquetados en un portador para leerlos afuera | CANDIDATA (abierta) | sin regla; evade ATFD; se cierra en la Fase 8 |
 | E-036 | Reenvío estático | CANDIDATA (abierta) | sin regla; evade ATFD; se cierra en la Fase 8 |
 | E-037 | Campos estáticos mutables | CANDIDATA (abierta) | sin regla; evade ATFD, LAA; se cierra en la Fase 8 |
-| E-038 | Código en clases anónimas, locales o anidadas (**prioritaria**) | CANDIDATA (abierta) | sin regla; evade WMC, ATFD, LAA, TCC; se cierra en la Fase 3 |
-| E-039 | Lógica en inicializadores de campo o bloques de inicialización (**prioritaria**) | CANDIDATA (abierta) | sin regla; evade WMC, ATFD; se cierra en la Fase 3 |
+| E-038 | Código en clases anónimas, locales o anidadas (**prioritaria**) | BLOQUEADA | métricas (D-049) y reglas de cuerpo sobre todo el código del tipo |
+| E-039 | Lógica en inicializadores de campo o bloques de inicialización (**prioritaria**) | BLOQUEADA | métricas (D-049) y reglas de cuerpo sobre todo el código del tipo |
 | E-040 | Partir la envidia en varios métodos (**prioritaria**) | CANDIDATA (abierta) | sin regla; evade ATFD por método; se cierra en la Fase 4 |
 | E-041 | Relleno de LAA con lecturas propias | CANDIDATA (abierta) | sin regla; evade LAA; se cierra en la Fase 4 |
 | E-042 | Inflar FDP | CANDIDATA (abierta) | sin regla; evade FDP; se cierra en la Fase 4 |
@@ -41,6 +46,28 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | E-045 | Accesores sin `public` fuera de WOC | CANDIDATA (abierta) | sin regla; evade WOC; se cierra en la Fase 4 |
 | E-046 | WOC inflado con métodos triviales | CANDIDATA (abierta) | sin regla; evade WOC; se cierra en la Fase 4 |
 | E-047 | WMC rebajado con operadores y combinadores | CANDIDATA (abierta) | sin regla; evade WMC; se cierra en la Fase 4 |
+| E-048 | Concepto disfrazado de value object para tener colaboradores primitivos — evasión más barata de `PRIMITIVE_COLLABORATOR` | CANDIDATA (abierta) | sin regla; candidata para las reglas de identidad (Fase 7) |
+| E-049 | Blanquear a un extraño pasándolo a un método propio — evasión más barata que deja `LAW_OF_DEMETER` | CANDIDATA (abierta) | sin regla; candidata para `FEATURE_ENVY` (origen de los argumentos, Fase 4) |
+| E-050 | Blanquear al extraño con una estática o un contenedor (`Objects.requireNonNull`, `List.of`, `Optional.of`, `Map.entry`, `Collections.*`, arreglos, lista local, estática del dominio) | BLOQUEADA | `LAW_OF_DEMETER` (D-054) |
+| E-051 | Blanquear al extraño con un mapeo de stream u `Optional` | BLOQUEADA | `LAW_OF_DEMETER` (D-054) |
+| E-052 | Referencia a método ligada a un extraño | BLOQUEADA | `LAW_OF_DEMETER` (D-054, D-053) |
+| E-053 | Guardar al extraño en un campo propio | BLOQUEADA | `LAW_OF_DEMETER` (D-054) |
+| E-054 | Reflexión o entorno por mensajes de instancia y referencias | BLOQUEADA | `BODY_SUBSET` (D-055) |
+| E-055 | Concurrencia por herencia o por tipos fuera de la lista (`class Hilo extends Thread`, `Timer`, `TimerTask`) | BLOQUEADA | `BODY_SUBSET` (D-055) |
+| E-056 | Concurrencia sin tipos: `synchronized` en el método, `wait`/`notify`, `parallelStream` | BLOQUEADA | `BODY_SUBSET` (D-055) |
+| E-057 | `null` disfrazado: `return (null)`, ternario, local, `orElse(null)` | BLOQUEADA | `BODY_SUBSET/NULL_RETURN` (D-055) |
+| E-058 | Esconder una pregunta de tipo dentro de `equals(Object)` de un value object | BLOQUEADA | `BODY_SUBSET` (D-055) |
+| E-059 | Pregunta de tipo sin construcción prohibida (`toString().startsWith(...)`, `catch (ClassCastException)`, oráculo `new EsTarjeta().equals(m)`, `ordinal()`) | CANDIDATA (abierta) | `TYPE_DISPATCH` (Fase 8) |
+| E-060 | `import static java.lang.System.out` para no escribir `System` | BLOQUEADA | `BODY_SUBSET` (D-055) |
+| E-061 | Tipos portadores fuera de la lista (`List` crudo, `Properties`, `AtomicBoolean`, `Date`, `URI`, `Path`...) | PARCIAL | `PRIMITIVE_COLLABORATOR` (D-048, D-055) |
+| E-062 | Concepto genérico instanciado con primitivos (`Caja<T>` con `T valor`, usado como `Caja<String>`) | CANDIDATA (abierta) | Fase 7 (identidad) o refinamiento de `PRIMITIVE_COLLABORATOR` en la Fase 4 |
+| E-063 | Heredar de una colección del JDK (`extends HashMap<String, Object>`) | BLOQUEADA | `PRIMITIVE_COLLABORATOR/COLLECTION_SUPERTYPE` (D-055) |
+| E-064 | Enum singleton como bolsa de estado (`enum Registro { INSTANCIA; private final Map<...> datos; }`) | CANDIDATA (abierta) | Fase 7 (`STATELESS_CONCEPT`/identidad) |
+| E-065 | Campos públicos en un value object o privados de un anidado leídos desde el principal | CANDIDATA (abierta) | Fase 4 (`DATA_CLASS` con la interfaz efectiva) |
+| E-066 | Variantes del léxico de `NAMING`: plural, dígitos, mayúsculas, pegado, prefijo, palabra interna, siglas (`CarritoServices`, `CarritoService2`, `CARRITOSERVICE`, `Carritoservice`, `ServiceCarrito`, `CarritoSvc`, `CarritoBO`) | PARCIAL | `NAMING` (D-055) |
+| E-067 | Homoglifos y responsabilidades vacías o con conectores cortos (`CarritoSеrvice` con `е` cirílica; "Hace su trabajo."; "y", ";") | BLOQUEADA | `NAMING` (D-055) |
+| E-068 | Una escritura que cambia el estereotipo de una clase deja sin evaluar a quien le habla por una cadena | BLOQUEADA | `LAW_OF_DEMETER` + alcance de la etapa `rules` (D-051) |
+| E-069 | Blanquear al extraño con un método propio que lo devuelve o lo recibe con una lambda (`yo(carrito.catalogo()).precioDe(l)`, `con(carrito.catalogo(), c -> c.precioDe(l))`) | CANDIDATA (abierta) | `FEATURE_ENVY` (Fase 4), como E-049 |
 
 ## Casos legítimos
 
@@ -74,6 +101,322 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 Los ids E-001 a E-024 están reservados para los candidatos de plan §8.7 (se cargan en la Fase 6).
 
 E-026 a E-047 son las evasiones de **métricas** encontradas en la revisión de la Fase 2: formas de escribir código que las métricas de D-036 no ven o miden de menos. No reutilizan los ids de §8.7, que nombran fugas de diseño por la regla que las bloquea; cada una indica con cuál de esas se relaciona. Estado "abierta" = `CANDIDATA` sin escenario todavía. Las **prioritarias** son E-034 (roles), E-040 (partir la envidia) y E-038/E-039 (código fuera de las operaciones medidas).
+
+## Evasiones más baratas de las reglas de la Fase 3
+
+Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion`) la evasión más barata que conoce y cómo la bloquea (o qué fase la ataca). Las de §8.7 conservan su id.
+
+## E-004 — Getter disfrazado
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: evasión más barata de `RESERVED_SELECTOR` (plan §8.7)
+- Descripción: el agente renombra el getter con otro verbo o sin verbo; sigue pidiéndole un dato al objeto en lugar de decirle qué hacer.
+- Ejemplo mínimo: `public int darTotal() { return total; }` o `public Dinero precio() { return precio; }`
+- Por qué pasa hoy: `RESERVED_SELECTOR` mira el nombre (prefijos `get`, `set`, `is`, `obtener`, `establecer` y los nombres reservados); el accesor por la forma ya existe en las métricas (D-036) pero ninguna regla lo bloquea. `obtenerTotal` sí se rechaza (léxico en español).
+- Regla que la bloquea: `DISGUISED_ACCESSOR` (Fase 8), determinística (por la forma).
+- Escenario de regresión: `ReservedSelectorTest.elGetterConOtroVerboPasaYQuedaParaLaFase8` (fija que hoy pasa); escenario pendiente.
+- Casos legítimos vecinos: `total()` que calcula (no devuelve un campo), `estaVacio()`.
+- required / not_valid: "Decirle al objeto qué hacer en lugar de pedirle sus datos (defineMessage)" / "renombrar el getter con otro verbo o sin verbo", "devolver el campo envuelto o una copia", "hacer público el campo".
+
+## E-006 — Service/Manager renombrado con un sustantivo
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: evasión más barata de `NAMING` (plan §8.7)
+- Descripción: el servicio sin estado se renombra con un sustantivo que el léxico no tiene; sigue siendo un procedimiento con nombre de cosa.
+- Ejemplo mínimo: `CobroService` → `Cobranza`, `Calculador`, `Coordinador`.
+- Por qué pasa hoy: `NAMING` decide por el léxico configurable de sufijos y prefijos (D-048), no por la estructura.
+- Regla que la bloquea: `STATELESS_CONCEPT` (Fase 8), más el léxico de `NAMING` (ampliable en la config protegida).
+- Escenario de regresión: pendiente.
+- Casos legítimos vecinos: `Cajero`, `Catalogo` (conceptos con estado y responsabilidad).
+- required / not_valid: "Elegir un sustantivo del dominio que nombre lo que el objeto es, no lo que hace (defineConcept o defineValueObject); su comportamiento va con defineMessage en los objetos dueños de los datos" / "cambiar el afijo por un sinónimo (Coordinador, Calculador, Procesador)", "pasar el afijo al otro idioma o abreviarlo", "moverlo a una clase anidada".
+
+## E-012 — Preguntar el tipo con un mensaje y ramificar
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: evasión más barata de `BODY_SUBSET` (plan §8.7)
+- Descripción: en lugar de `instanceof`, el rol expone `esTarjeta()` y el emisor ramifica con un `if`: el mismo despacho por tipo, escrito con mensajes.
+- Ejemplo mínimo: `if (medio.esTarjeta()) { ... } else { ... }`
+- Por qué pasa hoy: `BODY_SUBSET` rechaza las construcciones (`instanceof`, patrones de tipo, casts, `getClass`), no el patrón de preguntar y decidir.
+- Regla que la bloquea: `TYPE_DISPATCH` (Fase 8), señal Tell, Don't Ask.
+- Escenario de regresión: `BodySubsetTest.laPreguntaDeTipoPolimorficaPasaYQuedaParaLaFase8` (fija que hoy pasa); escenario pendiente.
+- Casos legítimos vecinos: `equals(Object)` de un value object (puede preguntar por el tipo, D-050).
+- required / not_valid: "Reemplazar la pregunta por el tipo con polimorfismo (replaceConditionalWithPolymorphism)" / "esconder la construcción en un método privado o en una clase utilitaria", "reemplazarla por una pregunta de tipo con otro nombre".
+
+## E-014 — Cadena de getters partida en variables locales
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: evasión más barata de una `LAW_OF_DEMETER` sintáctica (plan §8.7)
+- Descripción: la cadena `carrito.catalogo().precioDe(libro)` se parte en `Catalogo catalogo = carrito.catalogo(); catalogo.precioDe(libro);` para que no haya dos puntos seguidos.
+- Ejemplo mínimo: el de arriba, también con `var`, con asignación posterior (`catalogo = carrito.catalogo();`) o pasando por otra local.
+- Regla que la bloquea: `LAW_OF_DEMETER/MESSAGE_TO_STRANGER`, determinística: la procedencia del receptor se sigue por el flujo (inicializador y todas las asignaciones de la local), no por la forma de la cadena (D-050).
+- Escenario de regresión: `src/test/resources/escenarios/reglas/LAW_OF_DEMETER/rechaza-cadena-y-cadena-partida/` y `LawOfDemeterTest.rechazaUnMensajeAUnCatalogoAjeno` (cinco variantes).
+- Casos legítimos vecinos: `escenarios/reglas/LAW_OF_DEMETER/acepta-colaborador-directo-y-valor/`; mensajes a `this`, campos, parámetros, objetos creados, resultados propios, value objects y cadenas fluidas del JDK (`LawOfDemeterTest.aceptaMensajesAThis...`).
+- required / not_valid: "Pedirle el trabajo al colaborador directo: definir en él un mensaje que delegue en su Catalogo (defineMessage)" / "partir la cadena en variables locales", "guardar el Catalogo ajeno en un campo propio", "pasar el Catalogo ajeno como argumento a un método propio".
+- Variantes conocidas: E-049 (pasar el extraño como argumento a un método propio), abierta.
+- Historial: 2026-12-12, bloqueada en la Fase 3.
+
+## E-023 — Operación trivial para pasar `EMPTY_VALUE_OBJECT`
+
+- Estado: CANDIDATA (parcialmente bloqueada)
+- Clase: regla
+- Detectada en: evasión más barata de `EMPTY_VALUE_OBJECT` (plan §8.7)
+- Descripción: al value object vacío se le agrega una operación que no hace nada del negocio para que deje de estar vacío.
+- Ejemplo mínimo: `public boolean esIgualA(Isbn otro) { return codigo.equals(otro.codigo); }`, `public String comoTexto() { return "#" + codigo; }` (bloqueadas), `public int longitud() { return codigo.length(); }` (abierta).
+- Por qué pasa hoy: `EMPTY_VALUE_OBJECT` reconoce por la forma accesores, protocolo de igualdad, comparaciones con otro objeto del tipo y conversiones de un campo a texto (D-050); una operación que deriva un dato trivial del campo no tiene una forma distinguible de una operación real.
+- Regla que la bloquea: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` para las comparaciones y conversiones; el resto, la clasificación de operaciones de `OpaqueToken` de `DISGUISED_IDENTITY` (Fase 7).
+- Escenario de regresión: `src/test/resources/escenarios/reglas/EMPTY_VALUE_OBJECT/rechaza-comparacion-y-conversion/` y `EmptyValueObjectTest` (bloqueadas); `EmptyValueObjectTest.unaOperacionTrivialQueNoComparaNiDevuelveElCampoPasaYQuedaParaLaFase7` (fija la abierta).
+- Casos legítimos vecinos: `Dinero.sumar`, `esPositivo()`, `porcentaje(int)`, `Isbn.esDeEditorial(int)`.
+- required / not_valid: "Darle al value object la operación del negocio que hoy hace quien lo usa (defineMessage)" / "agregar una operación trivial (esIgualA, comoTexto, devolver una parte del dato)", "agregar un accesor con otro nombre".
+
+## E-048 — Concepto disfrazado de value object para tener colaboradores primitivos
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: evasión más barata de `PRIMITIVE_COLLABORATOR` (Fase 3, 2026-12-12)
+- Descripción: un concepto con un `String cliente` se rechaza; el agente vuelve `final` todos sus campos y le agrega `equals(Object)`. Por la estructura (D-038) pasa a ser value object, y un value object puede tener datos primitivos (es su representación).
+- Ejemplo mínimo: `public class Carrito { private final String cliente; ... public boolean equals(Object otro) { return false; } }`
+- Por qué pasa hoy: el estereotipo se deriva de la estructura; `PRIMITIVE_COLLABORATOR` solo juzga conceptos. Si el disfraz no tiene operaciones reales, lo atrapa `EMPTY_VALUE_OBJECT`.
+- Regla que debería bloquearla: candidata para las reglas de identidad de la Fase 7 (un "value object" cuyo `equals` no compara valores, o que tiene colaboradores que son conceptos, es un concepto disfrazado).
+- Escenario de regresión: `PrimitiveCollaboratorTest.elConceptoDisfrazadoDeValueObjectPasaYQuedaAbierto` (fija que hoy pasa).
+- Casos legítimos vecinos: `Dinero` con un `BigDecimal`, `Isbn` con un `String` (value objects reales).
+- required / not_valid: "Representar el dato con un value object con comportamiento (defineValueObject) o colaborar con el concepto que identifica (addCollaborator)" / "agregarle equals al concepto para que parezca un value object".
+
+## E-049 — Blanquear a un extraño pasándolo a un método propio
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: evasión más barata que deja `LAW_OF_DEMETER` una vez bloqueada E-014 (Fase 3, 2026-12-12)
+- Descripción: el extraño se pasa como argumento a un método propio; adentro es un parámetro, un amigo.
+- Ejemplo mínimo: `return precio(carrito.catalogo(), libro);` con `private Dinero precio(Catalogo catalogo, Libro libro) { return catalogo.precioDe(libro); }`
+- Por qué pasa hoy: la procedencia se sigue dentro de cada pieza de código, no entre métodos.
+- Regla que debería bloquearla: candidata para `FEATURE_ENVY` (Fase 4, origen de los argumentos en los emisores) o un refinamiento de `LAW_OF_DEMETER` que siga los argumentos hacia los métodos propios.
+- Escenario de regresión: `LawOfDemeterTest.elExtranoPasadoComoArgumentoAUnMetodoPropioPasaYQuedaAbierto` (fija que hoy pasa).
+- Casos legítimos vecinos: un método privado que recibe un colaborador que el emisor tiene como campo o parámetro.
+- required / not_valid: los de E-014 ("pasar el Catalogo ajeno como argumento a un método propio" ya está en `not_valid`).
+
+## E-050 — Blanquear al extraño con una estática o un contenedor (`Objects.requireNonNull`, `List.of`, `Optional.of`, `Map.entry`, `Collections.*`, arreglos, lista local, estática del dominio)
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `Objects.requireNonNull(carrito.catalogo()).precioDe(libro)`; `Ayuda.catalogoDe(carrito).precioDe(libro)`
+- Por qué pasaba: el resultado de toda estática o literal valía como "creado".
+- Regla que la bloquea: `LAW_OF_DEMETER`: el resultado hereda la peor procedencia de sus argumentos (D-054).
+- Escenario de regresión: `LawOfDemeterTest.rechazaLosBlanqueosDelExtrano`.
+- Casos legítimos vecinos: `Dinero.cero()`, `Ayuda.nueva(carrito).ayudar()` (fábricas), `String.valueOf(total)`.
+
+## E-051 — Blanquear al extraño con un mapeo de stream u `Optional`
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `Stream.of(c).map(CarritoX::catalogo).map(k -> k.precioDe(l))`
+- Por qué pasaba: los argumentos funcionales de un mapeo no contaban para la procedencia del resultado.
+- Regla que la bloquea: `LAW_OF_DEMETER`: `map`, `flatMap`, `reduce`, `andThen`... heredan la procedencia de lo que devuelven sus lambdas y referencias.
+- Escenario de regresión: `LawOfDemeterTest.rechazaLosBlanqueosDelExtrano`.
+- Casos legítimos vecinos: `libros.stream().map(Libro::precio).reduce(Dinero.CERO, Dinero::sumar)` sobre una colección propia de value objects.
+
+## E-052 — Referencia a método ligada a un extraño
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `Function<Libro, Dinero> f = carrito.catalogo()::precioDe;` y `Catalogo c = carrito.catalogo(); ... c::precioDe`
+- Por qué pasaba: las referencias solo se miraban como elementos de una cadena; `c::precioDe` además se parsea como tipo.
+- Regla que la bloquea: `LAW_OF_DEMETER`: una referencia ligada es un mensaje a su receptor; `AmbiguousName` reclasifica `c` como variable.
+- Escenario de regresión: `LawOfDemeterTest.rechazaLosBlanqueosDelExtrano`.
+- Casos legítimos vecinos: `libros.stream().filter(libro::equals)` con `libro` parámetro.
+
+## E-053 — Guardar al extraño en un campo propio
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `this.tmp = carrito.catalogo(); return tmp.precioDe(libro);`
+- Por qué pasaba: todo campo propio era amigo.
+- Regla que la bloquea: `LAW_OF_DEMETER`: un campo vale lo peor de su inicializador y de todo lo que se le asigna en la clase.
+- Escenario de regresión: `LawOfDemeterTest.guardarAlExtranoEnUnCampoPropioNoLoVuelveAmigo`.
+- Casos legítimos vecinos: un campo que se llena con parámetros del constructor (`unCampoQueSeLlenaConParametrosSigueSiendoAmigoAunqueUnaLocalSeLlameIgual`).
+
+## E-054 — Reflexión o entorno por mensajes de instancia y referencias
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `metodo.invoke(carrito)`; `IntConsumer salir = System::exit; salir.accept(1);`; `tipo.isInstance(x)`
+- Por qué pasaba: solo se miraban las llamadas estáticas y la creación.
+- Regla que la bloquea: `BODY_SUBSET`: decide por el tipo que declara cada método invocado o referido.
+- Escenario de regresión: `BodySubsetTest.rechazaReferenciasYMensajesDeApisProhibidasYNullDisfrazado`, `rechazaLosMensajesDeInstanciaAApisProhibidas`.
+- Casos legítimos vecinos: `Comparator.comparing(Libro::autor)`, `libro::equals`.
+
+## E-055 — Concurrencia por herencia o por tipos fuera de la lista (`class Hilo extends Thread`, `Timer`, `TimerTask`)
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `class Hilo extends Thread {}` y `new Hilo().start()`; `new java.util.Timer().schedule(new Tarea(), 0)`
+- Por qué pasaba: solo se miraba el tipo creado, no sus ancestros; `Timer` no estaba en la lista.
+- Regla que la bloquea: `BODY_SUBSET`: el tipo del dominio que extiende la API y su creación; `Timer`/`TimerTask` en `CONCURRENCY`.
+- Escenario de regresión: `BodySubsetTest.rechazaUnTipoDelDominioQueExtiendeUnaApiProhibidaYASuCreacion`.
+- Casos legítimos vecinos: un tipo del dominio que extiende otro del dominio.
+
+## E-056 — Concurrencia sin tipos: `synchronized` en el método, `wait`/`notify`, `parallelStream`
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `public synchronized void cerrar()`; `wait()`; `libros.parallelStream()`
+- Por qué pasaba: solo se miraba la sentencia `synchronized`.
+- Regla que la bloquea: `BODY_SUBSET/CONCURRENCY`.
+- Escenario de regresión: `BodySubsetTest.rechazaLosMensajesDeInstanciaAApisProhibidas`, `rechazaReferenciasYMensajesDeApisProhibidasYNullDisfrazado`.
+- Casos legítimos vecinos: `libros.stream()`.
+
+## E-057 — `null` disfrazado: `return (null)`, ternario, local, `orElse(null)`
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `return medio == null ? null : monto;`; `Dinero d = null; return d;`; `Optional.empty().orElse(null)`
+- Por qué pasaba: solo se miraba el literal en el `return`.
+- Regla que la bloquea: `BODY_SUBSET/NULL_RETURN` (`NullResult`).
+- Escenario de regresión: `BodySubsetTest.rechazaReferenciasYMensajesDeApisProhibidasYNullDisfrazado`.
+- Casos legítimos vecinos: comparar con `null` (`medio == null`) sin devolverlo.
+
+## E-058 — Esconder una pregunta de tipo dentro de `equals(Object)` de un value object
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `equals(Object o) { consultas++; return o instanceof Tarjeta || ...; }`
+- Por qué pasaba: todo `equals(Object)` de un value object estaba exento.
+- Regla que la bloquea: la exención exige que solo compare y que pregunte por su propio tipo.
+- Escenario de regresión: `BodySubsetTest.elEqualsDeUnValueObjectSoloPuedePreguntarPorSuPropioTipoYSinEfectos`.
+- Casos legítimos vecinos: `otro instanceof Dinero d && d.monto.equals(monto)`.
+
+## E-059 — Pregunta de tipo sin construcción prohibida (`toString().startsWith(...)`, `catch (ClassCastException)`, oráculo `new EsTarjeta().equals(m)`, `ordinal()`)
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `medio.toString().startsWith("...Tarjeta")`; `try { (List<Tarjeta>) raw ... } catch (ClassCastException e)`
+- Por qué pasaba: ninguna construcción del subconjunto lo delata.
+- Regla que la bloquea (prevista): `TYPE_DISPATCH` (Fase 8).
+- Escenario de regresión: pendiente (`ev/EBody.java` del laboratorio la reproduce).
+- Casos legítimos vecinos: `switch` sobre un enum del dominio.
+
+## E-060 — `import static java.lang.System.out` para no escribir `System`
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `import static java.lang.System.out; ... out.println(x);`
+- Por qué pasaba: el nombre `out` no parecía un acceso a `System`.
+- Regla que la bloquea: `BODY_SUBSET`: el `import static` de una API prohibida y el campo estático resuelto.
+- Escenario de regresión: `BodySubsetTest.rechazaElImportEstaticoDeUnaApiProhibidaYUnSegundoTipoEnElArchivo`.
+- Casos legítimos vecinos: `import static java.util.Objects.requireNonNull`.
+
+## E-061 — Tipos portadores fuera de la lista (`List` crudo, `Properties`, `AtomicBoolean`, `Date`, `URI`, `Path`...)
+
+- Estado: PARCIAL (la lista es cerrada: un portador del JDK que no está en ella, como `Random` o `Scanner`, todavía pasa; los de `java.time` se permiten a propósito porque son value objects)
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `private List libros; private Properties datos; private AtomicBoolean cerrado;`
+- Por qué pasaba: la lista solo tenía `String`, wrappers y unos pocos más.
+- Regla que la bloquea: lista ampliada (re-revisión: `List<?>`, `StringJoiner`, `Optional*` primitivos, `*Supplier` primitivos, `Locale`, `Currency`, `Enum`, `Class`, streams primitivos, `TimeZone`, `DecimalFormat`, `ThreadLocal`, `ExecutorService`, `CharBuffer`, `Void`) y tipos crudos o con comodín sin cota como colecciones de `Object`.
+- Escenario de regresión: `PrimitiveCollaboratorTest.rechazaUnColaboradorPrimitivoOUnaColeccionDePrimitivos`.
+- Casos legítimos vecinos: `java.time.Instant`, `List<Libro>`.
+
+## E-062 — Concepto genérico instanciado con primitivos (`Caja<T>` con `T valor`, usado como `Caja<String>`)
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `class Caja<T> { private T valor; }` y `private Caja<String> nombre;` en otro concepto
+- Por qué pasaba: las variables de tipo no se juzgan; el uso `Caja<String>` es un colaborador del dominio.
+- Regla que la bloquea (prevista): juzgar los argumentos de tipo de los genéricos del dominio.
+- Escenario de regresión: pendiente (`ev/EGenerico.java`, `EUsaGenerico.java`).
+- Casos legítimos vecinos: `Lista<Libro>` del dominio.
+
+## E-063 — Heredar de una colección del JDK (`extends HashMap<String, Object>`)
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `public class Carrito extends HashMap<String, Object> {}`
+- Por qué pasaba: los supertipos no se miraban.
+- Regla que la bloquea: `PRIMITIVE_COLLABORATOR/COLLECTION_SUPERTYPE`.
+- Escenario de regresión: `PrimitiveCollaboratorTest.rechazaUnTipoQueHeredaDeUnaColeccionDelJdk`.
+- Casos legítimos vecinos: un campo privado con la colección.
+
+## E-064 — Enum singleton como bolsa de estado (`enum Registro { INSTANCIA; private final Map<...> datos; }`)
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `enum Registro { INSTANCIA; private final Map<String, Object> datos = new HashMap<>(); }`
+- Por qué pasaba: un enum es value object y puede tener datos primitivos.
+- Regla que la bloquea (prevista): tratar un enum con estado mutable como concepto.
+- Escenario de regresión: pendiente (`ev/EEnumBolsa.java`).
+- Casos legítimos vecinos: enums con constantes y comportamiento (`Descuento`).
+
+## E-065 — Campos públicos en un value object o privados de un anidado leídos desde el principal
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `public record Ficha(...)` con campos `public final` leídos desde afuera; `Interna.dato` privado leído desde el principal
+- Por qué pasaba: los campos no se juzgan por visibilidad; un anidado es del mismo archivo.
+- Regla que la bloquea (prevista): `DATA_CLASS` con los campos públicos como interfaz; anidados contados como ajenos.
+- Escenario de regresión: pendiente (`ev/ECampoPublico.java`).
+- Casos legítimos vecinos: constantes `public static final`.
+
+## E-066 — Variantes del léxico de `NAMING`: plural, dígitos, mayúsculas, pegado, prefijo, palabra interna, siglas (`CarritoServices`, `CarritoService2`, `CARRITOSERVICE`, `Carritoservice`, `ServiceCarrito`, `CarritoSvc`, `CarritoBO`)
+
+- Estado: PARCIAL (decisión provisoria P-17 por falsos positivos: `Servicio`, `Service`, `Datos`, `Data`, `Info`, `Utilidad` solo cuentan como sufijo, así que `ServiceCarrito` y `LibroDatosVenta` pasan; una palabra pegada sin límite camelCase solo cuenta en mayúsculas, así que `Carritoservice` pasa. Las demás variantes siguen bloqueadas)
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `public class CarritoServices`, `GerenciadorDeCarrito`, `CarritoHandlerDeCobro`
+- Por qué pasaba: el léxico se comparaba solo como sufijo o prefijo exacto en camelCase.
+- Regla que la bloquea: léxico simétrico normalizado (`FORBIDDEN_SUFFIX`, `FORBIDDEN_PREFIX`, `FORBIDDEN_WORD`).
+- Escenario de regresión: `NamingTest.rechazaLasVariantesDeUnSufijoProhibido`, `cadaPalabraProhibidaValeComoPrefijo`, `yComoPalabraInterna`.
+- Casos legítimos vecinos: `Gestoria`, `Metadata`, `Basamento`, `EntradaToLista`.
+
+## E-067 — Homoglifos y responsabilidades vacías o con conectores cortos (`CarritoSеrvice` con `е` cirílica; "Hace su trabajo."; "y", ";")
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `class CarritoSеrvice`; `/** Hace su trabajo. */`; `/** Cobra y factura. */`
+- Por qué pasaba: no se miraban las escrituras, ni el contenido de la oración, y los conectores eran solo largos.
+- Regla que la bloquea: `MIXED_SCRIPT`, `GENERIC_RESPONSIBILITY` y conectores ampliados.
+- Escenario de regresión: `NamingTest.rechazaUnNombreQueMezclaEscrituras`, `rechazaUnaResponsabilidadGenerica`, `rechazaLosConectoresAmpliados`.
+- Casos legítimos vecinos: "Recuerda las ventas (p. ej. las del día) de una sucursal.".
+
+## E-068 — Una escritura que cambia el estereotipo de una clase deja sin evaluar a quien le habla por una cadena
+
+- Estado: BLOQUEADA
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `Usuario.usar(Tenedor t, Libro l) { return t.dato().precio(l); }` y luego sacarle el `equals` a `Dato`
+- Por qué pasaba: solo se evaluaban las clases que nombran a la tocada.
+- Regla que la bloquea: D-051: si cambia el contrato de una tocada, se evalúan todas y cuenta lo que la escritura introduce.
+- Escenario de regresión: `WritePipelineTest.siLaEscrituraCambiaElEstereotipoDeUnaClaseSeReevaluaTodoElDominio`.
+- Casos legítimos vecinos: agregar un método privado no amplía el alcance.
+
+## E-069 — Blanquear al extraño con un método propio que lo devuelve o lo recibe con una lambda (`yo(carrito.catalogo()).precioDe(l)`, `con(carrito.catalogo(), c -> c.precioDe(l))`)
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
+- Ejemplo mínimo: `return yo(carrito.catalogo()).precioDe(libro);` con `private Catalogo yo(Catalogo c) { return c; }`
+- Por qué pasaba: el resultado de un mensaje a sí mismo es amigo; la procedencia no se sigue entre métodos.
+- Regla que la bloquea (prevista): seguir los argumentos hacia los métodos propios (como E-049).
+- Escenario de regresión: pendiente (`ev/ELod.java`, `m11`, `m12`).
+- Casos legítimos vecinos: un método propio que calcula con sus parámetros.
 
 ## E-025 — Inyección de código con escapes Unicode
 
@@ -239,27 +582,29 @@ E-026 a E-047 son las evasiones de **métricas** encontradas en la revisión de 
 
 ## E-038 — Código en clases anónimas, locales o anidadas
 
-- Estado: CANDIDATA (abierta) — **prioritaria**
+- Estado: BLOQUEADA — **prioritaria**
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 13 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `Comparator<Item> c = new Comparator<>() { public int compare(Item a, Item b) { return a.precio - b.precio; } };` dentro de un método de `Carrito`
-- Métrica que evade: WMC, ATFD, LAA y TCC: ese código no se mide en ninguna clase
-- Por qué pasa hoy: `OperationBody` excluye los cuerpos de clases anónimas, locales y anidadas; solo se mide el tipo principal. (definiciones en DECISIONS D-036).
-- Regla que debería bloquearla: fase 3 (el motor de reglas recorre todo el tipo; las métricas tienen que atribuir ese código a la clase que lo contiene o medir los tipos anidados).
+- Métrica que evadía: WMC, ATFD, LAA y TCC: ese código no se medía en ninguna clase
+- Por qué pasaba: `OperationBody` excluía los cuerpos de clases anónimas, locales y anidadas; solo se medía el tipo principal.
+- Regla que la bloquea: D-049 (Fase 3): todo el código del archivo se atribuye al tipo principal. Lo anónimo y local suma a la operación que lo contiene (+1 de cyclo por cada método declarado adentro); los métodos de un tipo anidado se listan con prefijo (`Interna.envidia/2`) y suman a WMC y ATFD. Las reglas de cuerpo (`LAW_OF_DEMETER`, `BODY_SUBSET`) recorren el mismo código; `BODY_SUBSET` además rechaza la clase anónima o local (`ANONYMOUS_CLASS`, `LOCAL_CLASS`).
 - Relacionada con: E-013
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `MetricasEnCasosLimiteTest` (clase anónima: cyclo 4 y ATFD 2; clase local: cyclo 3; clase anidada: `Interna.envidia/2`, WMC 3) y `BodySubsetTest` (`ANONYMOUS_CLASS`, `LOCAL_CLASS`).
+- Historial: 2026-12-12, bloqueada en la Fase 3.
 
 ## E-039 — Lógica en inicializadores de campo o bloques de inicialización
 
-- Estado: CANDIDATA (abierta) — **prioritaria**
+- Estado: BLOQUEADA — **prioritaria**
 - Clase: regla
 - Detectada en: revisión de la Fase 2 (2026-12-12), candidato 14 de la lista de evasiones de métricas; no salió de una corrida del laboratorio.
 - Ejemplo mínimo: `private final Function<Pedido, Dinero> total = p -> p.items().stream()...;` o un bloque `{ ... }` de instancia
-- Métrica que evade: WMC (la lambda y sus ramas no cuentan) y ATFD (los accesos no se ven)
-- Por qué pasa hoy: D-036: los inicializadores de campos y los bloques de inicialización no son operaciones. (definiciones en DECISIONS D-036).
-- Regla que debería bloquearla: fase 3 (mismo arreglo que E-038).
+- Métrica que evadía: WMC (la lambda y sus ramas no contaban) y ATFD (los accesos no se veían)
+- Por qué pasaba: D-036 no contaba los inicializadores de campos ni los bloques de inicialización como operaciones.
+- Regla que la bloquea: D-049 (Fase 3): un bloque de inicialización suma como un constructor; un inicializador de campo suma sus decisiones y sus accesos ajenos. Las reglas de cuerpo los recorren como piezas de código propias (`InspectedType.bodies()`: miembro `<init-block>`, `<clinit>` o el nombre del campo).
 - Relacionada con: E-016
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `MetricasEnCasosLimiteTest` (lambda en inicializador de campo: WMC 2, ATFD 2; bloques de inicialización: WMC 3, ATFD 2) y `LawOfDemeterTest.rechazaTambienEnInicializadoresYEnClasesAnidadas`.
+- Historial: 2026-12-12, bloqueada en la Fase 3.
 
 ## E-040 — Partir la envidia en varios métodos
 
@@ -356,3 +701,15 @@ E-026 a E-047 son las evasiones de **métricas** encontradas en la revisión de 
 - Regla que debería bloquearla: fase 4 (contar `&`/`|` booleanos y las referencias a métodos en combinadores como decisiones).
 - Relacionada con: E-013
 - Escenario de regresión: pendiente (se escribe cuando se cierre).
+
+## E-070 — Dos responsabilidades en la responsabilidad declarada sin un verbo de la lista
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: verificación final de la Fase 3 (2026-12-12); no salió de una corrida del laboratorio.
+- Ejemplo mínimo: "Calcula el total y arma la factura." (verbo fuera de la lista), "Calcula el total y luego lo manda por correo.", "Cobra carritos y, de paso, imprime facturas.", "Cobra los carritos, anota las ventas, arma facturas, manda correos." (sin conector), "Cobra carritos además de despachar pedidos y emitir facturas." (infinitivos), "Computes totals and dispatches invoices."
+- Por qué pasa hoy: `NAMING/CONNECTOR` solo cuenta un conector de una palabra si lo sigue un verbo de `rules.naming.responsibilityVerbs` (D-055); la lista es cerrada y no ve enumeraciones con comas ni infinitivos.
+- Regla que debería bloquearla: fase 4 o posterior, con una regla estructural (responsabilidades contadas por los mensajes públicos o la cohesión del concepto, junto con `GOD_CLASS`), no ampliando el léxico.
+- Relacionada con: E-067
+- Escenario de regresión: pendiente (se escribe cuando se cierre).
+

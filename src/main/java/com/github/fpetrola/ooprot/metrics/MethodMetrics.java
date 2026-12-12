@@ -1,6 +1,7 @@
 package com.github.fpetrola.ooprot.metrics;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -31,9 +32,15 @@ public final class MethodMetrics {
         json.put("cyclo", cyclomaticComplexity);
         json.put("atfd", foreignData.size());
         json.put("laa", Ratio.of(localData, localData + foreignData.size()).asJson());
-        json.put("fdp", (int) foreignData.stream().map(ForeignDataAccess::provider).distinct().count());
+        json.put("fdp", providers().size());
         json.put("foreignData", foreignData.stream().sorted().map(ForeignDataAccess::asJsonObject).toList());
         return Collections.unmodifiableMap(json);
+    }
+
+    private Set<String> providers() {
+        Set<String> providers = new HashSet<>();
+        foreignData.forEach(access -> access.addProviderTo(providers));
+        return providers;
     }
 
     @Override

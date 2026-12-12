@@ -21,11 +21,11 @@ import com.github.javaparser.ast.stmt.Statement;
  * componente de record) de la clase que declara el método. {@code darTotal()} que devuelve un campo
  * es un getter aunque no se llame {@code get...}.
  */
-final class Accessor {
+public final class Accessor {
 
     private final MethodDeclaration method;
 
-    Accessor(MethodDeclaration method) {
+    public Accessor(MethodDeclaration method) {
         this.method = method;
     }
 
@@ -41,7 +41,7 @@ final class Accessor {
         return attribute.filter(fields::contains);
     }
 
-    boolean isAccessor() {
+    public boolean isAccessor() {
         return attribute().isPresent();
     }
 

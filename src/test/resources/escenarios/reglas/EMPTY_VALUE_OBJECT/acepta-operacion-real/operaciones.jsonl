@@ -1,0 +1,1 @@
+{"op": "agregarMiembroDePrueba", "args": {"class": "Codigo", "member": "public boolean pertenece(Isbn isbn) { return isbn.esDeEditorial(valor.length()); }"}}

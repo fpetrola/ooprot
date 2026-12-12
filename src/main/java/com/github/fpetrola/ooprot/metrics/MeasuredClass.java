@@ -46,9 +46,12 @@ final class MeasuredClass {
         return qualifiedName.equals(candidate);
     }
 
-    /** Ella misma o uno de sus ancestros: sus datos son locales, no ajenos. */
+    /**
+     * Ella misma, uno de sus ancestros o un tipo que ella declara adentro (anidado, local o anónimo,
+     * cuyo nombre calificado empieza con el suyo): sus datos son locales, no ajenos (E-038).
+     */
     boolean isRelatedTo(String candidate) {
-        return related.contains(candidate);
+        return related.contains(candidate) || candidate.startsWith(qualifiedName + ".");
     }
 
     boolean declaresAttribute(String name) {
@@ -65,19 +68,12 @@ final class MeasuredClass {
         try {
             return resolution.get();
         } catch (RuntimeException e) {
-            throw new UnresolvedSymbolException(qualifiedName, node.getBegin().map(position -> position.line).orElse(0),
-                    firstLine(node), e);
+            throw UnresolvedSymbolException.at(qualifiedName, node, e);
         }
     }
 
     @Override
     public String toString() {
         return qualifiedName;
-    }
-
-    private static String firstLine(Node node) {
-        String text = node.toString();
-        int end = text.indexOf('\n');
-        return end < 0 ? text : text.substring(0, end) + " ...";
     }
 }

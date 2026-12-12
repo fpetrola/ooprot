@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
+import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.rules.Profile;
 
 class PipelinedOperationTest {
 
     private final PipelinedOperation<?> operacion =
-            new PipelinedOperation<>(new CrearClaseDePrueba(), new WritePipeline(new InMemoryCompiler()));
+            new PipelinedOperation<>(new CrearClaseDePrueba(), new WritePipeline(new InMemoryCompiler(), Profile.DOMAIN.rulesWith(RuleSettings.defaults())));
 
     @Test
     void respondeAlNombreDeLaOperacionDeEscritura() {

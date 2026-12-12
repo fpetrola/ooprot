@@ -8,6 +8,7 @@ import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.operation.WriteOperation;
 import com.github.fpetrola.ooprot.outcome.Outcome;
+import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
 /**
@@ -21,13 +22,14 @@ public final class WritePipeline {
     private final Clock clock;
     private final ReentrantLock writeLock = new ReentrantLock(true);
 
-    public WritePipeline(InMemoryCompiler compiler) {
-        this(compiler, Clock.systemUTC());
+    /** El pipeline con las reglas del perfil del workspace (D-047). */
+    public WritePipeline(InMemoryCompiler compiler, RuleSet rules) {
+        this(compiler, rules, Clock.systemUTC());
     }
 
-    WritePipeline(InMemoryCompiler compiler, Clock clock) {
+    WritePipeline(InMemoryCompiler compiler, RuleSet rules, Clock clock) {
         this(List.of(new GuardStage(), new ParameterParsingStage(), new PreconditionStage(),
-                new TransformationStage(), new RuleStage(), new CompilationStage(compiler), new CommitStage()), clock);
+                new TransformationStage(), new RuleStage(rules), new CompilationStage(compiler), new CommitStage()), clock);
     }
 
     /** Con otras etapas, para probar cómo responde el pipeline cuando una falla. */

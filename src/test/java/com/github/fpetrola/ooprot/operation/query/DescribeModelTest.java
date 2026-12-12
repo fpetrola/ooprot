@@ -67,7 +67,7 @@ class DescribeModelTest {
         assertThat(respuesta.exito()).isTrue();
         assertThat(respuesta.campos()).containsEntry("op", "describeModel").containsEntry("status", "ok");
         assertThat(respuesta.lista("classes")).extracting(clase -> clase.get("name"))
-                .containsExactly("Cajero", "Carrito", "Catalogo", "Dinero", "Libro", "Factura");
+                .containsExactly("Cajero", "Carrito", "Catalogo", "Dinero", "Isbn", "Libro", "Factura");
         Map<String, Object> cajero = respuesta.lista("classes").getFirst();
         assertThat(cajero).containsKeys("class", "name", "package", "kind", "responsibility", "extends", "implements",
                 "collaborators", "messages");
@@ -112,7 +112,7 @@ class DescribeModelTest {
     void elFiltroPorPaqueteLimitaLaLista() {
         assertThat(describir(Map.of("package", "com.empresa.proyecto.domain.ventas")).lista("classes"))
                 .extracting(clase -> clase.get("class")).containsExactly("com.empresa.proyecto.domain.ventas.Factura");
-        assertThat(describir(Map.of("package", "com.empresa.proyecto.domain")).lista("classes")).hasSize(5);
+        assertThat(describir(Map.of("package", "com.empresa.proyecto.domain")).lista("classes")).hasSize(6);
         assertThat(describir(Map.of("package", "com.empresa.proyecto.domain.vacio")).lista("classes")).isEmpty();
     }
 
