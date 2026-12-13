@@ -659,6 +659,265 @@ A partir de la Fase 6 corre en forma permanente el **ciclo de endurecimiento** (
 
 ---
 
+### Fase 9b — Refactorings de State y polimorfismo; `TYPE_CODE` bloquea
+
+**Objetivo.** Que un código de tipo deje de ser un callejón sin salida: `replaceTypeCodeWithState` y `replaceConditionalWithPolymorphism` pasan de stubs a refactorings reales, atómicos y deterministas, y con esa salida disponible `TYPE_CODE` pasa de señal a `error` (decisión del usuario, D-090 y D-095). El caso que guía todo es `EstadoEnvio` de `lab/corridas/2026-12-12-envios-real/`.
+
+Depende de la 9a (commit `695c71a`). No depende de las Fases 7 y 8.
+
+#### 9b.1 Hechos del código que condicionan el diseño
+
+- **La deuda previa bloquea toda escritura que toque la clase** (D-051 y D-074, `OperationContext.checkWith`): con `TYPE_CODE` en `error` no se puede preparar el value object con `defineMessage` antes de refactorizarlo. Solo se pueden tocar las clases que lo *nombran* (ahí cuenta solo lo nuevo). Consecuencia: el refactoring tiene que resolver el caso real en una llamada, sin pasos previos sobre el código de tipo.
+- **No hay operación para reemplazar un cuerpo** (`defineMessage` responde `MESSAGE_EXISTS`) ni para quitar un campo o una clase. `removeMethod` solo quita métodos sin emisores, y busca emisores en todo `src/`.
+- **En la forma que marca `TYPE_CODE`, el comportamiento por caso está en el value object y no en el dueño**: el dueño no puede leer `etapa`, que es privado. En la corrida real no hay ningún `if`/`switch` sobre el estado en `Envio`; la única comparación es `siguiente.etapa != etapa + 1` dentro de `EstadoEnvio.avanzarA`.
+- **`avanzarA(EstadoEnvio siguiente)` con `return siguiente;` no es expresable sobre un rol** (D-102, setter lavado). No se puede trasladar tal cual: hay que plegarla en cada emisor, donde el argumento es una constante.
+- **El dominio grabado de la corrida no tiene un campo `EstadoEnvio`**: tiene `List<EstadoEnvio> historial`, la salida que encontró la LLM al falso positivo E-093. Lo que la LLM quiso escribir, y que D-091 hoy permite, es el dominio de L-016: `estado` interno con `initial: EstadoEnvio.ASIGNADO` y `estado = estado.avanzarA(EstadoEnvio.RETIRADO)`. L-016 trae además `estaEn(EstadoEnvio consultado)` con `estado.equals(consultado)`, la pregunta de tipo de E-012.
+- **Un `ChangeSet` admite N archivos** (`writing`, `deleting`, `followedBy`), pero ninguna operación crea hoy más de una clase ni mezcla crear con borrar. El único precedente multiarchivo es `ConstructorCallSites.rewrite`.
+- **Los enums no se pueden crear con el servidor**, pero se toleran si ya están en el dominio. Un `int` o `String` como campo de un concepto lo bloquea `PRIMITIVE_COLLABORATOR`: esa forma solo existe en código escrito a mano.
+- Pasar una regla de señal a error es una línea en su `RuleDescription`. La config no tiene severidades.
+- La impresión es canónica (`DefaultPrettyPrinter`, D-004) y hay resolución de tipos (`SnapshotTypeSolver`).
+
+#### 9b.2 Mecanismo común: especialización por caso
+
+Los dos refactorings son la misma transformación: **evaluar un cuerpo para cada caso conocido y quedarse con lo que sobrevive**. No se "mueven ramas" a mano; se especializa el método entero.
+
+- Un *caso* es una constante del código de tipo (`ASIGNADO`) o, en `replaceConditionalWithPolymorphism`, un implementador del rol.
+- Un *oráculo de casos* contesta, para un caso dado, cuánto vale una *prueba de caso*: el código propio (`etapa` vale `0`), `estado == EstadoEnvio.RETIRADO`, `estado.equals(EstadoEnvio.RETIRADO)`, `this == RETIRADO` en un enum, `medio instanceof Tarjeta`, `medio.esTarjeta()` cuando `ConstantAnswer` la pliega.
+- El *especializador* sustituye las pruebas, pliega (`!`, `&&`, `||`, comparaciones y aritmética entera entre literales, ternarios) y poda: `if`/`else`, `switch` de sentencia y de expresión (flechas y dos puntos con etiquetas agrupadas), y el código muerto después de un `throw` o `return`, que javac rechazaría.
+- **Falla cerrado.** Después de especializar se revisa el *residuo*: si queda cualquier uso del código que no se pudo evaluar, la operación responde `PRECONDITION_FAILED` con evidencia (`method`, `case`, `expression`, motivo) y no escribe nada. Se juntan todos los impedimentos en una sola respuesta.
+- La red final es el pipeline de siempre: el resultado completo pasa por todas las reglas y por javac. Si el código generado viola una regla (`ROLE_ACCESSOR`, D-103, `LAW_OF_DEMETER`), se rechaza todo con esa regla. El refactoring nunca relaja una regla para poder aplicarse.
+
+Con esto, la cadena de `if`, el `switch` y los ternarios anidados no son casos distintos del traductor: son entradas del mismo evaluador.
+
+#### 9b.3 Semántica de `replaceTypeCodeWithState`
+
+**Entrada.** `class`, `field`, `stateRoleName` obligatorios, como en `mcp2.md`. Se agregan dos opcionales:
+
+- `responsibility`: la del rol. Si falta, se usa el Javadoc del código de tipo; si tampoco hay, `PRECONDITION_FAILED/MISSING_RESPONSIBILITY`.
+- `states`: lista de `{constant, name?, responsibility}`. `name` cambia el nombre derivado del implementador; `responsibility` es obligatoria para cada caso (el Javadoc es obligatorio y el servidor no inventa texto de relleno). Los casos sin responsabilidad se listan juntos en la evidencia.
+
+**Formas de partida.**
+
+| Forma | 9b | Detalle |
+|---|---|---|
+| A. Value object ordinal con constantes (la de `TYPE_CODE`) | Sí | `field` es un campo de `class` cuyo tipo declarado es exactamente ese value object. El reconocedor es el de la regla, compartido (`TypeCodeShape`), y acepta también `Integer`. |
+| B. Enum del dominio | Sí, paso propio | Sin argumentos de constructor, sin cuerpos por constante. Solo existe en dominios escritos a mano. |
+| C. Campo `int` o `String` del dueño con constantes | No | `PRECONDITION_FAILED/UNSUPPORTED_CODE_FORM` con `escalate`. Nadie puede crearla con el servidor y el dueño ya arrastra `PRIMITIVE_COLLABORATOR`. Ver P-21. |
+| D. Value object con código `String` (E-009) | No | Misma precondición. Entra con `TYPE_DISPATCH` en la Fase 8, cuando la regla lo marque. |
+
+Otros rechazos de forma: `field` no existe o su tipo no es el código (`FIELD_IS_NOT_THE_CODE`, que es lo que responde el `historial: List<EstadoEnvio>` grabado); dos constantes con el mismo código (`DUPLICATE_CODE`); el tipo no es un código de tipo (`NOT_A_TYPE_CODE`, por ejemplo `Urgencia` o `Movilidad`, L-014).
+
+**Qué genera.** La conversión es a nivel de tipo: el código de tipo desaparece y lo reemplazan el rol y sus implementadores en todo el dominio.
+
+1. El rol `stateRoleName`. Puede llamarse igual que el código de tipo (caso real: `EstadoEnvio`); si el nombre es otro, se renombran las referencias de tipo en el dominio. Sus mensajes son los métodos públicos de instancia del código de tipo, menos el protocolo de igualdad, más los que se trasladan desde el dueño.
+2. Un implementador por constante: concepto `final`, sin colaboradores, constructor sin argumentos, con `implements` del rol y `@Override`.
+3. El campo del dueño pasa a ser del tipo del rol. Cada referencia a una constante (`EstadoEnvio.ASIGNADO`) se reescribe como `new Asignado()` en todo el dominio, incluido el `initial` del campo. Cada transición crea una instancia, igual que L-017.
+4. El archivo del código de tipo se borra. Constructor, invariantes, `equals` y `hashCode` se descartan: el conjunto es cerrado y los estados no se comparan.
+
+**Cómo traslada el comportamiento.** Tres fuentes, las tres con el especializador:
+
+1. *Métodos del código de tipo que dependen solo del código propio* (`if (etapa == 3) throw ...`, `switch (etapa)`). Se especializan por constante y cada versión es la implementación del mensaje en su implementador. Un `new Tipo(expr)` que se pliega a un código con constante (`new EstadoEnvio(etapa + 1)`) pasa a `new Retirado()`; si se pliega a un código sin constante, es residuo (`CODE_WITHOUT_CASE`).
+2. *Métodos del dueño con pruebas de caso sobre el campo.* El método entero se especializa por caso y pasa a ser un mensaje del rol con el mismo selector. Solo dos formas son trasladables:
+   - **Valor**: ningún caso asigna campos del dueño. Mensaje del rol con los parámetros del método más los campos del dueño que el cuerpo lee, y el mismo tipo de retorno. El dueño queda en `return estado.penalidadPorCancelar(costo);`.
+   - **Transición**: el método es `void` y la única asignación a un campo del dueño es al campo de estado, como última sentencia. El mensaje del rol devuelve el rol: `return new Retirado();`, `return this;` si el caso no cambia de estado, o el `throw` del caso. El dueño queda en `estado = estado.retirar();` (D-096).
+3. *Envíos al código de tipo con argumento constante.* Si un método del código lee el código de un parámetro (`siguiente.etapa`), no se puede especializar solo por receptor. Cuando todos sus emisores le pasan una constante, el envío se evalúa en cada emisor con receptor y argumento conocidos, y el método del dueño que lo contiene se traslada como en el punto 2. El método original no pasa al rol. Así se resuelve el caso real:
+   - `Envio.retirar() { estado = estado.avanzarA(EstadoEnvio.RETIRADO); }` da el mensaje de rol `retirar()`.
+   - `Asignado.retirar()` devuelve `new Retirado()`; los otros tres lanzan `IllegalStateException("Transición de estado inválida")`.
+   - `Envio.retirar()` queda en `estado = estado.retirar();`. Igual para `partirHaciaDestino` y `entregar`.
+   - El envío tiene que ser el lado derecho completo de una asignación al campo, la expresión de un `return` o una sentencia de expresión; si no, es residuo.
+
+**Cuándo no puede: precondición, nada a medias.** Subcódigos de `PRECONDITION_FAILED`, todos con `evidence.items`:
+
+| Subcódigo | Qué encontró |
+|---|---|
+| `CODE_OF_ANOTHER_INSTANCE` | Se lee el código de otra instancia y algún emisor no pasa una constante (el privado `avanzarA(siguiente)` del dominio grabado). |
+| `CASE_COMPARISON` | Dos expresiones del tipo del código se comparan sin que una sea constante: `estado.equals(consultado)`, `==`, `Objects.equals`, clave de `Map`, elemento de `Set`, `contains`, `indexOf`. Compilaría después del cambio con otro significado. |
+| `CODE_TESTED_OUTSIDE_OWNER` | Una prueba de caso sobre algo que no es el campo del dueño (un parámetro, el campo de otra clase). |
+| `OWNER_STATE_IN_BRANCH` | El caso asigna otro campo del dueño, llama a un método propio del dueño, usa `this`, o mezcla valor y transición. |
+| `TEXT_OF_THE_CODE` | `toString` propio, concatenación con un `String`, `name()`, `ordinal()`, `values()`, `valueOf`, `compareTo`. |
+| `STATIC_MEMBER` | El código de tipo tiene fábricas u otros estáticos además de sus constantes. |
+| `SELECTOR_COLLISION` | Un método trasladado desde el dueño choca con un mensaje del rol, o el código de tipo sobrecarga un selector (un rol no sobrecarga, D-094). |
+| `STATE_NAME` | Un nombre de implementador no sirve (ver abajo). |
+| `EXTERNAL_USE` | Fuentes fuera del dominio nombran las constantes, construyen el código o, si el rol cambia de nombre, nombran el tipo. |
+
+El `required` de cada uno dice qué cambiar en las clases que sí se pueden tocar (por ejemplo, quitar `estaEn` con `removeMethod`) y ofrece `escalate` cuando el cambio está en el propio código de tipo o fuera del dominio.
+
+**Nombres de los implementadores.** Se derivan de la constante: `EN_CAMINO` da `EnCamino`. No se agregan sufijos ni prefijos (`Impl` está en el léxico de `NAMING`; `EstadoEntregado` repite el rol) y no se desambigua en silencio. Antes de transformar se verifica cada nombre: identificador válido, sin choque con una clase del dominio (salvo el propio código de tipo, que se borra), con el rol, entre sí, ni con `java.lang` (`ERROR` daría `Error`); y se pasa por el léxico de `NAMING` (`FORBIDDEN_WORD`, `MIXED_SCRIPT`, `DUPLICATE_SIMPLE_NAME`). Todos los problemas van juntos en `STATE_NAME` con `{constant, derived, problem}`, y el `required` pide `states[].name`.
+
+**Usos externos.**
+
+- *Otras clases del dominio*: las referencias de tipo y a constantes se reescriben; los envíos a métodos del código siguen valiendo, ahora como mensajes del rol. Las pruebas de caso fuera del dueño son precondición.
+- *Protocolo público del dueño*: una firma con el tipo del código queda con el tipo del rol. Si eso deja un accesor, lo rechaza `ROLE_ACCESSOR` o `ACCESSOR` en el pipeline.
+- *Fuera del dominio* (`OutsideSources`): el servidor no escribe ahí. Falla cerrado como `removeMethod`: `EXTERNAL_USE` con archivo y línea. Es lo que pasa con `PlataformaDeEnviosTest` de la corrida, que usa `EstadoEnvio.ASIGNADO`.
+
+**Respuesta.** `applied` con las clases creadas, modificadas y borradas, y `next` con lo que queda a criterio de la LLM: los mensajes generados que lanzan en todos los casos menos uno, y la sugerencia de `validateSession`.
+
+#### 9b.4 Semántica de `replaceConditionalWithPolymorphism`
+
+**Entrada.** `class`, `method` (selector o `selector/aridad`), `discriminator`, `roleName` opcional, como en `mcp2.md`. Opcionales nuevos: `selector` (nombre del mensaje nuevo del rol; por defecto, el del método) y `responsibility` (solo para un rol nuevo).
+
+**Sobre qué condicional.** El método entero, especializado por caso; el discriminador es un campo de `class` o un parámetro de `method`. Pruebas de caso que reconoce:
+
+- `discriminator instanceof Tarjeta`, con o sin variable de patrón, y `switch` por patrón. Solo aparecen en código previo, porque `BODY_SUBSET` no deja escribirlos.
+- Banderas de tipo: `medio.esTarjeta()` cuando `ConstantAnswer` pliega la respuesta en todos los implementadores (E-012, E-107).
+- Etiquetas literales: `medio.nombre(importe).equals("Tarjeta")` cuando cada implementador contesta un literal sin usar sus parámetros (E-111).
+
+No reconoce la etiqueta que es una constante de un value object (`medio.categoria().equals(Categoria.TARJETA)`, E-113): decidir si dos constantes son iguales pide evaluar su igualdad, y queda como `UNFOLDABLE_TEST`.
+
+**Hacia qué rol.**
+
+- **Rol existente** (`roleName` ausente o igual al tipo declarado del discriminador, que es un rol del dominio): los casos son sus implementadores. El rol gana un mensaje; cada implementador recibe su versión, con el discriminador reemplazado por el receptor implícito; el método original queda en `return medio.cobrar(importe);`. Los parámetros son los del método, menos el discriminador, más los campos del dueño que el cuerpo lee. Las banderas que quedan sin emisores no se borran: van en `next` para `removeMethod`.
+- **Rol nuevo** (`roleName` no existe): solo desde `instanceof` sobre clases del dominio. Crea el rol con ese mensaje, hace implementadoras a las clases probadas y cambia el tipo declarado del discriminador (campo y parámetro de constructor, como `generalizeCollaborator`). Paso recortable.
+
+**Precondiciones.** `METHOD_NOT_FOUND`, `OVERLOADED_SELECTOR`; `DISCRIMINATOR_NOT_FOUND`; `NO_TYPE_CONDITIONAL` (el método no pregunta por el tipo del discriminador); `DISCRIMINATOR_IS_A_TYPE_CODE` (es un código de tipo: el `required` manda a `replaceTypeCodeWithState`); `ROLE_MISMATCH` (`roleName` existe y no es el tipo del discriminador); `OPEN_SET` (rol nuevo con rama `else` o `default` con comportamiento); `IMPLEMENTOR_OUTSIDE_DOMAIN`; `OWNER_STATE_IN_BRANCH` (solo se traslada la forma de valor); `SELECTOR_COLLISION`; `UNFOLDABLE_TEST`.
+
+#### 9b.5 `TYPE_CODE` pasa a `error`
+
+- **El cambio**: `Severity.ERROR` en `TypeCode`. Va después de que el refactoring resuelva el caso real, nunca antes.
+- **`required` según la situación**:
+  - Clase nueva (el `defineValueObject` se rechaza y no hay nada que refactorizar): el camino manual de D-095, `defineRole` más `addImplementor` y el estado interno reasignable.
+  - Deuda previa (`preexisting: true`): `replaceTypeCodeWithState`, con los dueños candidatos (clase y campo) en la evidencia, y `escalate` (D-074). `suggesting("replaceTypeCodeWithState", ...)` ya es válido porque la operación está registrada.
+- **Migración de dominios con deuda.** No hay período de gracia ni interruptor en la config (ver P-20):
+  - El código de tipo que nadie toca no bloquea nada: ni las escrituras en las clases que lo nombran, ni `validateSession` de una sesión que no lo tocó.
+  - Tocarlo con cualquier operación que no lo elimine se rechaza con `preexisting: true`.
+  - `replaceTypeCodeWithState` se aplica porque en la foto posterior la clase ya no existe. Esto se fija con un test: una operación que elimina la deuda previa no queda bloqueada por ella.
+  - Si el refactoring responde precondición y el impedimento está en el propio código de tipo, la única salida es `escalate`. Es el caso del dominio grabado de la corrida.
+- **Variantes de E-095 que se cierran al ampliar el reconocedor** (deterministas, extensión estricta, con el corpus legítimo en verde): `Integer` como código (T7), `Integer.compare(a, b) == 0` (T13) y el `new` propio cuyo argumento se pliega desde el código y literales, como `copia()` (T12).
+- **Corpus y tests que cambian**: `ProfileTest`, `TypeCodeTest`, `CalibracionConElCorpusTest`; `evasiones/E-095-codigo-de-tipo-ordinal` pasa a esperar `rejected` con `TYPE_CODE`; L-016 deja de ser legítimo tal cual. Su dominio pasa a ser el punto de partida del recorrido de 9b.7, y L-016 se reescribe con un estado reasignable que no sea un código de tipo, para seguir fijando D-091.
+
+#### 9b.6 Evasiones
+
+| Evasión | Qué hace la 9b | Naturaleza | Queda |
+|---|---|---|---|
+| E-095 forma ordinal | `BLOQUEADA`: `TYPE_CODE` es `error` y existe la salida. | Determinista | — |
+| E-095 T7, T13, T12 | Se cierran en el reconocedor compartido. | Determinista | — |
+| E-095 T10 (fábrica), T9 (campo de adorno), T11 (instancias en un concepto) | Nada. Quitar la condición de conjunto cerrado alcanza a `Cantidad` y `Mes`. | Heurística | Fase 8 (`TYPE_DISPATCH`) |
+| E-095 T6, T14, T8 y E-009 | Nada en la regla. El despacho está en el consumidor. | Heurística | Fase 8 |
+| E-105 igualdad con un implementador | Sub-variante: `x.equals(new Efectivo())` o `==` contra un `new` de una clase del dominio sin `equals` propio es siempre falso. Se bloquea en `BODY_SUBSET` con un subcódigo nuevo. Además el refactoring nunca genera ni deja pasar comparaciones entre casos (`CASE_COMPARISON`). | Determinista | Con `equals` propio: Fase 8 |
+| E-111 etiqueta con parámetro de adorno | `TYPE_FLAG` gana un subcódigo, como **señal**: un mensaje de rol que todos los implementadores (dos o más) contestan con constantes no booleanas, distintas entre sí, sin usar los parámetros. El objeto nulo legítimo (`admite(importe) { return true; }`) queda fuera por ser booleano. `replaceConditionalWithPolymorphism` acepta el condicional del consumidor como entrada. | Detección determinista; bloquear es decisión | Pasar a `error`: Fase 8, junto con D-104 |
+| E-113 categoría como valor constante | La misma señal la alcanza del lado del rol (constantes distintas por implementador). El condicional del consumidor no se traslada (`UNFOLDABLE_TEST`). | Detección determinista del lado del rol | Consumidor: Fase 8 |
+| E-112 bandera sin plegar | Lambda invocada en el lugar: se pliega (recortable). Estático del JDK (`List.of().isEmpty()`): nada, pide una lista de APIs puras. | Determinista la lambda; heurístico el resto | Fase 8 |
+| E-012, E-107 | Sin regla nueva; ganan una salida real: su `required` nombra `replaceConditionalWithPolymorphism`, que ya se aplica. | — | Fase 8 |
+
+Las señales nuevas son `human_review` y no cambian ningún `esperado.jsonl` de `applied` a `rejected`. Si alguna rompe un caso legítimo, se refina antes de cerrar (§6.2).
+
+#### 9b.7 El caso real, rejugado
+
+Tres escenarios, con `dominio/` inicial (el corredor ya lo soporta):
+
+1. **`recorridos/envios-real-a-state`** (el criterio de aceptación). Dominio inicial: el de L-016, que es el `EstadoEnvio` entero de la corrida, textual, más el `Envio` que la LLM quiso escribir. Pasos:
+   - `replaceTypeCodeWithState {class: Envio, field: estado, stateRoleName: EstadoEnvio, ...}` responde `PRECONDITION_FAILED/CASE_COMPARISON` por `estaEn`, y no cambia `src/`.
+   - `removeMethod {class: Envio, method: estaEn}` se aplica (toca `Envio`, no el código de tipo).
+   - El mismo `replaceTypeCodeWithState`, con `responsibility` y `states`, se aplica.
+   - `validateSession` cierra, sin `TYPE_CODE`.
+2. **`recorridos/envios-real-grabado`**. Dominio inicial: `lab/corridas/2026-12-12-envios-real/dominio/` tal cual. El refactoring sobre `historial` responde `FIELD_IS_NOT_THE_CODE`; nada se escribe; `escalate` queda registrado. Documenta el límite.
+3. **`recorridos/envios-real-con-test-externo`**. El escenario 1 con `PlataformaDeEnviosTest` en `src/test`: `EXTERNAL_USE` con archivo y línea.
+
+**Equivalente a L-017** quiere decir la misma forma, no los mismos mensajes: rol `EstadoEnvio`; `Asignado`, `Retirado`, `EnCamino` y `Entregado` sin datos; `Envio` con `estado` interno reasignable, `initial: new Asignado()`, y transiciones `estado = estado.mensaje()`; ninguna clase con el entero. Los mensajes del rol son `retirar()`, `partirHaciaDestino()` y `entregar()`, fieles a la corrida, y no `siguiente()` y `penalidadPorCancelar()`, que L-017 escribió a mano. El test lo verifica de dos maneras: comparando el modelo (`describeModel`) con el de L-017 salvo los selectores, y ejecutando el dominio compilado antes y después con la misma secuencia de mensajes (las transiciones válidas pasan y las inválidas lanzan la misma excepción con el mismo texto).
+
+#### 9b.8 Archivos
+
+- Reescribe: `M/operation/refactoring/ReplaceTypeCodeWithState.java`, `ReplaceConditionalWithPolymorphism.java` (de `UnavailableOperation` a `WriteOperation`)
+- Crea: `M/operation/refactoring/StateReplacementRequest.java`, `ConditionalReplacementRequest.java`, `StateNames.java`, `CodeUses.java` (usos en el dominio y fuera)
+- Crea: `M/operation/refactoring/cases/CaseSpecializer.java`, `CaseOracle.java`, `ConstantFolding.java`, `DeadCodePruning.java`, `Residue.java`, `TranslatableShape.java`, `MovedMessage.java`, `OrdinalCases.java`, `EnumCases.java`, `ImplementorCases.java`
+- Crea: `M/rules/structure/TypeCodeShape.java` (el reconocedor, extraído de `TypeCode`)
+- Modifica: `M/rules/structure/TypeCode.java` (severidad, textos, variantes), `TypeFlag.java`, `ConstantAnswer.java`, `M/rules/body/BodySubset.java` (subcódigo de E-105, textos que nombran los refactorings), `M/rules/Violation.java` (`required` de la deuda previa)
+- Modifica: `M/operation/OperationCatalog.java` (los dos pasan por `publisher.publish`), `M/operation/modeling/NewClass.java` y `GeneratedCode.java` (visibilidad, para crear clases desde `operation.refactoring`), `M/protocol/McpServerBootstrap.java` (`instructions`)
+- Tests: `T/operation/refactoring/ReplaceTypeCodeWithStateTest.java`, `ReplaceConditionalWithPolymorphismTest.java`, `StateNamesTest.java`; `T/operation/refactoring/cases/CaseSpecializerTest.java`, `ResidueTest.java`, `TranslatableShapeTest.java`; `T/rules/structure/TypeCodeShapeTest.java`; `T/contrato/RecorridoDeEnviosRealTest.java`
+- Tests que cambian: `UnavailableOperationTest`, `CatalogoDocumentadoTest`, `ContratoConMcp2Test`, `OperationCatalogTest`, `ServidorDeProduccionPorStdioTest`, `TextosConOperacionesRegistradasTest`, `ProfileTest`, `TypeCodeTest`, `TypeFlagTest`, `CalibracionConElCorpusTest`, `DependenciasEntrePaquetesTest`
+- Escenarios: los tres recorridos de 9b.7; `operaciones/replaceTypeCodeWithState/*`, `operaciones/replaceConditionalWithPolymorphism/*`; L-016 reescrito; `L-019-enum-de-estados-a-state`, `L-020-banderas-de-tipo-a-polimorfismo`; `E-095-*`, `E-105-*`, `E-111-*`, `E-112-*`, `E-113-*` según 9b.6
+- Dominios de prueba: `src/test/resources/dominios/envios-codigo-de-tipo`, `enum-de-estados`, `medios-con-banderas`, `medios-con-instanceof`
+- Documentos: `wiki/OPERACIONES.md`, `wiki/mcp2.md` (parámetros nuevos y ejemplos `applied`), `wiki/DECISIONS.md` (D-106 en adelante), `wiki/EVASIONS.md`
+
+#### 9b.9 Tests primero
+
+1. `TypeCodeShapeTest`: reconoce el `EstadoEnvio` real (campo, constantes con su código, comparaciones); no reconoce `Urgencia`, `Movilidad`, `Recargo`, `Cantidad` ni `Prioridad`. `TypeCodeTest` sigue en verde sin tocarlo.
+2. `CaseSpecializerTest`, sobre fragmentos y sin pipeline: cadena de `if` y `else if`; guarda con `!=`; `||` de dos casos; `switch` de sentencia y de expresión, con `default` y etiquetas agrupadas; ternarios anidados; aritmética del código (`etapa + 1`); poda de código muerto tras `throw`; un caso que queda vacío. Cada resultado se compara con el texto impreso canónico.
+3. `ResidueTest`: cada fila de la tabla de subcódigos de 9b.3 deja residuo con su expresión; un alias local (`EstadoEnvio e = estado; if (e == ...)`) deja residuo y no se traslada mal.
+4. `TranslatableShapeTest`: valor; transición; transición con caso que no cambia (`return this;`); rechazo de la mezcla, de otro campo asignado, de la llamada a un privado del dueño.
+5. `StateNamesTest`: `EN_CAMINO` da `EnCamino`; `ERROR`, un nombre ya usado en el dominio, uno con palabra del léxico y dos constantes que derivan igual se rechazan juntos; `states[].name` los resuelve; el rol puede llamarse como el código de tipo.
+6. `ReplaceTypeCodeWithStateTest`:
+   - métodos del código que dependen del receptor: un implementador por constante con su versión;
+   - métodos del dueño en forma de valor y de transición;
+   - envío con argumento constante: el `EstadoEnvio` real;
+   - `new EstadoEnvio(etapa + 1)` pasa a `new Retirado()`; el último caso da `CODE_WITHOUT_CASE`;
+   - cada precondición deja `src/` byte a byte igual y junta todos los impedimentos;
+   - constantes y tipos reescritos en otras clases del dominio; `EXTERNAL_USE` con un fuente fuera del dominio y con uno que no parsea;
+   - falta `responsibility` o la de algún caso: precondición con la lista;
+   - el resultado compila y pasa el perfil completo; si una regla lo rechaza, la respuesta es de esa regla y nada se escribe;
+   - `validateSession` cierra después (cuatro implementadores, sin `SINGLE_IMPLEMENTOR_ROLE`).
+7. Test de la deuda: con `TYPE_CODE` en `error`, `defineMessage` sobre el código de tipo se rechaza con `preexisting: true`; `removeMethod` sobre el dueño se aplica; `replaceTypeCodeWithState` se aplica.
+8. `TypeCodeTest` ampliado: severidad `error`; los dos textos de `required`; T7, T13 y T12 marcados; T9, T10 y T11 siguen sin marcar, fijados como abiertos.
+9. `RecorridoDeEnviosRealTest`: los tres escenarios de 9b.7 y las dos comparaciones con L-017.
+10. Forma enum: `switch (estado)` en el dueño, `this == X` en un método del enum; rechazo con argumentos de constructor, cuerpos por constante, `values()` y `ordinal()`.
+11. `ReplaceConditionalWithPolymorphismTest`: banderas plegables hacia un rol existente; etiqueta literal con parámetro de adorno; `instanceof` y `switch` por patrón desde un dominio previo (la deuda `BODY_SUBSET` desaparece y la operación se aplica); el discriminador como parámetro y como campo; cada precondición de 9b.4; rol nuevo desde `instanceof`.
+12. Evasiones: un test de rechazo y uno de aceptación por cada regla tocada en 9b.6, más el caso legítimo vecino (objeto nulo booleano, `Figura` con datos en un value object).
+13. Contrato: `ContratoConMcp2Test` con los ejemplos `applied` nuevos de `mcp2.md`; los dos nombres dejan de figurar como no disponibles en `UnavailableOperationTest` y en la tabla de alternativas.
+
+#### 9b.10 Pasos
+
+Cada paso es test en rojo, mínimo código, `mvn -q clean verify` en verde. Ninguno deja el servidor en un estado intermedio visible: los stubs siguen respondiendo `NOT_AVAILABLE_IN_PHASE` hasta el paso 6.
+
+| Paso | Contenido | Tests de 9b.9 |
+|---|---|---|
+| 1 | Extraer `TypeCodeShape` de `TypeCode`. Refactor puro. | 1 |
+| 2 | `ConstantFolding`, `DeadCodePruning`, `CaseSpecializer` con un oráculo de prueba. | 2 |
+| 3 | `Residue` y `TranslatableShape`. | 3, 4 |
+| 4 | `StateNames` y la entrada (`StateReplacementRequest.parse`, precondiciones de forma). | 5 |
+| 5 | Generación: rol, implementadores, borrado, reescritura de constantes y tipos, en un `ChangeSet`. Solo métodos que dependen del receptor. Abrir `NewClass`. | 6 (parte) |
+| 6 | Registrar la operación en el pipeline. Traslado de métodos del dueño (valor y transición). | 6 (parte), 13 (parte) |
+| 7 | Envíos con argumento constante. Usos externos. | 6 (resto), 9 |
+| 8 | `TYPE_CODE` a `error`, textos, test de la deuda, migración de L-016 y de `E-095-codigo-de-tipo-ordinal`. | 7, 8 (parte) |
+| 9 | Variantes T7, T13, T12 en el reconocedor. | 8 (resto) |
+| 10 | Forma enum (`EnumCases`). | 10 |
+| 11 | `replaceConditionalWithPolymorphism` hacia un rol existente. | 11 (parte), 13 |
+| 12 | *(recortable)* Rol nuevo desde `instanceof`. | 11 (resto) |
+| 13 | Señal de etiqueta (E-111, E-113), sub-variante de E-105, *(recortable)* lambda de E-112. | 12 |
+| 14 | Documentos, catálogo de evasiones, corrida real nueva. | — |
+
+Los pasos 10 a 13 no dependen entre sí. Si el paso 7 no cierra, el paso 8 no se hace: `TYPE_CODE` no pasa a `error` sin la salida (ver P-19).
+
+#### 9b.11 Riesgos
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| **Cambio de comportamiento silencioso**: código que compila después del cambio con otro significado (`equals`, `==`, claves de mapa, `toString`). | Alto | Lista cerrada de usos en `Residue`, con tipos resueltos por `SnapshotTypeSolver`; lo que no se resuelve cuenta como uso. Test de equivalencia por ejecución en el recorrido real. |
+| **El evaluador es un intérprete parcial de Java**: tiende a crecer. | Alto | Soporta solo lo listado en 9b.2. Todo lo demás es residuo, no un caso nuevo. Cada construcción soportada entra con su test de fragmento. |
+| **Envíos con argumento constante** (paso 7): es la parte menos convencional y de ella depende el caso real. | Alto | Paso propio, después de que el resto está en verde. Restringido a tres posiciones del envío. Plan B en P-19. |
+| **Operación multiarchivo con borrado**: primera que crea varias clases, modifica varias y borra una. | Medio | Componer con `followedBy` sobre `snapshot.apply`, como `ConstructorCallSites`. Test que verifica `src/` intacto ante cada rechazo, incluidos los de regla y de javac. |
+| **El resultado viola reglas propias** (D-102, D-103, `ROLE_ACCESSOR`, `REFUSED_MESSAGE` si un caso solo lanza `UnsupportedOperationException`). | Medio | Se rechaza entero y la respuesta nombra la regla. No se exime al código generado. El `throw` de un estado terminal con `IllegalStateException` es legítimo (E-021). |
+| **Falsos positivos al ampliar `TYPE_CODE`** con la regla ya en `error`. | Alto | Solo T7, T13 y T12. Corpus legítimo completo y `CalibracionConElCorpusTest` en cada paso. |
+| **Dominios con deuda quedan trabados** cuando el refactoring no aplica. | Medio | La deuda solo bloquea al tocarla. El `required` separa lo que se arregla en las clases vecinas de lo que pide `escalate`. Medirlo en la corrida real del paso 14. |
+| **Textos y catálogos desalineados** (`instructions`, `OPERACIONES.md`, `mcp2.md`, sugerencias). | Bajo | `TextosConOperacionesRegistradasTest`, `CatalogoDocumentadoTest` y `ContratoConMcp2Test` ya lo vigilan. |
+| **Fuentes fuera del dominio** que el servidor no puede reescribir. | Medio | Falla cerrado con archivo y línea. Es fricción conocida: el test de la corrida real la dispara. |
+
+#### 9b.12 Criterios de aceptación
+
+- `mvn -q clean verify` en verde. Los escenarios de `leak-abierto` que la 9b no cierra siguen en rojo, y `LeaksSiguenAbiertosTest` lo confirma.
+- **Caso real**: desde el dominio de envíos con `EstadoEnvio` entero, `removeMethod` de `estaEn` más una llamada a `replaceTypeCodeWithState` dejan un dominio con la forma de L-017, que cierra con `validateSession` y se comporta igual que antes ante la misma secuencia de mensajes (9b.7, escenario 1).
+- El dominio grabado tal cual y el dominio con el test externo responden precondición con evidencia, y `src/` no cambia (escenarios 2 y 3).
+- Ninguna respuesta `rejected` de los dos refactorings deja un archivo escrito, creado o borrado.
+- `TYPE_CODE` es `error`: el `defineValueObject` de la corrida real se rechaza y su `required` lleva al State manual; sobre deuda previa lleva a `replaceTypeCodeWithState`.
+- `replaceConditionalWithPolymorphism` traslada banderas de tipo y `instanceof` hacia un rol existente, y el ejemplo de `mcp2.md` (`Cajero.cobrar`, `medio`, `MedioDePago`) se reproduce como test de contrato con respuesta `applied`.
+- Falsos positivos sobre el corpus legítimo: cero. L-014, L-017 y L-018 no cambian.
+- `EVASIONS.md`: E-095 queda `BLOQUEADA` en su forma ordinal con sus variantes abiertas reasignadas a la Fase 8; E-105, E-111, E-112 y E-113 actualizadas según 9b.6, cada una con su escenario.
+- `DECISIONS.md` registra, desde D-106: la especialización por caso como mecanismo único; la conversión a nivel de tipo; los envíos con argumento constante; el alcance (formas A y B); los nombres de implementadores; el fallo cerrado ante usos externos; `TYPE_CODE` en `error` y la política de deuda; las señales nuevas.
+- Una corrida real nueva del requerimiento de envíos desde Claude Code, sobre un dominio vacío, no deja ningún código de tipo ordinal, o deja leaks nuevos catalogados.
+- Se informa qué es determinista y qué heurístico (§6.2): los dos refactorings y `TYPE_CODE` son deterministas; las señales de 9b.6 son detección determinista con severidad `human_review`.
+
+#### 9b.13 Preguntas abiertas de la 9b
+
+| Id | Pregunta | Opciones | Recomendación (el plan la asume) |
+|---|---|---|---|
+| P-19 | Cuando el traslado mecánico no alcanza, ¿la LLM puede dar ella los cuerpos por caso? | (a) No: precondición y `escalate`. (b) Un parámetro opcional con los cuerpos por caso de los mensajes que no se pudieron trasladar. | (a). Con (b) la operación deja de preservar el comportamiento y pasa a ser un `defineRole` más `addImplementor` en lote. Es el plan B si el paso 7 no cierra. |
+| P-20 | ¿Período de gracia para dominios con deuda de `TYPE_CODE`? | (a) No: bloquea solo al tocar la clase. (b) Severidad configurable en la config protegida. | (a). La config no tiene severidades y la decisión del usuario fue `error`. |
+| P-21 | ¿La forma C (campo `int` o `String` del dueño con constantes) entra en la 9b? | (a) No, precondición. (b) Sí, como paso extra. | (a). No se puede crear con el servidor; solo importa para dominios escritos a mano. |
+| P-22 | El rejuego parte del dominio de L-016 y no del grabado, que usa `List<EstadoEnvio> historial` por el falso positivo E-093 ya corregido. ¿Vale como "el caso real"? | (a) Sí. (b) Soportar también un campo colección del código. | (a). El grabado queda como escenario de precondición. |
+| P-23 | El resultado conserva `retirar()`, `partirHaciaDestino()` y `entregar()` como mensajes del rol, en vez de `siguiente()`. ¿Es la equivalencia con L-017 que se espera? | (a) Sí: misma forma, mensajes fieles a la corrida. (b) Tiene que dar `siguiente()`. | (a). Llegar a `siguiente()` es rediseño, no refactoring, y solo se logra con P-19 (b). |
+| P-24 | La señal nueva de etiqueta (E-111, E-113) se apoya en D-104, que sigue provisoria. | (a) Señal `human_review` ahora, `error` a decidir en la Fase 8. (b) No agregarla hasta cerrar D-104. | (a). |
+
+---
+
 ### Fase 10 *(opcional en esta etapa)* — Aprobaciones y frontera
 
 **Objetivo.** `requestApproval` y `exposeForBoundary`. No bloquean la experimentación: sin ellas, la LLM usa `escalate` y el humano edita la config.

@@ -36,6 +36,14 @@ public final class NewClass {
                 request.text("package").map(text -> parser.packageName("package", text)));
     }
 
+    /**
+     * Una clase nueva que crea el servidor (no el agente), en el paquete dado: los implementadores y el rol de
+     * {@code replaceTypeCodeWithState} van al paquete del código de tipo (Fase 9b).
+     */
+    public static NewClass named(ClassName name, PackageName packageName) {
+        return new NewClass(name, Optional.of(packageName));
+    }
+
     public ClassName name() {
         return name;
     }
@@ -57,7 +65,8 @@ public final class NewClass {
                         .requiring("Omitir package (va al paquete de dominio) o usar un subpaquete del dominio."));
     }
 
-    ChangeSet create(DomainSnapshot snapshot, Consumer<ClassOrInterfaceDeclaration> shape) {
+    /** Crea la clase {@code public final} con la forma que le dé {@code shape}. */
+    public ChangeSet create(DomainSnapshot snapshot, Consumer<ClassOrInterfaceDeclaration> shape) {
         Consumer<ClassOrInterfaceDeclaration> finalClass = declaration -> {
             declaration.addModifier(Modifier.Keyword.FINAL);
             shape.accept(declaration);

@@ -60,7 +60,7 @@ class OperationCatalogTest {
     /**
      * D-025, Fase 4: el catálogo de producción publica las escrituras de modelado por el pipeline. Fase 5: también
      * los cinco refactorings no disponibles y las operaciones de control. Fase 9: las de polimorfismo y los dos
-     * refactorings disponibles, también por el pipeline.
+     * refactorings disponibles, también por el pipeline. Fase 9b: replaceTypeCodeWithState pasa al pipeline.
      */
     @Test
     void elCatalogoDeProduccionPublicaLasOperacionesDeModeladoYComportamiento() {

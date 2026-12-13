@@ -47,8 +47,8 @@ public final class OperationCatalog {
      * El catálogo de producción: las consultas de {@link #standard}, las escrituras de modelado y comportamiento,
      * cada una publicada por el pipeline de escritura (Fase 4, D-025, D-060), las de polimorfismo ({@code defineRole},
      * {@code addImplementor}) y los refactorings {@code generalizeCollaborator} y {@code removeMethod} (Fase 9), también
-     * por el pipeline; los cinco refactorings declarados como no disponibles y las operaciones de control
-     * {@code validateSession} y {@code escalate} (Fase 5).
+     * por el pipeline; {@code replaceTypeCodeWithState} (Fase 9b), también por el pipeline; los cuatro refactorings
+     * declarados como no disponibles y las operaciones de control {@code validateSession} y {@code escalate} (Fase 5).
      */
     public static OperationCatalog production(RuleSet rules, WritePublisher publisher) {
         List<Operation> operations = new ArrayList<>();
@@ -65,7 +65,7 @@ public final class OperationCatalog {
         operations.add(new ExtractClass());
         operations.add(new ReplaceConditionalWithPolymorphism());
         operations.add(new ReplacePrimitiveWithObject());
-        operations.add(new ReplaceTypeCodeWithState());
+        operations.add(publisher.publish(new ReplaceTypeCodeWithState()));
         operations.add(new ValidateSession(rules));
         operations.add(new Escalate());
         return new OperationCatalog(operations);

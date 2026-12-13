@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Test de contrato (plan, Fases 2, 4 y 9): las respuestas de las consultas, de las escrituras de
- * modelado y comportamiento y de las de polimorfismo y refactoring (Fase 9a) coinciden en forma con los ejemplos JSON de {@code wiki/mcp2.md}. Se toma de cada sección la solicitud y la respuesta de
+ * modelado y comportamiento y de las de polimorfismo y refactoring (Fases 9a y 9b) coinciden en forma con los ejemplos JSON de {@code wiki/mcp2.md}. Se toma de cada sección la solicitud y la respuesta de
  * ejemplo, se quitan las elisiones ({@code ...}) y se verifica que la respuesta real tenga cada campo
  * del ejemplo con el mismo tipo JSON, recursivamente; {@code op} y {@code status} tienen que ser iguales.
  */
@@ -241,6 +241,24 @@ class ContratoConMcp2Test {
             int antes = real.path("metrics").path("before").path("com.empresa.proyecto.domain.Carrito").path("wmc").asInt();
             int despues = real.path("metrics").path("after").path("com.empresa.proyecto.domain.Carrito").path("wmc").asInt();
             assertThat(despues).as("el WMC baja al quitar el método").isLessThan(antes);
+        }
+    }
+
+    // --- Fase 9b: replaceTypeCodeWithState sobre el dominio de envíos de la corrida real ---
+
+    @Test
+    void replaceTypeCodeWithStateTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace envios = dominio("envios-codigo-de-tipo")) {
+            responderEn(envios, "removeMethod", json.readTree("""
+                    { "class": "Envio", "selector": "estaEn" }
+                    """), true);
+            Ejemplo ejemplo = ejemploDe("replaceTypeCodeWithState");
+            JsonNode real = responderEn(envios, "replaceTypeCodeWithState", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+            assertThat(responderEn(envios, "validateSession", json.readTree("{}"), true).path("status").asString())
+                    .isEqualTo("ok");
         }
     }
 

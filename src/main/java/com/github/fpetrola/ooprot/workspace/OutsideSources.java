@@ -83,6 +83,58 @@ final class OutsideSources {
         return sites;
     }
 
+    /**
+     * {@code archivo:línea} de cada uso de la clase que dejaría de compilar o cambiaría de significado si la clase pasa a
+     * ser un rol con otros mensajes y otra igualdad: sus miembros estáticos, su construcción, los selectores dados, los
+     * imports (también los estáticos, uno por uno o con {@code *}) y cualquier referencia al tipo. Fuera del dominio no se
+     * resuelven tipos: todo archivo que nombra el tipo cuenta (falla cerrado, revisión de los pasos 1 a 7 de la 9b).
+     */
+    List<String> usesOf(String simpleName, java.util.Set<String> selectors) {
+        List<String> sites = new ArrayList<>();
+        JavaParser parser = new JavaParser(new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.valueOf("JAVA_" + javaRelease)));
+        sources.forEach((file, source) -> {
+            if (!source.contains(simpleName) && selectors.stream().noneMatch(source::contains)) {
+                return;
+            }
+            ParseResult<CompilationUnit> parsed = parser.parse(source);
+            if (parsed.getResult().isEmpty() || !parsed.isSuccessful()) {
+                sites.add(file.toString().replace('\\', '/'));
+                return;
+            }
+            java.util.Set<Integer> lines = new java.util.TreeSet<>();
+            CompilationUnit unit = parsed.getResult().get();
+            unit.findAll(com.github.javaparser.ast.expr.FieldAccessExpr.class, access -> named(access.getScope(), simpleName))
+                    .forEach(access -> lines.add(lineOf(access)));
+            unit.findAll(com.github.javaparser.ast.expr.MethodCallExpr.class, call -> call.getScope()
+                            .filter(scope -> named(scope, simpleName)).isPresent()
+                            || selectors.contains(call.getNameAsString()))
+                    .forEach(call -> lines.add(lineOf(call)));
+            unit.findAll(ObjectCreationExpr.class, creation -> creation.getType().getNameAsString().equals(simpleName))
+                    .forEach(creation -> lines.add(lineOf(creation)));
+            unit.findAll(MethodReferenceExpr.class, reference -> reference.getScope().toString().replaceAll(".*\\.", "")
+                            .equals(simpleName) || selectors.contains(reference.getIdentifier()))
+                    .forEach(reference -> lines.add(lineOf(reference)));
+            unit.findAll(com.github.javaparser.ast.type.ClassOrInterfaceType.class, type -> type.getNameAsString()
+                            .equals(simpleName))
+                    .forEach(type -> lines.add(lineOf(type)));
+            unit.getImports().stream().filter(imported -> java.util.Arrays.asList(imported.getNameAsString().split("\\."))
+                            .contains(simpleName))
+                    .forEach(imported -> lines.add(lineOf(imported)));
+            lines.forEach(line -> sites.add(file.toString().replace('\\', '/') + ":" + line));
+        });
+        return sites;
+    }
+
+    private static boolean named(com.github.javaparser.ast.expr.Expression scope, String simpleName) {
+        return scope.toString().replaceAll(".*\\.", "").equals(simpleName)
+                && (scope.isNameExpr() || scope.isFieldAccessExpr());
+    }
+
+    private static int lineOf(Node node) {
+        return node.getBegin().map(position -> position.line).orElse(0);
+    }
+
     private static String siteOf(Path file, Node node) {
         return file.toString().replace('\\', '/') + ":" + node.getBegin().map(position -> position.line).orElse(0);
     }

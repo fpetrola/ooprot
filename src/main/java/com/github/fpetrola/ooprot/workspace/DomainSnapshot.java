@@ -104,6 +104,16 @@ public final class DomainSnapshot {
         return config.approvedPorts().contains(role.toString());
     }
 
+    /** Los umbrales y léxicos de las reglas de la config protegida (Fase 9b: los nombres de los estados pasan por NAMING). */
+    public com.github.fpetrola.ooprot.config.RuleSettings ruleSettings() {
+        return config.ruleSettings();
+    }
+
+    /** Los nombres simples de las clases del dominio, en el orden de sus archivos (Fase 9b). */
+    public List<ClassName> classNames() {
+        return List.copyOf(typesByName.keySet());
+    }
+
     /** Lo que responde el inspector sobre la declaración de una clase, o vacío si no está en la foto. Ambiguo: rechaza (D-045). */
     public <T> Optional<T> inspect(ClassName name, TypeInspector<T> inspector) {
         return typeNamed(name).flatMap(type -> type.inspectedBy(inspector));
@@ -222,7 +232,23 @@ public final class DomainSnapshot {
         return List.copyOf(sites);
     }
 
-    /** Las clases del dominio que construyen instancias de la clase dada. Falla cerrado. */
+    /**
+     * Los lugares fuera del paquete de dominio que usan miembros estáticos de la clase ({@code Clase.CONSTANTE},
+     * {@code Clase.metodo(...)}), la construyen ({@code new Clase(}, {@code Clase::new}), le envían alguno de los
+     * selectores dados ({@code .selector(}, {@code ::selector}), la importan (también estáticamente) o la nombran como tipo;
+     * como {@code archivo:línea}, por nombre simple y sin resolver (falla cerrado). Un archivo que no parsea se lista entero.
+     * Fase 9b, {@code replaceTypeCodeWithState}.
+     */
+    public List<String> outsideUsesOf(ClassName type, Set<String> selectors) {
+        return outside.usesOf(type.toString(), selectors);
+    }
+
+    /** Propone borrar el archivo de una clase del dominio (Fase 9b). */
+    public ChangeSet deleting(ClassName name) {
+        return typeNamed(name).map(DomainType::deletion)
+                .orElseThrow(() -> new IllegalStateException("La clase " + name + " no está en la foto"));
+    }
+
     /**
      * Los lugares fuera del paquete de dominio (aplicación, tests) que construyen la clase: {@code new Clase(}
      * o {@code Clase::new}, como {@code archivo:línea}. Se comparan por nombre simple (falla cerrado).

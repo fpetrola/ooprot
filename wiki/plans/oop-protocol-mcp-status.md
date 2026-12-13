@@ -2,8 +2,8 @@
 
 - **Current Phase**: Implementation
 - **Plan Phases**: Fase 9 (adelantada) de 0–11
-- **Last Action**: Revisión de la Fase 9a: NEEDS_REVISION (setter lavado por la transición, ROLE_ACCESSOR por texto, removeMethod con emisor externo). Decisión provisoria: TYPE_FLAG como señal.
-- **Next Action**: mad-hatter corrige; reverificación con los guiones del revisor; commit.
+- **Last Action**: Revisión de los pasos 1–7 de la 9b: NEEDS_REVISION (3 críticos: el refactoring cambia el comportamiento con estado reasignado a mitad del método, con igualdad por valor y con plegado entero; 2 mayores).
+- **Next Action**: mad-hatter corrige; reverificación con el arnés diferencial del revisor; commit; después los pasos 8 en adelante.
 
 ## Tabla de estado
 
@@ -18,7 +18,7 @@
 | 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ✅ Aprobada y commiteada (27b1731) |
 | 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ⬜ Pendiente |
 | 8 | Leaks de forma procedural | ⬜ Pendiente |
-| 9 | Roles y refactorings disponibles | ⚠️ 9a necesita revisión — corrigiendo (adelantada) |
+| 9 | Roles y refactorings disponibles | ⚠️ 9a commiteada (695c71a); 9b pasos 1–7 necesitan revisión — corrigiendo (adelantada) |
 | 10 | Aprobaciones y frontera (opcional) | ⬜ Pendiente |
 | 11 | Guardas de config y bitácora (opcional) | ⬜ Pendiente |
 

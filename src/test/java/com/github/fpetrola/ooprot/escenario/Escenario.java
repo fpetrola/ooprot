@@ -19,7 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code {"op": ..., "args": {...}}}) y {@code esperado.jsonl} (por línea: {@code {"status": ...,
  * "rule": ..., "signal": ...}}; {@code rule} y {@code signal} son opcionales: {@code signal} es la regla de una
  * señal no bloqueante que tiene que venir en {@code signals[]}). No se comparan textos de {@code reason}. Opcionalmente,
- * {@code esperado/} tiene los fuentes del paquete de dominio tal como deben quedar al final.
+ * {@code esperado/} tiene los fuentes del paquete de dominio tal como deben quedar al final, y {@code fuera/} tiene
+ * fuentes de fuera del dominio (por ejemplo {@code fuera/src/test/java/...}) que se copian a la raíz del proyecto, con
+ * su ruta (Fase 9b: un test escrito fuera del protocolo).
  */
 final class Escenario {
 
@@ -55,6 +57,23 @@ final class Escenario {
                 for (Path fuente : fuentes.toList()) {
                     Files.copy(fuente, paqueteDeDominio.resolve(fuente.getFileName().toString()));
                 }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Copia {@code fuera/}, si existe, a la raíz del proyecto, conservando las rutas. */
+    void copiarFueraA(Path raizDelProyecto) {
+        Path fuera = directorio.resolve("fuera");
+        if (!Files.isDirectory(fuera)) {
+            return;
+        }
+        try (Stream<Path> rutas = Files.walk(fuera)) {
+            for (Path ruta : rutas.filter(Files::isRegularFile).toList()) {
+                Path destino = raizDelProyecto.resolve(fuera.relativize(ruta).toString());
+                Files.createDirectories(destino.getParent());
+                Files.copy(ruta, destino);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);

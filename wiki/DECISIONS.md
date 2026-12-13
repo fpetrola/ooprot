@@ -1025,3 +1025,105 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   4. **Referencias a método como uso** (`STATELESS_CONCEPT`): un campo o un parámetro que solo aparece en `campo::mensaje` está usado (JavaParser deja ese receptor como `TypeExpr`). Un concepto cuyo único uso del campo es una referencia a método no es una calculadora.
   5. **L-017** usa `return costo;` en `Retirado.penalidadPorCancelar` en lugar de `costo.sumar(Dinero.CERO)` (la forma del getter con relleno de E-108).
 - **Consecuencias**: `AddImplementorTest`, `RemoveMethodTest.unEmisorFueraDelDominioQueNoNombraLaClaseTambienCuenta`, `AntiFragmentationTest.unCampoUsadoEnUnaReferenciaAMetodoEsEstado`, escenario `E-021-implementador-que-rechaza-el-rol`.
+
+## D-106 — Preguntas abiertas de la Fase 9b (P-19 a P-24): decisiones del usuario
+
+- **Fecha**: 2026-12-13 (aprobación del plan de la Fase 9b)
+- **Estado**: decididas por el usuario, que aprobó el plan con las recomendaciones de la sección 9b.13.
+- **Decisión**:
+  1. **P-19 (a)**: cuando el traslado mecánico no alcanza, `replaceTypeCodeWithState` rechaza con precondición y ofrece `escalate`. La LLM no da cuerpos por caso: la operación preserva el comportamiento o no escribe.
+  2. **P-20 (a)**: sin período de gracia para la deuda de `TYPE_CODE`. Cuando pase a `error` (paso 8), bloquea solo al tocar la clase.
+  3. **P-21 (a)**: la forma C (un campo `int` o `String` del dueño con constantes) no entra en la 9b: es `UNSUPPORTED_CODE_FORM`.
+  4. **P-22 (a)**: el rejuego del caso real parte del dominio de L-016. El dominio grabado, con `List<EstadoEnvio> historial`, queda como escenario de precondición (`FIELD_IS_NOT_THE_CODE`).
+  5. **P-23 (a)**: el resultado conserva `retirar()`, `partirHaciaDestino()` y `entregar()` como mensajes del rol. La equivalencia con L-017 es de forma, no de selectores; llegar a `siguiente()` es rediseño.
+  6. **P-24 (a)**: la señal de etiqueta (E-111, E-113) entra como `human_review`; si pasa a `error`, se decide en la Fase 8. Es del paso 11, fuera de esta corrida.
+- **Consecuencias**: D-107 a D-111; escenarios `recorridos/envios-real-*`.
+
+## D-107 — Un solo mecanismo: la especialización por caso
+
+- **Fecha**: 2026-12-13 (Fase 9b, pasos 1 a 7)
+- **Contexto**: hay tres fuentes de comportamiento para trasladar a los estados (9b.3): los métodos del código de tipo, las pruebas de caso del dueño y los envíos con argumento constante. Tratarlas con tres algoritmos daba tres criterios distintos para decidir qué se puede trasladar.
+- **Decisión**:
+  1. Las tres fuentes usan el mismo paso: el cuerpo se clona y, para cada constante, se sustituye de abajo hacia arriba lo que se sabe del caso. Un oráculo (`OrdinalCases`) contesta el código propio, `Tipo.X`, `new Tipo(k)` y las comparaciones entre casos conocidos; el plegado (`ConstantFolding`) evalúa aritmética entera, booleanos, ternarios y `switch`. Después se podan las ramas muertas (`DeadCodePruning`).
+  2. Las expresiones que se reducen a un caso llevan una marca (`CaseMark`, un `DataKey` de JavaParser), no un texto. Por eso no se clona un nodo ya marcado: `CloneVisitor` no copia los datos. La materialización convierte la marca del caso propio en `this` y la de otro caso en `new Caso()`.
+  3. **Envíos con argumento constante** (la tercera fuente, el riesgo principal del plan): un envío a un método del código que lee el código de su argumento (`avanzarA(EstadoEnvio destino)`), con el receptor y los argumentos conocidos, se reemplaza por el cuerpo del método especializado para esos valores, con hasta 8 niveles. Si el cuerpo se reduce a `throw`, queda envuelto en `switch (0) { default -> throw ...; }`. La poda lo convierte en la sentencia `throw` solo en tres posiciones: la expresión de un `return`, el valor de una asignación y una sentencia expresión. En cualquier otra posición queda como residuo (`CODE_OF_ANOTHER_INSTANCE`) y no se escribe. Un método que lee el código de un parámetro no pasa al rol.
+  4. Lo que queda después de especializar y podar y todavía nombra el código, otra instancia o una comparación entre casos desconocidos es residuo (`Residue`). El residuo es un rechazo con un ítem por uso. Nunca es código a medio trasladar.
+- **Alternativas descartadas**: interpretar las transiciones por tabla (no cubre los métodos de valor); reemplazar `avanzarA` por texto (no conserva la excepción ni su mensaje).
+- **Consecuencias**: `CaseSpecializerTest`, `ResidueTest`, `TranslatableShapeTest`, `ReplaceTypeCodeWithStateTest`, `RecorridoDeEnviosRealTest`.
+
+## D-108 — La conversión es a nivel de tipo y en una sola escritura
+
+- **Fecha**: 2026-12-13 (Fase 9b, pasos 3 y 6)
+- **Decisión**:
+  1. `replaceTypeCodeWithState` convierte el código de tipo en todo el dominio de una vez. Crea el rol y un concepto `final` por constante, sin colaboradores. Cada `Tipo.CONSTANTE` del dominio pasa a `new Caso()`, también fuera del dueño (`new Archivada().recargoPara(arancel)`). Las referencias de tipo pasan al rol y el archivo del código se borra, salvo que el rol se llame igual y lo reemplace.
+  2. Todo el cambio es un solo `ChangeSet` que pasa por las reglas del perfil y por javac. Si una clase generada viola una regla, la respuesta es la de esa regla y no se escribe nada.
+  3. Un método del dueño pasa al rol con su selector si la prueba de caso sobre el campo es su único uso del código. Va en forma de **valor** (ningún caso asigna campos; recibe los campos del dueño que lee) o de **transición** (`void`, la asignación al estado es la última sentencia; devuelve el rol y `this` si el caso no cambia). Otra forma es `OWNER_STATE_IN_BRANCH`.
+  4. Los casos se ordenan por el valor del código, no por el orden de declaración (la respuesta y los archivos salen en ese orden).
+  5. Solo entra la **forma A** de 9b.2: un value object con un entero de valores cerrados. La forma B (enum) es del paso 10. Las formas C y D (un `int` o `String` del dueño, un código `String`) son `UNSUPPORTED_CODE_FORM` (P-21).
+  6. La construcción de un código calculado dentro del propio tipo (`new EstadoEnvio(etapa + 1)`, T12) ya se especializa en el oráculo, pero el reconocedor (`TypeCodeShape`) todavía no admite ese tipo como código. Su prueba de punta a punta queda para el paso 9.
+- **Consecuencias**: `StatePlan`, `TranslatableShape`, `MovedMessage`; la generación de trámites de `ReplaceTypeCodeWithStateTest`.
+
+## D-109 — Nombres de los estados y responsabilidades
+
+- **Fecha**: 2026-12-13 (Fase 9b, paso 4)
+- **Decisión**:
+  1. El nombre de un estado se deriva de la constante (`EN_CAMINO` da `EnCamino`) o lo da `states[].name`. La responsabilidad de cada constante es obligatoria en `states[].responsibility`: el servidor no inventa texto (`MISSING_RESPONSIBILITY`, `{for}`). La del rol es opcional; si falta, se toma el Javadoc del código de tipo.
+  2. `STATE_NAME` junta los problemas de todos los nombres, cada uno con `{constant, derived, problem}`: nombre inválido, igual al rol, igual a otro estado, usado por una clase del dominio que no es el código de tipo, choque con `java.lang` o una palabra del léxico de `NAMING` (`Manager`, `Helper`...). Una constante de `states` que no existe es `UNKNOWN_STATE`. Ambos subcódigos son nuevos.
+- **Consecuencias**: `StateNamesTest`, `ReplaceTypeCodeWithStateTest`.
+
+## D-110 — Usos externos y miembros que no se trasladan: falla cerrado
+
+- **Fecha**: 2026-12-13 (Fase 9b, paso 5)
+- **Decisión**:
+  1. Fuera del dominio el servidor no escribe y no resuelve tipos. Cuenta como `EXTERNAL_USE` (`{site}: archivo:línea`) todo fuente que nombre una constante del código, lo construya o le envíe un mensaje que desaparece. Si el rol cambia de nombre, también cuenta todo fuente que nombre el tipo. Un archivo que no parsea se lista entero. El `required` ofrece `escalate`.
+  2. En el dominio, un uso cuyo tipo no se puede resolver cuenta como uso del código (`CodeUses`), como los emisores de D-101.
+  3. Un miembro no público del código de tipo que el traslado necesita es `NON_PUBLIC_MEMBER` (subcódigo nuevo). Un estático es `STATIC_MEMBER`. No se trasladan ni se publican solos.
+  4. Las formas, que fallan antes que el resto, cortan: `CLASS_NOT_FOUND`, `NOT_A_CLASS`, `FIELD_IS_NOT_THE_CODE`, `NOT_A_TYPE_CODE`, `UNSUPPORTED_CODE_FORM`. Los demás rechazos se juntan en una sola respuesta, uno por subcódigo, con sus ítems.
+- **Consecuencias**: `ReplaceTypeCodeWithStateTest` (`EnvioTest.java:7` y un `Roto.java` que no parsea); escenario `recorridos/envios-real-con-test-externo` (líneas 38, 53, 55 y 57 del test de la corrida).
+
+## D-111 — El código generado pasa por el pipeline y por las revisiones de `defineRole` y `addImplementor`
+
+- **Fecha**: 2026-12-13 (Fase 9b, paso 6; revisada en la revisión de los pasos 1 a 7)
+- **Contexto**: la primera versión confiaba en las reglas del perfil y en javac y no repetía las precondiciones de las operaciones de polimorfismo. La revisión mostró que eso era una puerta trasera: un código de tipo con `String nombre()` daba un rol con un getter (E-116), y un método que lanza `UnsupportedOperationException` daba un estado que rechaza el rol (E-117). `defineRole` y `addImplementor` rechazan las dos cosas.
+- **Decisión**:
+  1. Los estados se generan con `NewClass` y `GeneratedCode`, y además de las reglas del perfil y javac pasan por las mismas revisiones de forma que las operaciones de polimorfismo (`RoleContract`, compartido): un mensaje del rol sin parámetros que devuelve un dato suelto es `PRECONDITION_FAILED/ROLE_ACCESSOR` (D-103), y un cuerpo generado que solo lanza `UnsupportedOperationException` es `PRECONDITION_FAILED/REFUSED_MESSAGE` (D-105). Los dos rechazos ofrecen `escalate` en el `required`.
+  2. Un estado terminal que lanza `IllegalStateException` en todos sus mensajes sigue siendo legítimo (D-105.1), como `Entregado` en el caso de envíos.
+  3. `ACCESSOR` no se revisa: los estados no tienen campos, así que no hay getter posible.
+  4. Los imports estáticos de miembros del código de tipo dentro del dominio no se reescriben; si quedan, javac rechaza el cambio y no se escribe nada.
+- **Consecuencias**: `StatePlan.verify`, `RoleContract`, `ReplaceTypeCodeWithStateTest.elRolYLosCuerposGeneradosPasanPorLasRevisionesDeDefineRoleYAddImplementor`, escenarios `E-116-*` y `E-117-*`.
+
+## D-112 — Usos del código: lista blanca, no lista negra
+
+- **Fecha**: 2026-12-13 (revisión de los pasos 1 a 7 de la Fase 9b)
+- **Contexto**: el código de tipo es un value object con igualdad por valor. Los estados son objetos distintos con igualdad por identidad. La primera versión buscaba usos peligrosos conocidos (`equals`, `==`, `contains`, claves de mapa) y dejaba pasar los demás. El revisor mostró siete formas que respondían `applied` con otro comportamiento: `Objects.hash(estado)`, `List.of(estado).equals(...)`, `vistos.add(estado)` en un `HashSet`, `estado::equals`, un record con un componente del código, y `hashCode()` u `Objects.hash(this)` dentro del propio código.
+- **Decisión**: una expresión del código (un caso, en los cuerpos especializados; una expresión cuyo tipo resuelto es el código, en el resto del dominio) solo puede estar en estas posiciones (`CodePositions`):
+  1. Receptor de un mensaje del rol.
+  2. Valor de un `return` de un método que devuelve exactamente el código (no de una lambda).
+  3. Valor de una asignación a una variable o campo del código, o inicializador de una variable declarada con el código. Fuera de los cuerpos especializados también vale `var`.
+  4. Argumento de un método o constructor del dominio cuyo parámetro en esa posición es del código. Los usos de ese parámetro se revisan donde se declara. Con la foto se resuelve la llamada; en los cuerpos especializados, que son copias sin unidad de compilación, se decide por nombre y aridad: todas las declaraciones del dominio con ese nombre y esa aridad tienen que recibir el código (`CodeParameters`).
+  5. Una sentencia cuyo valor se descarta (no el cuerpo de una lambda), o el receptor de la lectura del propio código (`otro.etapa`).
+  
+  Los paréntesis, las ramas de un ternario y las de un `switch` de expresión heredan la posición de la expresión que forman. Todo lo demás es residuo. Se conservan los subcódigos: `CODE_TESTED_OUTSIDE_OWNER` si se compara con una constante fuera del dueño, `TEXT_OF_THE_CODE` para `+`, `toString`, `compareTo` y `String.valueOf`, `CODE_OF_ANOTHER_INSTANCE` para un envío que no se pudo evaluar, y `CASE_COMPARISON` para el resto (un método del JDK, una referencia a método, una lambda, un cast, `instanceof`, `hashCode`).
+  
+  También son `CASE_COMPARISON` un record del dominio con un componente del código, porque su `equals` implícito compara casos, y dentro del código de tipo `equals` o `hashCode` sin receptor.
+- **Alcance de la revisión en el dominio**: todas las clases menos el código de tipo. De los métodos del dueño que se trasladan, todo menos el propio campo de estado y las constantes, que especializa el refactoring. Del código de tipo, los métodos que pasan al rol, menos `this` y las constantes, que cubre el residuo. Las expresiones candidatas se eligen por nombre (variables, campos y parámetros del código, `var`, parámetros de lambda sin tipo, métodos que devuelven el código, constantes) y se confirman con la foto. Una candidata que no se resuelve cuenta como código (falla cerrado).
+- **Límite conocido**: en los cuerpos especializados, si un método del dominio con el mismo nombre y aridad que uno del JDK recibe el código, se aceptaría el envío al del JDK. Queda anotado como arrastre.
+- **Consecuencias**: `CodePositions`, `CodeUses`, `CodeParameters`, `ResidueTest`, `CasosDiferencialesTest` (casos `owner*`, `record_`, `hash*`, `mref`).
+
+## D-113 — La especialización no cambia tipos ni lee un estado viejo
+
+- **Fecha**: 2026-12-13 (revisión de los pasos 1 a 7 de la Fase 9b)
+- **Decisión**:
+  1. **Plegado entero**: solo se pliega entre literales `int` (o `char`, que se promueve a `int`) cuando el resultado entra en un `int` (`Math.addExact` y similares; `MIN_VALUE / -1` no se pliega). Con un literal `long` o con desborde la expresión queda como está, con el literal del código ya sustituido, y Java la evalúa con su tipo (casos `compar` y `larga`: `etapa + 2147483647 > 0`, `Object valor = 1L + etapa`).
+  2. **Estado reasignado a mitad del método**: el oráculo contesta el estado que el dueño tiene al empezar el método. Si el cuerpo original, antes de especializar y podar, lee el estado después de una asignación posible (por posición en el fuente), o lo asigna dentro de un bucle o de una lambda, el método no se traslada: `OWNER_STATE_IN_BRANCH` (caso `seqifs`). Se eligió esto, la opción más segura, en lugar de que el oráculo dejara de contestar a partir de la asignación: así no se razona sobre caminos.
+  3. **`try`**: un `try` en un cuerpo especializado es `UNFOLDABLE_TEST`, porque la poda no razona sobre `catch` ni `finally`. Antes un `return` dentro de un `try` con `finally` dejaba código inalcanzable y el rechazo era de javac (caso `finally_`).
+  4. **`NOT_A_TYPE_CODE` dice por qué**: `TypeCodeShape.whyNot` da la primera condición que no se cumple, con la expresión que la rompe. Por ejemplo, `"Transición inválida desde " + etapa` hace que el código parezca una cantidad (E-096). El motivo va en el `reason` y en `evidence.why`.
+- **Consecuencias**: `ConstantFoldingTest`, `TranslatableShapeTest`, `ResidueTest.unTryQuedaComoPruebaQueNoSePudoPodar`, `TypeCodeShapeTest.cuandoNoEsUnCodigoDeTipoDicePorQue`, `CasosDiferencialesTest`.
+
+## D-114 — `EXTERNAL_USE` falla cerrado: todo archivo que nombra el tipo
+
+- **Fecha**: 2026-12-13 (revisión de los pasos 1 a 7 de la Fase 9b; amplía D-110.1)
+- **Contexto**: fuera del dominio se buscaban las constantes calificadas, las construcciones, los mensajes que desaparecen y, solo si el rol cambiaba de nombre, las referencias al tipo. Pasaban `import static ...Estado.B` con `return B;`, `import static ...Estado.*`, y un `uno.equals(otro)` sobre el tipo cuando el rol se llamaba igual que el código: la igualdad cambia aunque compile.
+- **Decisión**: fuera del dominio no se resuelven tipos, así que cuenta todo archivo que nombra el tipo, se llame como se llame el rol: cualquier referencia de tipo y cualquier import que lo nombre (también los estáticos, uno por uno o con `*`), además de lo de D-110.1. Un archivo que no parsea se lista entero.
+- **Límite conocido**: un archivo de fuera del dominio que recibe un estado sin nombrar su tipo (`var e = fabrica.estado(); e.equals(otro)`) no se ve. Queda como arrastre.
+- **Consecuencias**: `OutsideSources.usesOf`, `ReplaceTypeCodeWithStateTest.unFuenteFueraDelDominioQueImportaLasConstantesONombraElTipoCuenta`, casos `ext_static`, `ext_wild` y `ext_equals`.

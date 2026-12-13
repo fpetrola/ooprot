@@ -5,7 +5,6 @@ import java.util.Map;
 
 import com.github.fpetrola.ooprot.model.ClassName;
 import java.util.Optional;
-import java.util.Set;
 
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.operation.modeling.MessageBlueprint;
@@ -31,7 +30,6 @@ final class RoleBlueprint {
     static final RuleId PORT_NOT_APPROVED = new RuleId("PORT_NOT_APPROVED");
 
     /** Lo que un mensaje de rol sin parámetros sí puede devolver además de un tipo del dominio: una pregunta o nada. */
-    private static final Set<String> ANSWERS = Set.of("void", "boolean", "Boolean", "java.lang.Boolean");
 
     private final NewClass target;
     private final ParsedResponsibility responsibility;
@@ -116,18 +114,7 @@ final class RoleBlueprint {
     }
 
     private boolean isLooseData(com.github.javaparser.ast.type.Type type, DomainSnapshot snapshot) {
-        if (ANSWERS.contains(type.asString())) {
-            return false;
-        }
-        if (!type.isClassOrInterfaceType()) {
-            return true;
-        }
-        var classType = type.asClassOrInterfaceType();
-        if (classType.getScope().isPresent() || classType.getTypeArguments().isPresent()) {
-            return true;
-        }
-        String name = classType.getNameAsString();
-        return !name.equals(target.name().toString()) && !snapshot.contains(new ClassName(name));
+        return RoleContract.isLooseData(type, target.name(), snapshot);
     }
 
     ChangeSet transform(DomainSnapshot snapshot) {

@@ -102,6 +102,7 @@ public final class ScenarioRunner {
     /** Las diferencias entre lo esperado y lo obtenido; vacía si el escenario pasa. */
     List<String> ejecutar(Escenario escenario, Path proyectoTemporal) {
         escenario.copiarDominioA(proyectoTemporal.resolve(PAQUETE_DE_DOMINIO));
+        escenario.copiarFueraA(proyectoTemporal);
         List<String> diferencias = new ArrayList<>();
         try (Workspace workspace = Workspace.at(proyectoTemporal)) {
             for (Escenario.Paso paso : escenario.pasos()) {

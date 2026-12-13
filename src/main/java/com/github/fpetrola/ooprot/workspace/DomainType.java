@@ -154,6 +154,11 @@ final class DomainType {
         return ChangeSet.empty().writing(file, new DefaultPrettyPrinter().print(copy));
     }
 
+    /** El borrado del archivo (Fase 9b). */
+    ChangeSet deletion() {
+        return ChangeSet.empty().deleting(file);
+    }
+
     /** La vista de lectura del tipo principal del archivo, si lo declara. */
     Optional<ConceptView> view() {
         return name.flatMap(found -> packageOf().flatMap(inPackage ->

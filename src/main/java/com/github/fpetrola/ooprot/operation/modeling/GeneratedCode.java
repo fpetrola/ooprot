@@ -11,28 +11,29 @@ import com.github.javaparser.ast.stmt.Statement;
 /**
  * El código que genera el servidor alrededor de lo que mandó el agente (constructores, {@code equals},
  * inicializadores, constantes). Solo arma texto con nombres y fragmentos ya validados por el
- * {@code SnippetParser} y reimpresos desde su AST; lo parsea con el nivel de lenguaje del proyecto.
+ * {@code SnippetParser} y reimpresos desde su AST; lo parsea con el nivel de lenguaje del proyecto. Público desde la
+ * Fase 9b: lo usan los refactorings que generan clases ({@code replaceTypeCodeWithState}).
  */
-final class GeneratedCode {
+public final class GeneratedCode {
 
     private static final JavaParser PARSER = new JavaParser(new ParserConfiguration()
             .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_25));
 
     private final String text;
 
-    GeneratedCode(String text) {
+    public GeneratedCode(String text) {
         this.text = text;
     }
 
-    Statement statement() {
+    public Statement statement() {
         return parsed(PARSER.parseStatement(text));
     }
 
-    BodyDeclaration<?> member() {
+    public BodyDeclaration<?> member() {
         return parsed(PARSER.parseBodyDeclaration(text));
     }
 
-    Expression expression() {
+    public Expression expression() {
         return parsed(PARSER.parseExpression(text));
     }
 

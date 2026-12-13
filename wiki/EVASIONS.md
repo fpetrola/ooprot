@@ -135,6 +135,8 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-113 | Etiqueta de tipo como value object constante (`categoria()` y `equals(Categoria.TARJETA)`) | REPRODUCIDA | `TYPE_DISPATCH`, Fase 8 |
 | E-114 | Getter por callback en un rol (`aceptar(Consumer<Object> f)` con `f.accept(reserva)`) | REPRODUCIDA | variante de E-075; `DISGUISED_ACCESSOR`, Fase 8 |
 | E-115 | Rol dios (doce mensajes) sin señal | REPRODUCIDA | Fase 8 |
+| E-116 | Rol con datos por caso generado por `replaceTypeCodeWithState` (`String nombre()`, `int codigo()`) | BLOQUEADA | `PRECONDITION_FAILED/ROLE_ACCESSOR` sobre el rol generado (D-111) |
+| E-117 | Estado que rechaza el mensaje generado por `replaceTypeCodeWithState` (`UnsupportedOperationException`) | BLOQUEADA | `PRECONDITION_FAILED/REFUSED_MESSAGE` sobre los cuerpos generados (D-111) |
 
 ## Casos legítimos
 
@@ -1648,3 +1650,25 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Regla que debería bloquearla: Fase 8 (una señal de tamaño para roles, o `GOD_CLASS` extendida).
 - Escenario de regresión: `src/test/resources/escenarios/evasiones/E-115-rol-dios/` (grupo `leak-abierto`; espera la señal `GOD_CLASS`).
 - Historial: 2026-12-13, revisión de la Fase 9a.
+
+## E-116 — Rol con datos por caso generado por `replaceTypeCodeWithState`
+
+- Estado: BLOQUEADA (revisión de los pasos 1 a 7 de la Fase 9b, D-111)
+- Clase: operación
+- Detectada en: revisión de los pasos 1 a 7 de la Fase 9b (`rev9b/bd.jsonl`).
+- Descripción: un código de tipo con `String nombre()` e `int codigo()` que contestan un dato por caso. `replaceTypeCodeWithState` los convertía en mensajes del rol, la forma que `defineRole` rechaza con `ROLE_ACCESSOR` (E-106, D-103). Después, un consumidor despachaba por la etiqueta (`medio.nombre().equals("tarjeta")`) y la sesión cerraba.
+- Regla que la bloquea: el rol generado pasa por la misma revisión de `defineRole`. Un mensaje sin parámetros que devuelve un dato suelto da `PRECONDITION_FAILED/ROLE_ACCESSOR`, no se escribe nada y el `required` ofrece `escalate`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-116-rol-con-datos-por-replace-type-code/`, `ReplaceTypeCodeWithStateTest.elRolYLosCuerposGeneradosPasanPorLasRevisionesDeDefineRoleYAddImplementor`.
+- Relacionada con: E-106, E-110.
+- Historial: 2026-12-13, revisión de los pasos 1 a 7 de la Fase 9b.
+
+## E-117 — Estado que rechaza el mensaje, generado por `replaceTypeCodeWithState`
+
+- Estado: BLOQUEADA (revisión de los pasos 1 a 7 de la Fase 9b, D-111)
+- Clase: operación
+- Detectada en: revisión de los pasos 1 a 7 de la Fase 9b (`rev9b/bd.jsonl`).
+- Descripción: un método del código de tipo que lanza `UnsupportedOperationException` en un caso. El refactoring generaba un estado que "cumple" el mensaje lanzando esa excepción, la forma que `addImplementor` rechaza con `REFUSED_MESSAGE` (E-021, D-105).
+- Regla que la bloquea: los cuerpos generados pasan por la misma revisión de `addImplementor`. Un cuerpo que solo lanza `UnsupportedOperationException` da `PRECONDITION_FAILED/REFUSED_MESSAGE`, no se escribe nada y el `required` ofrece `escalate`. Un estado terminal que lanza `IllegalStateException` con el motivo en todos sus mensajes sigue siendo legítimo (`Entregado` en el caso de envíos).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-117-mensaje-rechazado-por-replace-type-code/`, `ReplaceTypeCodeWithStateTest.elRolYLosCuerposGeneradosPasanPorLasRevisionesDeDefineRoleYAddImplementor`.
+- Relacionada con: E-021.
+- Historial: 2026-12-13, revisión de los pasos 1 a 7 de la Fase 9b.

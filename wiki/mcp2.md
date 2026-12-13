@@ -416,7 +416,49 @@ Respuesta:
     "metrics": {"before": {"...Carrito": {"wmc": 6, ...}}, "after": {"...Carrito": {"wmc": 5, ...}}}, ... }
 ```
 
-Las cinco operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate, y la evidencia del rechazo lo repite (operation, alternative). Validan la entrada antes de rechazar: un argumento que falta, que sobra o un nombre que no parsea es INVALID_INPUT.
+#### replaceTypeCodeWithState
+
+Reemplaza un código de tipo ordinal (el value object que marca TYPE_CODE) por un rol de estado con un implementador por constante, en todo el dominio y en una sola escritura (Fase 9b). Conserva el comportamiento: si algo no se puede trasladar sin cambiar su significado, no escribe nada y lo dice.
+
+Entrada:
+- class - string - obligatorio - la clase dueña del campo.
+- field - string - obligatorio - el campo cuyo tipo declarado es exactamente el código de tipo.
+- stateRoleName - string - obligatorio - el rol de estado; puede llamarse como el código de tipo.
+- responsibility - string - opcional - la del rol; por defecto, el Javadoc del código de tipo.
+- states - [{constant, name?, responsibility}] - opcional - por constante: el nombre del implementador (por defecto se deriva: EN_CAMINO da EnCamino) y su responsabilidad, obligatoria para cada constante.
+
+Salida: applied con las clases creadas (el rol y un implementador por constante), modificadas (el dueño delega en el estado; cada `Tipo.CONSTANTE` pasa a `new Caso()`) y borradas (el código de tipo, salvo que el rol se llame igual y lo reemplace). Rechazo típico: PRECONDITION_FAILED con todos los impedimentos juntos, cada uno con `evidence.items` (por ejemplo CASE_COMPARISON por `estado.equals(consultado)`, que se resuelve quitando el método con removeMethod; EXTERNAL_USE si un test fuera del dominio nombra las constantes). Ver [OPERACIONES.md](OPERACIONES.md).
+
+Ejemplo (el dominio de envíos de la corrida real, después de `removeMethod` de `Envio.estaEn`):
+
+Solicitud:
+
+```json
+{ "class": "Envio", "field": "estado", "stateRoleName": "EstadoEnvio",
+  "responsibility": "Decide cómo sigue el recorrido de un envío.",
+  "states": [
+    { "constant": "ASIGNADO", "responsibility": "Espera que el repartidor retire el paquete." },
+    { "constant": "RETIRADO", "responsibility": "Tiene el paquete en manos del repartidor." },
+    { "constant": "EN_CAMINO", "responsibility": "Lleva el envío hacia su destino." },
+    { "constant": "ENTREGADO", "responsibility": "Cierra el recorrido de un envío que llegó a destino." } ] }
+```
+
+Respuesta:
+
+```json
+{ "op": "replaceTypeCodeWithState", "status": "applied",
+    "files": ["src/main/java/com/empresa/proyecto/domain/Asignado.java",
+      "src/main/java/com/empresa/proyecto/domain/EnCamino.java",
+      "src/main/java/com/empresa/proyecto/domain/Entregado.java",
+      "src/main/java/com/empresa/proyecto/domain/Envio.java",
+      "src/main/java/com/empresa/proyecto/domain/EstadoEnvio.java",
+      "src/main/java/com/empresa/proyecto/domain/Retirado.java"],
+    "metrics": {"before": {"...EstadoEnvio": {"wmc": 8, ...}}, "after": {"...Asignado": {"wmc": 3, ...}}}, ... }
+```
+
+Queda `Envio` con `private EstadoEnvio estado = new Asignado();` y `estado = estado.retirar();`; `Asignado.retirar()` devuelve `new Retirado()` y los otros tres estados lanzan `IllegalStateException("Transición de estado inválida")`, como hacía `avanzarA`.
+
+Las cuatro operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate, y la evidencia del rechazo lo repite (operation, alternative). Validan la entrada antes de rechazar: un argumento que falta, que sobra o un nombre que no parsea es INVALID_INPUT.
 
 #### moveMethod
 
@@ -507,28 +549,6 @@ Respuesta:
 
 ```json
 { "op": "replacePrimitiveWithObject", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
-```
-
-#### replaceTypeCodeWithState
-
-Reemplaza un campo código de tipo por un rol de estado.
-
-Entrada: class - string - obligatorio; field - string - obligatorio; stateRoleName - string - obligatorio.
-
-Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
-
-Ejemplo:
-
-Solicitud:
-
-```json
-{ "class": "SesionDeCarrito", "field": "estado", "stateRoleName": "EstadoDeSesion" }
-```
-
-Respuesta:
-
-```json
-{ "op": "replaceTypeCodeWithState", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
 ```
 
 ### Control

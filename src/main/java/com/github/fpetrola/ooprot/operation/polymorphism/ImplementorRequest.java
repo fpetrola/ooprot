@@ -163,24 +163,8 @@ final class ImplementorRequest {
         }).flatMap(rejection -> rejection);
     }
 
-    /** Si el cuerpo, sin bloques anidados, es solo {@code throw new UnsupportedOperationException(...)}. */
     private static boolean refuses(MethodDeclaration method) {
-        Optional<com.github.javaparser.ast.stmt.Statement> only = method.getBody().map(ImplementorRequest::onlyStatement)
-                .flatMap(statement -> statement);
-        return only.filter(com.github.javaparser.ast.stmt.Statement::isThrowStmt)
-                .map(statement -> statement.asThrowStmt().getExpression())
-                .filter(com.github.javaparser.ast.expr.Expression::isObjectCreationExpr)
-                .map(expression -> expression.asObjectCreationExpr().getType().getNameAsString())
-                .filter("UnsupportedOperationException"::equals).isPresent();
-    }
-
-    private static Optional<com.github.javaparser.ast.stmt.Statement> onlyStatement(
-            com.github.javaparser.ast.stmt.BlockStmt block) {
-        if (block.getStatements().size() != 1) {
-            return Optional.empty();
-        }
-        com.github.javaparser.ast.stmt.Statement statement = block.getStatement(0);
-        return statement.isBlockStmt() ? onlyStatement(statement.asBlockStmt()) : Optional.of(statement);
+        return RoleContract.refuses(method);
     }
 
     private Rejection refused(MethodDeclaration method) {

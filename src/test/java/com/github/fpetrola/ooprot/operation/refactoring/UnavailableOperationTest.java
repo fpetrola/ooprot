@@ -26,7 +26,8 @@ import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
 /**
- * Las cinco operaciones de refactoring declaradas pero no disponibles en esta etapa (Fase 5, mcp2.md): publican su
+ * Las cuatro operaciones de refactoring declaradas pero no disponibles en esta etapa (Fase 5, mcp2.md; desde la Fase 9b
+ * {@code replaceTypeCodeWithState} es real y ya no está en la lista): publican su
  * esquema real, validan su entrada igual que cualquier escritura y responden {@code NOT_AVAILABLE_IN_PHASE} con la
  * forma de lograr el efecto con las operaciones disponibles. No escriben código; el intento queda en la bitácora.
  */
@@ -67,10 +68,7 @@ class UnavailableOperationTest {
                 Arguments.of(new ReplacePrimitiveWithObject(), "replacePrimitiveWithObject",
                         Map.of("class", "Cantidad", "field", "unidades", "valueObjectName", "Unidades",
                                 "operatorMapping", Map.of("+", "sumar")),
-                        List.of("class", "field", "valueObjectName")),
-                Arguments.of(new ReplaceTypeCodeWithState(), "replaceTypeCodeWithState",
-                        Map.of("class", "SesionDeCarrito", "field", "estado", "stateRoleName", "EstadoDeSesion"),
-                        List.of("class", "field", "stateRoleName")));
+                        List.of("class", "field", "valueObjectName")));
     }
 
     @ParameterizedTest(name = "{1}")
@@ -135,8 +133,8 @@ class UnavailableOperationTest {
                 "sourceClass", "com.empresa.Cajero", "method", "total", "targetClass", "Carrito"))));
         Respuesta selectorInvalido = Respuesta.de(new MoveMethod().execute(workspace, new OperationRequest(Map.of(
                 "sourceClass", "Cajero", "method", "total(); }", "targetClass", "Carrito"))));
-        Respuesta campoInvalido = Respuesta.de(new ReplaceTypeCodeWithState().execute(workspace, new OperationRequest(Map.of(
-                "class", "SesionDeCarrito", "field", "estado actual", "stateRoleName", "EstadoDeSesion"))));
+        Respuesta campoInvalido = Respuesta.de(new ReplacePrimitiveWithObject().execute(workspace, new OperationRequest(Map.of(
+                "class", "Cantidad", "field", "unidades actuales", "valueObjectName", "Unidades"))));
 
         assertThat(calificado.campos()).containsEntry("rule", "INVALID_INPUT");
         assertThat(selectorInvalido.campos()).containsEntry("rule", "INVALID_INPUT");
