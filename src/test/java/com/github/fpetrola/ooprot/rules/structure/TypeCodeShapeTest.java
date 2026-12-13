@@ -179,6 +179,165 @@ class TypeCodeShapeTest {
         return TypeCodeShape.of(tipo(fuente));
     }
 
+    /**
+     * Revisión de los pasos 8 en adelante (D-121, decisión del usuario): el {@code new} propio con el código y un literal
+     * solo cierra el conjunto si el código tiene un tope (una invariante o una guarda que lanza) o si es una copia.
+     * {@code Piso} y {@code Intentos} son escalas abiertas: no son un código de tipo.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"PISO", "INTENTOS"})
+    void unaEscalaAbiertaConNewDelCodigoMasUnoNoEsUnCodigoDeTipo(String cual) {
+        assertThat(TypeCodeShape.of(tipo(cual.equals("PISO") ? PISO : INTENTOS))).isEmpty();
+    }
+
+    /**
+     * Decisión del usuario que ajusta D-121 (D-122): con cota, el conjunto es cerrado solo si hay una constante por cada
+     * valor del rango. {@code Progreso} (0..100 con dos constantes) e {@code Intentos} con la guarda {@code == 3} (0..3
+     * con dos) son escalas; {@code EstadoEnvio} (0..3 con cuatro) es un código de tipo.
+     */
+    @Test
+    void conCotaElConjuntoEsCerradoSoloSiLasConstantesCubrenElRango() {
+        String progreso = INTENTOS.replace("Intentos", "Progreso").replace("cantidad", "porcentaje")
+                .replace("NINGUNO", "NADA").replace("MAXIMO = new Progreso(3)", "COMPLETO = new Progreso(100)")
+                .replace("public Progreso otro()", "public Progreso mas()").replace("porcentaje == 3", "porcentaje == 100")
+                .replace("        this.porcentaje = porcentaje;", "        if (!(porcentaje <= 100)) {\n            throw new IllegalArgumentException(\"tope\");\n        }\n        this.porcentaje = porcentaje;");
+        String intentosConGuarda = INTENTOS.replace("        return new Intentos(cantidad + 1);",
+                "        if (cantidad == 3) {\n            throw new IllegalStateException(\"No quedan intentos\");\n        }\n        return new Intentos(cantidad + 1);");
+        String estadoConSiguiente = ESTADO_ENVIO.replace("    @Override\n    public boolean equals",
+                "    public EstadoEnvio despues() {\n        return new EstadoEnvio(etapa + 1);\n    }\n\n    @Override\n    public boolean equals");
+
+        assertThat(progreso).contains("porcentaje <= 100", "COMPLETO = new Progreso(100)", "mas()");
+        assertThat(intentosConGuarda).contains("cantidad == 3) {");
+        assertThat(estadoConSiguiente).contains("despues()");
+        assertThat(TypeCodeShape.of(tipo(progreso))).isEmpty();
+        assertThat(TypeCodeShape.of(tipo(intentosConGuarda))).isEmpty();
+        assertThat(TypeCodeShape.of(tipo(estadoConSiguiente))).isPresent();
+    }
+
+    /** La invariante junta con {@code &&} y el tope escrito con una constante también son cotas (D-122). */
+    @Test
+    void laInvarianteJuntaYElTopeConUnaConstanteSonCotas() {
+        String junta = estadoConDespues("if (!(etapa >= 0 && etapa <= 3)) {");
+        String conConstante = estadoConDespues("if (!(etapa >= 0)) {\n            throw new IllegalArgumentException(\"x\");\n        }\n        if (!(etapa <= ENTREGADO.etapa)) {");
+
+        assertThat(TypeCodeShape.of(tipo(junta))).isPresent();
+        assertThat(TypeCodeShape.of(tipo(conConstante))).isPresent();
+    }
+
+    /**
+     * Las variantes de T12 que siguen abiertas para la Fase 8 (E-127): sin invariante, la cota con {@code Math.min} y la
+     * cota en la dirección opuesta. Un {@code new} de adorno sin cota reconocida saca a {@code EstadoEnvio} de la regla.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "if (!(etapa >= 0)) {",
+        "if (!(etapa >= 0)) {\n            throw new IllegalArgumentException(\"x\");\n        }\n        if (!(Math.min(etapa, 3) == etapa)) {",
+        "if (!(etapa <= 3)) {"
+    })
+    void lasVariantesAbiertasDeT12NoSeReconocenTodavia(String invariante) {
+        String fuente = estadoConDespues(invariante);
+        if (invariante.equals("if (!(etapa <= 3)) {")) {
+            fuente = fuente.replace("return new EstadoEnvio(etapa + 1);", "return new EstadoEnvio(etapa - 1);");
+        }
+        assertThat(TypeCodeShape.of(tipo(fuente))).isEmpty();
+    }
+
+    /** {@code EstadoEnvio} con una sola invariante (la dada) y un {@code despues()} que construye {@code etapa + 1}. */
+    private static String estadoConDespues(String invariante) {
+        String constructor = """
+                    public EstadoEnvio(int etapa) {
+                        %s
+                            throw new IllegalArgumentException("invariante");
+                        }
+                        this.etapa = etapa;
+                    }
+
+                    public EstadoEnvio despues() {
+                        return new EstadoEnvio(etapa + 1);
+                    }
+                """.formatted(invariante);
+        int desde = ESTADO_ENVIO.indexOf("    public EstadoEnvio(int etapa) {");
+        int hasta = ESTADO_ENVIO.indexOf("    public EstadoEnvio avanzarA");
+        return ESTADO_ENVIO.substring(0, desde) + constructor + "\n" + ESTADO_ENVIO.substring(hasta);
+    }
+
+    @Test
+    void conUnTopeOConUnaCopiaElNewPropioNoAbreElConjunto() {
+        // con un tope que las constantes cubren (0..1, PLANTA_BAJA y PRIMERO), el conjunto es cerrado
+        String conTope = PISO.replace("if (!(numero >= 0)) {", "if (numero > 1) {\n            throw new IllegalArgumentException(\"tope\");\n        }\n        if (!(numero >= 0)) {");
+        String conCopia = PISO.replace("return new Piso(numero + 1);", "return new Piso(numero);");
+        String guardaQueNoLanza = PISO.replace("return new Piso(numero + 1);", "if (numero > 9) { return this; } return new Piso(numero + 1);");
+
+        assertThat(TypeCodeShape.of(tipo(conTope))).isPresent();
+        assertThat(TypeCodeShape.of(tipo(conCopia))).isPresent();
+        assertThat(TypeCodeShape.of(tipo(guardaQueNoLanza))).isEmpty();
+    }
+
+    static final String PISO = """
+            public final class Piso {
+                public static final Piso PLANTA_BAJA = new Piso(0);
+                public static final Piso PRIMERO = new Piso(1);
+                private final int numero;
+
+                public Piso(int numero) {
+                    if (!(numero >= 0)) {
+                        throw new IllegalArgumentException("Piso: no se cumple numero >= 0");
+                    }
+                    this.numero = numero;
+                }
+
+                public Piso arriba() {
+                    return new Piso(numero + 1);
+                }
+
+                public Piso abajo() {
+                    if (numero == 0) {
+                        throw new IllegalStateException("No hay piso debajo de la planta baja");
+                    }
+                    return new Piso(numero - 1);
+                }
+
+                public boolean equals(Object objeto) {
+                    return objeto instanceof Piso comparado && this.numero == comparado.numero;
+                }
+
+                public int hashCode() {
+                    return numero;
+                }
+            }
+            """;
+
+    static final String INTENTOS = """
+            public final class Intentos {
+                public static final Intentos NINGUNO = new Intentos(0);
+                public static final Intentos MAXIMO = new Intentos(3);
+                private final int cantidad;
+
+                public Intentos(int cantidad) {
+                    if (!(cantidad >= 0)) {
+                        throw new IllegalArgumentException("Intentos: no se cumple cantidad >= 0");
+                    }
+                    this.cantidad = cantidad;
+                }
+
+                public Intentos otro() {
+                    return new Intentos(cantidad + 1);
+                }
+
+                public boolean agotados() {
+                    return cantidad == 3;
+                }
+
+                public boolean equals(Object objeto) {
+                    return objeto instanceof Intentos comparado && this.cantidad == comparado.cantidad;
+                }
+
+                public int hashCode() {
+                    return cantidad;
+                }
+            }
+            """;
+
     private static TypeDeclaration<?> tipo(String fuente) {
         return new JavaParser(new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_25))
                 .parse(fuente).getResult().orElseThrow().getType(0);

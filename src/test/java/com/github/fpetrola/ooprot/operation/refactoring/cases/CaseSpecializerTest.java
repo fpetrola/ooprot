@@ -180,6 +180,43 @@ class CaseSpecializerTest {
         assertThat(especializar(0, "etapa = etapa + 1;")).isEqualTo(cuerpo("etapa = 1;"));
     }
 
+    /**
+     * Revisión de las correcciones de la 9b (caso {@code rv_c05}): un {@code switch} que no depende del caso conserva
+     * sus ramas como hijas, así que quien recorre el cuerpo después (los campos que lee, los nombres libres) las ve.
+     */
+    @Test
+    void unSwitchQueNoDependeDelCasoSigueSiendoRecorrible() {
+        BlockStmt cuerpo = PARSER.parseBlock("{ switch (cuotas) { case 7: return importe.sumar(comision); default: return comision; } }")
+                .getResult().orElseThrow();
+
+        DeadCodePruning.prune(cuerpo);
+
+        assertThat(cuerpo.findAll(com.github.javaparser.ast.expr.NameExpr.class).stream()
+                .map(com.github.javaparser.ast.expr.NameExpr::getNameAsString)).contains("comision", "importe", "cuotas");
+    }
+
+    /**
+     * Después de un {@code switch} con {@code default} cuyas ramas vuelven todas, o de un {@code if} con {@code else}
+     * cuyas dos ramas vuelven, lo que sigue es inalcanzable para javac y se poda (caso {@code rv_c05}).
+     */
+    @Test
+    void loQueSigueAUnSwitchOAUnIfQueSiempreVuelvenSePoda() {
+        BlockStmt conSwitch = PARSER.parseBlock("{ { switch (cuotas) { case 7: return importe; default: return comision; } }"
+                + " return otro; }").getResult().orElseThrow();
+        BlockStmt conIf = PARSER.parseBlock("{ { if (cuotas > 1) { return importe; } else { throw new IllegalStateException(); } }"
+                + " return otro; }").getResult().orElseThrow();
+        BlockStmt conBreak = PARSER.parseBlock("{ switch (cuotas) { case 7: break; default: return comision; } return otro; }")
+                .getResult().orElseThrow();
+
+        DeadCodePruning.prune(conSwitch);
+        DeadCodePruning.prune(conIf);
+        DeadCodePruning.prune(conBreak);
+
+        assertThat(conSwitch.toString()).doesNotContain("otro");
+        assertThat(conIf.toString()).doesNotContain("otro");
+        assertThat(conBreak.toString()).contains("return otro;");
+    }
+
     private static String especializar(int etapa, String sentencias) {
         BlockStmt cuerpo = PARSER.parseBlock("{\n" + sentencias + "\n}").getResult().orElseThrow();
         BlockStmt especializado = new CaseSpecializer(oraculo(etapa)).specialize(cuerpo);

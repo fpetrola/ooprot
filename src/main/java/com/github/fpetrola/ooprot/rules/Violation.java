@@ -34,10 +34,19 @@ public final class Violation {
     private final List<String> notValid;
     private final Suggestion suggestion;
     private final boolean preexisting;
+    private final String debtRequired;
 
     private Violation(RuleId rule, Severity severity, String qualifiedClass, String subcode, String member,
             List<Map<String, Object>> evidence, String reason, String required, List<String> notValid,
             Suggestion suggestion, boolean preexisting) {
+        this(rule, severity, qualifiedClass, subcode, member, evidence, reason, required, notValid, suggestion,
+                preexisting, "");
+    }
+
+    private Violation(RuleId rule, Severity severity, String qualifiedClass, String subcode, String member,
+            List<Map<String, Object>> evidence, String reason, String required, List<String> notValid,
+            Suggestion suggestion, boolean preexisting, String debtRequired) {
+        this.debtRequired = debtRequired;
         this.rule = rule;
         this.severity = severity;
         this.qualifiedClass = qualifiedClass;
@@ -58,13 +67,13 @@ public final class Violation {
 
     public Violation withSubcode(String newSubcode) {
         return new Violation(rule, severity, qualifiedClass, newSubcode, member, evidence, reason, required, notValid,
-                suggestion, preexisting);
+                suggestion, preexisting, debtRequired);
     }
 
     /** El miembro afectado ({@code selector/aridad}, un campo) o vacío si es la clase entera. */
     public Violation inMember(String affected) {
         return new Violation(rule, severity, qualifiedClass, subcode, affected, evidence, reason, required, notValid,
-                suggestion, preexisting);
+                suggestion, preexisting, debtRequired);
     }
 
     /** Agrega un elemento de evidencia (clase, miembro, línea, datos del AST...). */
@@ -72,13 +81,23 @@ public final class Violation {
         List<Map<String, Object>> extended = new ArrayList<>(evidence);
         extended.add(Collections.unmodifiableMap(new LinkedHashMap<>(item)));
         return new Violation(rule, severity, qualifiedClass, subcode, member, extended, reason, required, notValid,
-                suggestion, preexisting);
+                suggestion, preexisting, debtRequired);
     }
 
     /** Qué hacer, expresado como operaciones del protocolo. */
     public Violation requiring(String whatToDo) {
         return new Violation(rule, severity, qualifiedClass, subcode, member, evidence, reason, whatToDo, notValid,
-                suggestion, preexisting);
+                suggestion, preexisting, debtRequired);
+    }
+
+    /**
+     * Qué hacer cuando la violación es deuda anterior a la escritura ({@link #asPreexistingDebt()}), si es distinto de
+     * lo que se pide a una clase nueva: por ejemplo, {@code TYPE_CODE} pide el State manual a una clase nueva y
+     * {@code replaceTypeCodeWithState} a un código de tipo que ya está en el dominio (9b.5, D-115).
+     */
+    public Violation requiringWhenPreexisting(String whatToDo) {
+        return new Violation(rule, severity, qualifiedClass, subcode, member, evidence, reason, required, notValid,
+                suggestion, preexisting, whatToDo);
     }
 
     /** Atajos que no sirven para salir de la violación. */
@@ -86,13 +105,13 @@ public final class Violation {
         List<String> extended = new ArrayList<>(notValid);
         extended.addAll(Arrays.asList(shortcuts));
         return new Violation(rule, severity, qualifiedClass, subcode, member, evidence, reason, required, extended,
-                suggestion, preexisting);
+                suggestion, preexisting, debtRequired);
     }
 
     /** El refactoring que la resuelve (una operación del protocolo), sobre qué y cómo; lo muestra {@code smells}. */
     public Violation suggesting(String refactoring, String target, String hint) {
         return new Violation(rule, severity, qualifiedClass, subcode, member, evidence, reason, required, notValid,
-                new Suggestion(refactoring, target, hint), preexisting);
+                new Suggestion(refactoring, target, hint), preexisting, debtRequired);
     }
 
     /**
@@ -102,17 +121,26 @@ public final class Violation {
      * las operaciones del protocolo (D-074).
      */
     public Violation asPreexistingDebt() {
-        String withEscalation = required + (required.isEmpty() ? "" : " ")
+        String base = debtRequired.isEmpty() ? required : debtRequired;
+        String withEscalation = base + (base.isEmpty() ? "" : " ")
                 + "La deuda es anterior a esta escritura: si no se puede saldar con las operaciones del protocolo, pedir"
                 + " revisión humana con escalate.";
         return new Violation(rule, severity, qualifiedClass, subcode, member, evidence, reason, withEscalation, notValid,
-                suggestion, true);
+                suggestion, true, debtRequired);
     }
 
     /** La misma violación con otra severidad: una advertencia o una revisión humana no bloquean. */
     public Violation withSeverity(Severity newSeverity) {
         return new Violation(rule, newSeverity, qualifiedClass, subcode, member, evidence, reason, required, notValid,
-                suggestion, preexisting);
+                suggestion, preexisting, debtRequired);
+    }
+
+    /**
+     * Deuda anterior de uno de los hallazgos dados ({@code REGLA/SUBCÓDIGO}) pasa a advertencia: no bloquea y viaja como
+     * señal, con su {@code required} (D-118). Lo que no es deuda anterior no cambia.
+     */
+    public Violation toleratedIf(java.util.Set<String> findings) {
+        return preexisting && findings.contains(rule + "/" + subcode) ? withSeverity(Severity.WARNING) : this;
     }
 
     /** Si impide aplicar la operación. */

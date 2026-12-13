@@ -53,6 +53,7 @@ final class CodeUses {
     private final CodePositions positions;
     private final Set<String> variables = new HashSet<>();
     private final Set<String> methods = new HashSet<>();
+    private final HistoryLists histories;
     private Set<String> domain = Set.of();
 
     CodeUses(ClassName code, String qualifiedCode, String codeField, Set<String> constants, Set<String> argumentReaders,
@@ -61,6 +62,7 @@ final class CodeUses {
         this.qualifiedCode = qualifiedCode;
         this.constants = Set.copyOf(constants);
         this.stateField = stateField;
+        this.histories = new HistoryLists(code.toString());
         this.positions = new CodePositions(codeField, roleSelectors, argumentReaders, this::isConstant,
                 "CODE_TESTED_OUTSIDE_OWNER", this::acceptsCode, this::returnsCode, this::resolvesToCode,
                 declarator -> isCodeType(declarator.getType()) || declarator.getType().isVarType());
@@ -90,6 +92,7 @@ final class CodeUses {
                 }));
                 continue;
             }
+            staticImports(type, residue);
             type.walk(Node.class, node -> {
                 Optional<MethodDeclaration> movedMethod = node.findAncestor(MethodDeclaration.class)
                         .filter(method -> moved.stream().anyMatch(candidate -> candidate == method));
@@ -101,6 +104,19 @@ final class CodeUses {
                 }
             });
         }
+    }
+
+    /**
+     * Un import estático de un miembro del código de tipo dentro del dominio ({@code import static ...Estado.C;} o
+     * {@code ...Estado.*}): el refactoring no lo reescribe y javac rechazaría el resultado. Es precondición propia,
+     * {@code STATIC_IMPORT} (D-115), en lugar de un {@code COMPILE_FAILED} (D-111.4).
+     */
+    private void staticImports(TypeDeclaration<?> type, Residue residue) {
+        type.findCompilationUnit().ifPresent(unit -> unit.getImports().stream().filter(found -> found.isStatic())
+                .filter(found -> found.isAsterisk() ? found.getNameAsString().equals(qualifiedCode)
+                        : found.getName().getQualifier().map(Object::toString).filter(qualifiedCode::equals).isPresent())
+                .forEach(found -> residue.add("STATIC_IMPORT", type.getNameAsString(), "", found.toString().strip(),
+                        "importa estáticamente un miembro del código de tipo: el refactoring no reescribe imports")));
     }
 
     private void collectCandidates(TypeDeclaration<?> type) {
@@ -132,6 +148,10 @@ final class CodeUses {
             case FieldAccessExpr access when isTypeName(access.getScope()) && !constants.contains(access.getNameAsString()) ->
                     residue.add("STATIC_MEMBER", where, "", access.toString(), "usa un estático del código de tipo que no es"
                             + " una de sus constantes");
+            case MethodCallExpr call when call.getScope().filter(this::isTypeName).isPresent()
+                    && (call.getNameAsString().equals("values") || call.getNameAsString().equals("valueOf")) ->
+                    residue.add("TEXT_OF_THE_CODE", where, "", call.toString(), "usa la lista o el nombre de los casos del"
+                            + " enum");
             case MethodCallExpr call when call.getScope().filter(this::isTypeName).isPresent() ->
                     residue.add("STATIC_MEMBER", where, "", call.toString(), "usa un método estático del código de tipo");
             case ObjectCreationExpr creation when creation.getType().getNameAsString().equals(code.toString()) ->
@@ -159,6 +179,9 @@ final class CodeUses {
     }
 
     private boolean acceptsCode(Node node, Integer index) {
+        if (node instanceof MethodCallExpr call && index == 0 && histories.isHarmlessAdd(call)) {
+            return true;
+        }
         try {
             ResolvedMethodLikeDeclaration declaration = node instanceof MethodCallExpr call ? call.resolve()
                     : ((ObjectCreationExpr) node).resolve();

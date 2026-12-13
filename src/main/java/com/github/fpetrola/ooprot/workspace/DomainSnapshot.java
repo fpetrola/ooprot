@@ -243,6 +243,14 @@ public final class DomainSnapshot {
         return outside.usesOf(type.toString(), selectors);
     }
 
+    /**
+     * Los lugares fuera del paquete de dominio que implementan el rol o pueden hacerlo con una lambda, como
+     * {@code archivo:línea} (Fase 9b, {@code replaceConditionalWithPolymorphism}; falla cerrado).
+     */
+    public List<String> outsideImplementorsOf(java.util.Set<String> roleNames, boolean functional) {
+        return outside.implementorsOf(roleNames, functional);
+    }
+
     /** Propone borrar el archivo de una clase del dominio (Fase 9b). */
     public ChangeSet deleting(ClassName name) {
         return typeNamed(name).map(DomainType::deletion)

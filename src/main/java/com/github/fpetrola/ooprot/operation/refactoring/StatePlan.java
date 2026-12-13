@@ -151,7 +151,36 @@ final class StatePlan {
         for (ClassName name : mentioning) {
             changes = changes.followedBy(snapshot.edit(name, type -> rewrite(type, name.equals(owner))));
         }
-        return changes;
+        return changes.withNext(next());
+    }
+
+    /**
+     * Lo que queda a criterio del agente (9b.3, respuesta): cada mensaje generado que lanza en todos los estados menos
+     * uno (puede ser una pregunta disfrazada o un mensaje que sobra), y cerrar la sesión con {@code validateSession}.
+     */
+    List<Map<String, Object>> next() {
+        List<Map<String, Object>> next = new ArrayList<>();
+        for (int i = 0; i < roleMessages.size(); i++) {
+            int index = i;
+            List<String> answering = cases.cases().stream()
+                    .filter(constant -> !onlyThrows(implementations.get(constant).get(index))).map(names::of).toList();
+            if (answering.size() == 1 && cases.cases().size() > 1) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("review", roleMessages.get(i).getNameAsString());
+                item.put("answeredOnlyBy", answering.getFirst());
+                item.put("reason", "el mensaje lanza en todos los estados menos " + answering.getFirst() + ": revisar si"
+                        + " es la transición del dominio o si sobra");
+                next.add(item);
+            }
+        }
+        next.add(Map.of("operation", "validateSession", "reason", "cerrar la sesión revisa el rol " + role
+                + " y sus estados con las reglas de sesión"));
+        return next;
+    }
+
+    private static boolean onlyThrows(MethodDeclaration method) {
+        return method.getBody().map(body -> body.getStatements().size() == 1
+                && body.getStatement(0).isThrowStmt()).orElse(false);
     }
 
     private void rewrite(TypeDeclaration<?> type, boolean isOwner) {

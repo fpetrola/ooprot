@@ -25,12 +25,12 @@ import com.github.javaparser.ast.body.TypeDeclaration;
  * ({@code siguiente.etapa != etapa + 1}, {@code etapa == 3}), lo ordena contra un literal ({@code etapa >= 2}) o
  * ramifica con un {@code switch} sobre él. Los casos son números que se comparan, no objetos con comportamiento propio.
  * El reconocimiento lo hace {@link TypeCodeShape}, compartido con {@code replaceTypeCodeWithState} (Fase 9b).
- * Determinística. Severidad {@code human_review} (decisión del usuario, D-090): viaja en {@code signals[]} y no
- * bloquea hasta que existan roles y State (Fase 9), porque el MVP no tiene cómo escribir el polimorfismo que pide.
- * Desde la Fase 9a el {@code required} y la sugerencia apuntan a la forma manual de State ({@code defineRole} más
- * {@code addImplementor} y el estado interno reasignable, D-091). Desde la Fase 9b el {@code required} nombra también
- * {@code replaceTypeCodeWithState}, ya disponible; la regla sigue siendo señal hasta que el paso 8 de la 9b la pase a
- * {@code error} (D-095, D-090).
+ * Determinística. Severidad {@code error} desde el paso 8 de la Fase 9b (decisión del usuario, D-090 y D-095; D-115):
+ * hasta entonces fue {@code human_review} porque no había cómo escribir el polimorfismo que pide. El {@code required}
+ * depende de la situación (D-074): a una clase nueva le pide la forma manual de State ({@code defineRole} más
+ * {@code addImplementor} y el estado interno reasignable, D-091); a un código de tipo que ya está en el dominio (deuda
+ * previa) le pide {@code replaceTypeCodeWithState} y ofrece {@code escalate}. La sugerencia de {@code smells}, que solo
+ * ve código existente, es {@code replaceTypeCodeWithState}.
  *
  * <p>No cuentan (casos legítimos vecinos): constantes que varían solo en datos ({@code Urgencia} con su recargo,
  * {@code Movilidad} con su carga máxima, L-014); un entero que es una cantidad, porque entra en aritmética con un
@@ -48,7 +48,7 @@ public final class TypeCode implements ClassRule {
     private static final RuleDescription DESCRIPTION = new RuleDescription(new RuleId("TYPE_CODE"),
             "Un value object no es un código de tipo: un entero de valores cerrados (sus constantes) que se compara"
                     + " consigo mismo o con un literal.",
-            Scope.CLASS, Severity.HUMAN_REVIEW, RuleKind.DETERMINISTIC,
+            Scope.CLASS, Severity.ERROR, RuleKind.DETERMINISTIC,
             "E-095: abrir el conjunto con una fábrica, usar Integer o Integer.compare, agregar un campo de adorno o"
                     + " cambiar el entero por un String (E-009); los ataca TYPE_DISPATCH en la Fase 8.");
 
@@ -82,8 +82,9 @@ public final class TypeCode implements ClassRule {
         evidence.put("constants", constants);
         evidence.put("comparisons", comparisons);
         return Optional.of(type.violation(DESCRIPTION, "El value object '" + name + "' es un código de tipo: su único"
-                        + " dato, '" + code + "', es un entero que solo toma los valores de sus constantes ("
-                        + String.join(", ", constants) + "), y el código se compara en `" + first.getKey() + "` ("
+                        + " dato, '" + code + "', es un entero de valores cerrados: fuera de sus constantes ("
+                        + String.join(", ", constants) + ") solo se construye como copia o con un código acotado que"
+                        + " ellas cubren, y el código se compara en `" + first.getKey() + "` ("
                         + first.getValue() + "). Cada caso es un número, no un objeto con su comportamiento: lo que"
                         + " cambia de un caso a otro lo decide quien pregunta.")
                 .withSubcode("ORDINAL_CONSTANTS").inMember(type.isMain(declared) ? "" : name)
@@ -92,14 +93,19 @@ public final class TypeCode implements ClassRule {
                         + " estado con defineRole (lo que cambia de un caso a otro, por ejemplo siguiente()); un concepto"
                         + " por caso, sin colaboradores si no tiene datos, que cumple el rol con addImplementor; y en quien"
                         + " guardaba el código, un estado interno del tipo del rol (internal, initial: new CasoInicial()) que"
-                        + " cambia con estado = estado.siguiente(). Si el código de tipo ya existe en el dominio,"
-                        + " replaceTypeCodeWithState hace la conversión en una llamada. Si los casos solo difieren en datos,"
-                        + " que el value object guarde"
-                        + " ese dato (un recargo, una carga máxima) en lugar de un número que se compara.")
+                        + " cambia con estado = estado.siguiente(). Si los casos solo difieren en datos, que el value object"
+                        + " guarde ese dato (un recargo, una carga máxima) en lugar de un número que se compara.")
+                .requiringWhenPreexisting("El código de tipo " + name + " ya está en el dominio: no se puede tocar sin"
+                        + " eliminarlo. replaceTypeCodeWithState lo reemplaza en una llamada por un rol de estado y un"
+                        + " implementador por constante: class y field son la clase y el campo que guardan un " + name
+                        + " (describeModel los muestra), stateRoleName el nombre del rol (puede ser " + name + "), y"
+                        + " responsibility y states[] las responsabilidades. Si responde una precondición en las clases que"
+                        + " sí se pueden tocar (por ejemplo, una comparación entre casos), resolverla antes (removeMethod)"
+                        + " y reintentar.")
                 .notValid("cambiar el entero por un String, un enum o un boolean",
                         "abrir el conjunto con una fábrica que construya el código desde un parámetro",
                         "esconder la comparación en un método privado o en otra clase")
-                .suggesting("defineRole", name, "Un rol de estado y un implementador por caso (addImplementor), cada uno"
-                        + " con su comportamiento."));
+                .suggesting("replaceTypeCodeWithState", name, "Un rol de estado y un implementador por constante, en"
+                        + " una llamada (class y field: quien guarda un " + name + ")."));
     }
 }

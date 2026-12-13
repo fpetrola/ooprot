@@ -23,7 +23,12 @@ class ConstantFoldingTest {
             "-7 % 2 | -1",
             "'a' + 1 | 98",
             "1 * 1500000000 > 0 | true",
-            "-(2147483647) | -2147483647"})
+            "-(2147483647) | -2147483647",
+            // T13 (paso 9): Integer.compare entre literales int
+            "Integer.compare(1, 1 + 1) == 0 | false",
+            "Integer.compare(3, 3) != 0 | false",
+            "Integer.compare(4, 3) | 1",
+            "java.lang.Integer.compare(2, 3) | -1"})
     void entreLiteralesIntSePliega(String expresion, String plegada) {
         assertThat(plegar(expresion)).isEqualTo(plegada);
     }
@@ -36,7 +41,9 @@ class ConstantFoldingTest {
             "1L + 1",
             "1 + 1L",
             "3L < 4L",
-            "-(-2147483648)"})
+            "-(-2147483648)",
+            "Integer.compare(1L, 2)",
+            "Long.compare(1, 2)"})
     void conLongODesbordeNoSePliega(String expresion) {
         Expression original = StaticJavaParser.parseExpression(expresion);
         assertThat(ConstantFolding.fold(original)).isSameAs(original);

@@ -19,6 +19,7 @@ public final class Applied implements Outcome {
     private final Timings timings;
     private final List<Rejection> signals;
     private final Map<String, Object> session;
+    private final List<Map<String, Object>> next;
 
     public Applied(OperationId operation, List<String> files, Timings timings) {
         this(operation, files, Map.of(), Map.of(), timings);
@@ -35,13 +36,14 @@ public final class Applied implements Outcome {
      */
     public Applied(OperationId operation, List<String> files, Map<String, Map<String, Object>> metricsBefore,
             Map<String, Map<String, Object>> metricsAfter, Timings timings, List<Rejection> signals) {
-        this(operation, files, metricsBefore, metricsAfter, timings, signals, Map.of());
+        this(operation, files, metricsBefore, metricsAfter, timings, signals, Map.of(), List.of());
     }
 
     private Applied(OperationId operation, List<String> files, Map<String, Map<String, Object>> metricsBefore,
             Map<String, Map<String, Object>> metricsAfter, Timings timings, List<Rejection> signals,
-            Map<String, Object> session) {
+            Map<String, Object> session, List<Map<String, Object>> next) {
         this.session = Map.copyOf(session);
+        this.next = List.copyOf(next);
         this.signals = List.copyOf(signals);
         this.operation = operation;
         this.files = List.copyOf(files);
@@ -52,7 +54,15 @@ public final class Applied implements Outcome {
 
     /** La misma escritura, informando el estado de la sesión después de ella ({@code session}, D-086). */
     public Applied withSession(Map<String, Object> status) {
-        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, status);
+        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, status, next);
+    }
+
+    /**
+     * La misma escritura con lo que queda a criterio del agente ({@code next}, 9b.3): sugerencias que el servidor no
+     * aplica solo, como quitar una bandera que quedó sin emisores o revisar un mensaje que lanza en casi todos los casos.
+     */
+    public Applied withNext(List<Map<String, Object>> suggestions) {
+        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, session, suggestions);
     }
 
     @Override
@@ -68,6 +78,9 @@ public final class Applied implements Outcome {
         response.put("timings", timings.asJsonObject());
         if (!signals.isEmpty()) {
             response.put("signals", signals.stream().map(Rejection::asViolation).toList());
+        }
+        if (!next.isEmpty()) {
+            response.put("next", next);
         }
         if (!session.isEmpty()) {
             response.put("session", session);

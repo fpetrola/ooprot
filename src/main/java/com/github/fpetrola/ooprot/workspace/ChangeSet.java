@@ -14,13 +14,52 @@ import java.util.function.Consumer;
 public final class ChangeSet {
 
     private final Map<Path, FileChange> changes;
+    private final List<Map<String, Object>> next;
+    private final java.util.Set<String> toleratedDebt;
 
     private ChangeSet(Map<Path, FileChange> changes) {
+        this(changes, List.of(), java.util.Set.of());
+    }
+
+    private ChangeSet(Map<Path, FileChange> changes, List<Map<String, Object>> next, java.util.Set<String> toleratedDebt) {
         this.changes = Collections.unmodifiableMap(changes);
+        this.next = List.copyOf(next);
+        this.toleratedDebt = java.util.Set.copyOf(toleratedDebt);
     }
 
     public static ChangeSet empty() {
         return new ChangeSet(new LinkedHashMap<>());
+    }
+
+    /**
+     * El mismo conjunto con lo que queda a criterio del agente después de aplicarlo ({@code next} de la respuesta
+     * {@code applied}, 9b.3): sugerencias, no cambios. Se agregan a las que ya tenía.
+     */
+    public ChangeSet withNext(List<Map<String, Object>> suggestions) {
+        List<Map<String, Object>> all = new java.util.ArrayList<>(next);
+        all.addAll(suggestions);
+        return new ChangeSet(new LinkedHashMap<>(changes), all, toleratedDebt);
+    }
+
+    /**
+     * El mismo conjunto, que tolera en las clases que toca la deuda anterior de esos hallazgos ({@code REGLA/SUBCÓDIGO}):
+     * no bloquea y viaja como señal. Solo para el refactoring que salda ese tipo de deuda de a un método por vez
+     * ({@code replaceConditionalWithPolymorphism} y los {@code instanceof} de otros métodos de la misma clase, D-118).
+     */
+    public ChangeSet toleratingDebt(java.util.Set<String> findings) {
+        java.util.Set<String> all = new java.util.LinkedHashSet<>(toleratedDebt);
+        all.addAll(findings);
+        return new ChangeSet(new LinkedHashMap<>(changes), next, all);
+    }
+
+    /** Los hallazgos ({@code REGLA/SUBCÓDIGO}) cuya deuda anterior no bloquea en las clases que toca el conjunto. */
+    public java.util.Set<String> toleratedDebt() {
+        return toleratedDebt;
+    }
+
+    /** Lo que queda a criterio del agente después de aplicar el conjunto; vacío si no hay nada. */
+    public List<Map<String, Object>> next() {
+        return next;
     }
 
     public ChangeSet writing(Path file, String content) {
@@ -38,7 +77,11 @@ public final class ChangeSet {
     public ChangeSet followedBy(ChangeSet later) {
         Map<Path, FileChange> merged = new java.util.TreeMap<>(changes);
         merged.putAll(later.changes);
-        return new ChangeSet(new LinkedHashMap<>(merged));
+        List<Map<String, Object>> suggestions = new java.util.ArrayList<>(next);
+        suggestions.addAll(later.next);
+        java.util.Set<String> tolerated = new java.util.LinkedHashSet<>(toleratedDebt);
+        tolerated.addAll(later.toleratedDebt);
+        return new ChangeSet(new LinkedHashMap<>(merged), suggestions, tolerated);
     }
 
     public boolean isEmpty() {
@@ -67,7 +110,7 @@ public final class ChangeSet {
         Map<Path, FileChange> extended = new LinkedHashMap<>(changes);
         extended.remove(change.file());
         extended.put(change.file(), change);
-        return new ChangeSet(extended);
+        return new ChangeSet(extended, next, toleratedDebt);
     }
 
     @Override

@@ -63,7 +63,7 @@ public final class OperationCatalog {
         operations.add(publisher.publish(new RemoveMethod()));
         operations.add(new MoveMethod());
         operations.add(new ExtractClass());
-        operations.add(new ReplaceConditionalWithPolymorphism());
+        operations.add(publisher.publish(new ReplaceConditionalWithPolymorphism()));
         operations.add(new ReplacePrimitiveWithObject());
         operations.add(publisher.publish(new ReplaceTypeCodeWithState()));
         operations.add(new ValidateSession(rules));

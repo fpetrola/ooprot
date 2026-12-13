@@ -1,0 +1,31 @@
+{
+  "op": "replaceTypeCodeWithState",
+  "args": {
+    "class": "Tramite",
+    "field": "estado",
+    "stateRoleName": "Estado",
+    "responsibility": "Decide cómo avanza una gestión.",
+    "states": [
+      {
+        "constant": "A",
+        "name": "Abierta",
+        "responsibility": "Espera el primer paso de la gestión."
+      },
+      {
+        "constant": "B",
+        "name": "Revisada",
+        "responsibility": "Tiene la revisión de la gestión hecha."
+      },
+      {
+        "constant": "C",
+        "name": "Aprobada",
+        "responsibility": "Tiene la aprobación de la gestión."
+      },
+      {
+        "constant": "D",
+        "name": "Archivada",
+        "responsibility": "Cierra el recorrido de la gestión."
+      }
+    ]
+  }
+}

@@ -17,6 +17,7 @@ import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.operation.refactoring.cases.CaseSpecializer;
 import com.github.fpetrola.ooprot.operation.refactoring.cases.CodePositions;
 import com.github.fpetrola.ooprot.operation.refactoring.cases.ConstantFolding;
+import com.github.fpetrola.ooprot.operation.refactoring.cases.EnumCases;
 import com.github.fpetrola.ooprot.operation.refactoring.cases.MovedMessage;
 import com.github.fpetrola.ooprot.operation.refactoring.cases.OrdinalCases;
 import com.github.fpetrola.ooprot.operation.refactoring.cases.Residue;
@@ -34,6 +35,7 @@ import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.InitializerDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
@@ -47,6 +49,8 @@ import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.ThisExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.expr.SwitchExpr;
+import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.type.Type;
 
 /**
@@ -115,21 +119,33 @@ final class StateReplacementRequest {
         VariableDeclarator stateVariable = stateField(ownerType);
         ClassName codeName = codeType(snapshot, ownerType, stateVariable);
         TypeDeclaration<?> codeType = snapshot.inspect(codeName, declared -> declared).orElseThrow();
-        TypeCodeShape shape = TypeCodeShape.of(codeType).orElseThrow();
         String qualifiedCode = snapshot.qualifiedNameOf(codeName).orElseThrow();
         PackageName codePackage = new PackageName(qualifiedCode.substring(0, Math.max(0,
                 qualifiedCode.length() - codeName.toString().length() - 1)));
 
         List<Rejection> rejections = new ArrayList<>();
-        Map<String, Long> codes = codes(shape, rejections);
-        ParsedResponsibility roleResponsibility = responsibilities(codeType, shape, rejections);
+        List<String> constants;
+        String codeField;
+        Map<String, Long> codes;
+        if (codeType instanceof EnumDeclaration enumeration) {
+            EnumCases enumCases = EnumCases.of(enumeration);
+            constants = enumCases.constants();
+            codeField = "";
+            codes = enumCases.codes();
+        } else {
+            TypeCodeShape shape = TypeCodeShape.of(codeType).orElseThrow();
+            constants = shape.constants();
+            codeField = shape.codeField();
+            codes = codes(shape, rejections);
+        }
+        ParsedResponsibility roleResponsibility = responsibilities(codeType, constants, rejections);
         if (!role.equals(codeName) && snapshot.contains(role)) {
             rejections.add(Rejection.of(RuleId.PRECONDITION_FAILED, "La clase " + role + " ya existe en el dominio.")
                     .withSubcode("CLASS_EXISTS")
                     .withEvidence(Map.of("class", role.toString()))
                     .requiring("Elegir otro stateRoleName, o el nombre del propio código de tipo (" + codeName + ")."));
         }
-        StateNames names = new StateNames(shape.constants(), requestedNames());
+        StateNames names = new StateNames(constants, requestedNames());
         Set<String> domainClasses = new LinkedHashSet<>();
         snapshot.classNames().forEach(name -> domainClasses.add(name.toString()));
         List<Map<String, Object>> nameProblems = names.problems(domainClasses, codeName.toString(), role.toString(),
@@ -146,7 +162,7 @@ final class StateReplacementRequest {
         }
 
         Residue residue = new Residue();
-        typeCodeMembers(codeType, shape, residue);
+        typeCodeMembers(codeType, constants, residue);
         Map<String, MethodDeclaration> readers = new LinkedHashMap<>();
         List<MethodDeclaration> receiverMethods = new ArrayList<>();
         for (MethodDeclaration method : codeType.getMethods()) {
@@ -154,18 +170,18 @@ final class StateReplacementRequest {
                     || TEXT_PROTOCOL.contains(signature(method)) || method.getBody().isEmpty()) {
                 continue;
             }
-            if (readsCodeOfAnother(method, shape.codeField())) {
+            if (readsCodeOfAnother(method, codeField)) {
                 readers.put(method.getNameAsString(), method);
             } else {
                 receiverMethods.add(method);
             }
         }
-        OrdinalCases cases = new OrdinalCases(codeName.toString(), shape.codeField(), codes, readers);
+        OrdinalCases cases = new OrdinalCases(codeName.toString(), codeField, codes, readers);
         Set<String> fields = instanceFields(ownerType);
         Map<String, Type> fieldTypes = fieldTypes(ownerType);
         List<MethodDeclaration> ownerMethods = ownerType.getMethods().stream()
                 .filter(method -> !method.isStatic() && method.getBody().isPresent()
-                        && dependsOnCase(method, codeName.toString(), shape, readers.keySet()))
+                        && dependsOnCase(method, codeName.toString(), constants, readers.keySet()))
                 .toList();
         Set<String> roleSelectors = new LinkedHashSet<>();
         receiverMethods.forEach(method -> roleSelectors.add(method.getNameAsString()));
@@ -174,6 +190,7 @@ final class StateReplacementRequest {
         roleSelectors.addAll(movedSelectors);
 
         CodeParameters parameters = new CodeParameters(snapshot, codeName);
+        Map<String, Type> codeFields = fieldTypes(codeType);
         Map<MethodDeclaration, Map<String, BlockStmt>> receiverBodies = new LinkedHashMap<>();
         for (MethodDeclaration method : receiverMethods) {
             Map<String, BlockStmt> bodies = new LinkedHashMap<>();
@@ -181,7 +198,7 @@ final class StateReplacementRequest {
                 BlockStmt body = new CaseSpecializer(cases.insideType(constant, localNames(method)))
                         .specialize(method.getBody().orElseThrow());
                 residue.scan(body, cases, CodePositions.inSpecializedBody(cases, roleSelectors, null,
-                        returnsType(method, codeName), parameters::accepts, body), true,
+                        returnsType(method, codeName), parameters.in(method, codeFields, domainClasses, body), body), true,
                         codeName + "." + method.getNameAsString(), constant);
                 bodies.put(constant, body);
             }
@@ -195,14 +212,14 @@ final class StateReplacementRequest {
                 BlockStmt body = new CaseSpecializer(cases.inOwner(constant, field, shadowed ? Set.of(field) : Set.of()))
                         .specialize(method.getBody().orElseThrow());
                 residue.scan(body, cases, CodePositions.inSpecializedBody(cases, roleSelectors, shadowed ? null : field,
-                        returnsType(method, codeName), parameters::accepts, body), false,
+                        returnsType(method, codeName), parameters.in(method, fieldTypes, domainClasses, body), body), false,
                         owner + "." + method.getNameAsString(), constant);
                 bodies.put(constant, body);
             }
             TranslatableShape translatable = TranslatableShape.of(method, owner.toString(), bodies, field, fields, residue);
             moved.add(new MovedMessage(method, translatable, fieldTypes, field, shadowed));
         }
-        new CodeUses(codeName, qualifiedCode, shape.codeField(), Set.copyOf(shape.constants()), readers.keySet(),
+        new CodeUses(codeName, qualifiedCode, codeField, Set.copyOf(constants), readers.keySet(),
                 roleSelectors, field).scan(snapshot, ownerMethods, receiverMethods, residue);
         rejections.addAll(residue.asRejections(StateReplacementRequest::requiredFor));
 
@@ -295,8 +312,13 @@ final class StateReplacementRequest {
             throw notTheCode(ownerType, "el tipo del campo '" + field + "' (" + type + ") no es una clase del dominio");
         }
         TypeDeclaration<?> declared = snapshot.inspect(name, found -> found).orElseThrow();
-        if (declared.isEnumDeclaration()) {
-            throw unsupported(name + " es un enum (forma B): llega en un paso posterior de la Fase 9b", name.toString());
+        if (declared instanceof EnumDeclaration enumeration) {
+            Optional<String> why = EnumCases.whyNot(enumeration);
+            if (why.isPresent()) {
+                throw unsupported(name + " es un enum que no es un código de tipo sin datos (forma B): " + why.get(),
+                        name.toString());
+            }
+            return name;
         }
         if (TypeCodeShape.of(declared).isPresent()) {
             return name;
@@ -379,7 +401,7 @@ final class StateReplacementRequest {
     }
 
     /** La responsabilidad del rol; {@code MISSING_RESPONSIBILITY} y {@code UNKNOWN_STATE} van a los rechazos. */
-    private ParsedResponsibility responsibilities(TypeDeclaration<?> codeType, TypeCodeShape shape,
+    private ParsedResponsibility responsibilities(TypeDeclaration<?> codeType, List<String> constants,
             List<Rejection> rejections) {
         Optional<ParsedResponsibility> roleText = responsibility.or(() -> codeType.getJavadoc()
                 .map(javadoc -> javadoc.getDescription().toText().strip()).filter(text -> !text.isBlank())
@@ -390,7 +412,7 @@ final class StateReplacementRequest {
         }
         Set<String> answered = new LinkedHashSet<>();
         states.forEach(state -> state.responsibility().ifPresent(text -> answered.add(state.constant())));
-        shape.constants().stream().filter(constant -> !answered.contains(constant))
+        constants.stream().filter(constant -> !answered.contains(constant))
                 .forEach(constant -> missing.add(Map.of("for", constant)));
         if (!missing.isEmpty()) {
             rejections.add(Rejection.of(RuleId.PRECONDITION_FAILED, "Faltan responsabilidades: el rol y cada estado son"
@@ -401,13 +423,13 @@ final class StateReplacementRequest {
                             + " states[] = {constant, responsibility} para cada constante listada."));
         }
         List<String> unknown = states.stream().map(RequestedState::constant)
-                .filter(constant -> !shape.constants().contains(constant)).toList();
+                .filter(constant -> !constants.contains(constant)).toList();
         if (!unknown.isEmpty()) {
             rejections.add(Rejection.of(RuleId.PRECONDITION_FAILED, "states nombra constantes que el código de tipo no tiene: "
                             + String.join(", ", unknown) + ".")
                     .withSubcode("UNKNOWN_STATE")
-                    .withEvidence(Map.of("items", unknown, "constants", shape.constants()))
-                    .requiring("Dar en states solo las constantes del código de tipo: " + shape.constants() + "."));
+                    .withEvidence(Map.of("items", unknown, "constants", constants))
+                    .requiring("Dar en states solo las constantes del código de tipo: " + constants + "."));
         }
         return roleText.orElse(null);
     }
@@ -427,11 +449,11 @@ final class StateReplacementRequest {
     }
 
     /** Los miembros del código de tipo que el refactoring no traslada. */
-    private static void typeCodeMembers(TypeDeclaration<?> codeType, TypeCodeShape shape, Residue residue) {
+    private static void typeCodeMembers(TypeDeclaration<?> codeType, List<String> constants, Residue residue) {
         String type = codeType.getNameAsString();
         for (BodyDeclaration<?> member : codeType.getMembers()) {
             if (member instanceof FieldDeclaration declared && declared.isStatic()) {
-                declared.getVariables().stream().filter(variable -> !shape.constants().contains(variable.getNameAsString()))
+                declared.getVariables().stream().filter(variable -> !constants.contains(variable.getNameAsString()))
                         .forEach(variable -> residue.add("STATIC_MEMBER", type + "." + variable.getNameAsString(), "",
                                 variable.toString(), "el código de tipo tiene estáticos además de sus constantes"));
             } else if (member instanceof MethodDeclaration method && method.isStatic()) {
@@ -484,13 +506,20 @@ final class StateReplacementRequest {
      * Si el método del dueño prueba el caso del campo de estado ({@code estado == Tipo.X}, {@code estado.equals(Tipo.X)},
      * {@code Objects.equals}) o le envía un mensaje que lee el código de su argumento: se traslada al rol.
      */
-    private boolean dependsOnCase(MethodDeclaration method, String codeName, TypeCodeShape shape, Set<String> readers) {
+    private boolean dependsOnCase(MethodDeclaration method, String codeName, List<String> constants, Set<String> readers) {
         boolean shadowed = localNames(method).contains(field);
         Predicate<Expression> state = expression -> !shadowed && expression instanceof NameExpr name
                 && name.getNameAsString().equals(field) || expression instanceof FieldAccessExpr access
                         && access.getScope() instanceof ThisExpr && access.getNameAsString().equals(field);
         Predicate<Expression> constant = expression -> expression instanceof FieldAccessExpr access
-                && access.getScope().toString().equals(codeName) && shape.constants().contains(access.getNameAsString());
+                && access.getScope().toString().equals(codeName) && constants.contains(access.getNameAsString());
+        for (Node node : method.findAll(Node.class, found -> found instanceof SwitchStmt || found instanceof SwitchExpr)) {
+            Expression selector = node instanceof SwitchStmt statement ? statement.getSelector()
+                    : ((SwitchExpr) node).getSelector();
+            if (state.test(selector)) {
+                return true;
+            }
+        }
         for (BinaryExpr binary : method.findAll(BinaryExpr.class)) {
             if ((binary.getOperator() == BinaryExpr.Operator.EQUALS || binary.getOperator() == BinaryExpr.Operator.NOT_EQUALS)
                     && (state.test(binary.getLeft()) && constant.test(binary.getRight())
@@ -583,6 +612,9 @@ final class StateReplacementRequest {
             case "OWNER_STATE_IN_BRANCH" -> "Que el método del dueño quede en una forma trasladable: de valor (ningún caso"
                     + " asigna campos) o de transición (void, y la única asignación es al campo de estado, al final); si no"
                     + " se puede con las operaciones del protocolo, escalate.";
+            case "STATIC_IMPORT" -> "El import estático de un miembro del código de tipo no se puede quitar con las"
+                    + " operaciones del protocolo: pedir con escalate que un humano lo reemplace por la constante calificada"
+                    + " (Estado.C) y reintentar.";
             case "SELECTOR_COLLISION" -> "Quitar con removeMethod el método del dueño que choca, o pedir revisión humana con"
                     + " escalate si el choque está en el propio código de tipo.";
             default -> "El cambio está en el propio código de tipo, que no se puede tocar con deuda: pedir revisión humana"

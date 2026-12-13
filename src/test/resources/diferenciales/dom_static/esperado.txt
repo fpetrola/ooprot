@@ -1,1 +1,1 @@
-rechazado
+rechazado STATIC_IMPORT

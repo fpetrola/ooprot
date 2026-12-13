@@ -83,7 +83,7 @@ class CatalogoDocumentadoTest {
             }
         });
 
-        assertThat(noDisponibles).hasSize(4);
+        assertThat(noDisponibles).hasSize(3);
         assertThat(alternativas).containsAll(noDisponibles);
     }
 

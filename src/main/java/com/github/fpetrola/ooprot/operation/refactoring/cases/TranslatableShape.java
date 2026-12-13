@@ -92,6 +92,9 @@ public final class TranslatableShape {
                 } else if (node instanceof MethodCallExpr call && (call.getScope().isEmpty()
                         || call.getScope().get() instanceof ThisExpr)) {
                     residue.add(SUBCODE, where, caseName, call.toString(), "el caso llama a un método propio del dueño");
+                } else if (node instanceof com.github.javaparser.ast.expr.SuperExpr parent) {
+                    residue.add(SUBCODE, where, caseName, parent.getParentNode().orElse(parent).toString(), "el caso usa"
+                            + " super: en el rol sería otra clase");
                 } else if (node instanceof ThisExpr self && !isFieldRead(self, fields)) {
                     residue.add(SUBCODE, where, caseName, self.getParentNode().orElse(self).toString(), "el caso usa this");
                 } else {
@@ -172,6 +175,13 @@ public final class TranslatableShape {
     }
 
     private static void asTransition(BlockStmt body, String stateField) {
+        for (ExpressionStmt assignment : body.findAll(ExpressionStmt.class, statement -> followedByBareReturn(statement)
+                && statement.getExpression() instanceof AssignExpr assign && isStateTarget(assign.getTarget(), stateField))) {
+            BlockStmt block = (BlockStmt) assignment.getParentNode().orElseThrow();
+            int index = block.getStatements().indexOf(assignment);
+            block.getStatements().remove(index + 1);
+            assignment.replace(new ReturnStmt(((AssignExpr) assignment.getExpression()).getValue()));
+        }
         body.findAll(ReturnStmt.class, returned -> returned.getExpression().isEmpty())
                 .forEach(returned -> returned.setExpression(new ThisExpr()));
         NodeList<Statement> statements = body.getStatements();
@@ -238,10 +248,26 @@ public final class TranslatableShape {
                 && fields.contains(access.getNameAsString())).isPresent();
     }
 
+    /**
+     * Si la asignación es la última sentencia del caso, o la sigue un {@code return;} en su bloque
+     * ({@code estado = estado.avanzarA(X); return;}, arrastre de los pasos 1 a 7): en los dos, después de asignar el
+     * estado el método termina.
+     */
     private static boolean isLastStatement(Node assignment, BlockStmt body) {
         return assignment.getParentNode().filter(ExpressionStmt.class::isInstance)
-                .filter(statement -> body.getStatements().getLast().filter(last -> last == statement).isPresent())
+                .filter(statement -> body.getStatements().getLast().filter(last -> last == statement).isPresent()
+                        || followedByBareReturn((ExpressionStmt) statement))
                 .isPresent();
+    }
+
+    /** Si la sentencia está en un bloque y la siguiente es {@code return;}. */
+    private static boolean followedByBareReturn(ExpressionStmt statement) {
+        if (!(statement.getParentNode().orElse(null) instanceof BlockStmt block)) {
+            return false;
+        }
+        int index = block.getStatements().indexOf(statement);
+        return index + 1 < block.getStatements().size() && block.getStatement(index + 1) instanceof ReturnStmt returned
+                && returned.getExpression().isEmpty();
     }
 
     /** Los nombres que el método declara (parámetros, locales, variables de patrón y de lambda): no son campos. */

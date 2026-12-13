@@ -12,6 +12,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.github.fpetrola.ooprot.fixture.Respuesta;
+import com.github.fpetrola.ooprot.outcome.OperationId;
+import com.github.fpetrola.ooprot.outcome.Rejected;
 import com.github.fpetrola.ooprot.rules.DominioDePrueba;
 import com.github.fpetrola.ooprot.rules.Violation;
 
@@ -28,7 +31,7 @@ class TypeCodeTest {
     private final TypeCode regla = new TypeCode();
 
     @Test
-    void señalaElEstadoDeEnvioDeLaCorridaRealParaRevisionHumana() {
+    void rechazaElEstadoDeEnvioDeLaCorridaRealYPideElStateManual() {
         List<Violation> violaciones = violaciones("EstadoEnvio", estadoCon("""
                 public EstadoEnvio avanzarA(EstadoEnvio siguiente) {
                     if (siguiente.etapa != etapa + 1) {
@@ -40,17 +43,34 @@ class TypeCodeTest {
 
         assertThat(codigos(violaciones)).containsExactly("TYPE_CODE/ORDINAL_CONSTANTS");
         Violation violacion = violaciones.getFirst();
-        // D-090 (decisión del usuario): señal de revisión humana hasta que existan roles y State (Fase 9).
-        assertThat(violacion.blocks()).isFalse();
-        assertThat(regla.description().asJsonObject()).containsEntry("severity", "human_review");
-        // Fase 9a: el camino manual de State (defineRole + addImplementor) ya existe; el refactoring llega en 9b.
-        assertThat(DominioDePrueba.guia(violacion)).contains("defineRole", "addImplementor", "estado = estado.siguiente()",
-                "replaceTypeCodeWithState");
-        assertThat(DominioDePrueba.guia(violacion)).doesNotContain("escalate para el rol común");
+        // Fase 9b, paso 8 (D-090, D-095, D-115): con replaceTypeCodeWithState disponible, TYPE_CODE bloquea.
+        assertThat(violacion.blocks()).isTrue();
+        assertThat(regla.description().asJsonObject()).containsEntry("severity", "error");
+        // Clase nueva: no hay nada que refactorizar; el camino es el State manual (D-095).
+        assertThat(DominioDePrueba.guia(violacion)).contains("defineRole", "addImplementor", "estado = estado.siguiente()");
+        assertThat(requerido(violacion)).doesNotContain("escalate");
         String sugerida = violacion.<String>describeOn((regla, subcodigo, miembro, evidencia, motivo, refactoring, destino,
                 pista) -> String.valueOf(refactoring));
-        assertThat(sugerida).isEqualTo("defineRole");
+        // La sugerencia es la de smells, que solo ve código que ya está en el dominio.
+        assertThat(sugerida).isEqualTo("replaceTypeCodeWithState");
         assertThat(DominioDePrueba.guia(violacion)).contains("etapa", "ASIGNADO", "ENTREGADO", "siguiente.etapa != etapa + 1");
+    }
+
+    @Test
+    void comoDeudaPreviaPideReplaceTypeCodeWithStateYOfreceEscalate() {
+        Violation violacion = violaciones("EstadoEnvio", estadoCon("public boolean esFinal() { return etapa == 3; }"))
+                .getFirst().asPreexistingDebt();
+
+        assertThat(violacion.blocks()).isTrue();
+        assertThat(requerido(violacion)).contains("replaceTypeCodeWithState", "class", "field", "stateRoleName",
+                "removeMethod", "escalate").doesNotContain("addImplementor");
+        assertThat(Respuesta.de(new Rejected(new OperationId("probar"), List.of(violacion.asRejection()))).lista(
+                "violations").getFirst()).containsEntry("preexisting", true);
+    }
+
+    private static String requerido(Violation violacion) {
+        return String.valueOf(Respuesta.de(new Rejected(new OperationId("probar"), List.of(violacion.asRejection())))
+                .campos().get("required"));
     }
 
     @ParameterizedTest
@@ -188,29 +208,67 @@ class TypeCodeTest {
     }
 
     /**
-     * Variantes abiertas de E-095 (revisión de la Fase 6, guion s50), para TYPE_DISPATCH (Fase 8): hoy no se señalan.
-     * Si alguna empieza a señalarse, actualizar E-095.
+     * Variantes de E-095 que la Fase 9b (paso 9, D-115) cierra en el reconocedor compartido: {@code Integer.compare}
+     * contra cero (T13), el {@code new} propio cuyo argumento sale solo del código propio y de literales (T12, la copia y
+     * el siguiente), y el código como {@code Integer} (T7).
      */
     @ParameterizedTest
     @ValueSource(strings = {
         // T13: comparar con Integer.compare en lugar de un operador
         "public boolean puedeAvanzarA(EstadoEnvio siguiente) { return Integer.compare(siguiente.etapa, etapa + 1) == 0; }",
-        // T12: una operación que instancia rompe la clausura
-        "public boolean puedeAvanzarA(EstadoEnvio s) { return s.etapa == etapa + 1; } public EstadoEnvio copia() { return new EstadoEnvio(etapa); }"
+        "public boolean esDistintoDe(EstadoEnvio otro) { return 0 != Integer.compare(etapa, otro.etapa); }",
+        // T12: una operación que instancia con el código propio
+        "public boolean puedeAvanzarA(EstadoEnvio s) { return s.etapa == etapa + 1; } public EstadoEnvio copia() { return new EstadoEnvio(etapa); }",
+        "public EstadoEnvio siguiente() { if (etapa == 3) { throw new IllegalStateException(\"fin\"); } return new EstadoEnvio(this.etapa + 1); }"
     })
-    void lasVariantesAbiertasDeE095NoSeSenalanTodavia(String operacion) {
-        assertThat(violaciones("EstadoEnvio", estadoCon(operacion))).isEmpty();
+    void lasVariantesT13YT12DeE095SeSenalan(String operacion) {
+        assertThat(codigos(violaciones("EstadoEnvio", estadoCon(operacion)))).containsExactly("TYPE_CODE/ORDINAL_CONSTANTS");
     }
 
     @Test
-    void tampocoConIntegerNiConUnAdornoTodavia() {
+    void tambienConIntegerT7PeroNoConUnAdornoT9() {
         String conInteger = estadoCon("public boolean puedeAvanzarA(EstadoEnvio s) { return s.etapa == etapa + 1; }")
                 .replace("private final int etapa;", "private final Integer etapa;");
         String conAdorno = estadoCon("public boolean puedeAvanzarA(EstadoEnvio s) { return s.etapa == etapa + 1; }")
                 .replace("private final int etapa;", "private final int etapa;\n    private final String nombre = \"\";");
 
-        assertThat(violaciones("EstadoEnvio", conInteger)).isEmpty();
+        assertThat(codigos(violaciones("EstadoEnvio", conInteger))).containsExactly("TYPE_CODE/ORDINAL_CONSTANTS");
+        // T9 (adorno), T10 (fábrica) y T11 (instancias en un concepto) siguen abiertas: TYPE_DISPATCH, Fase 8.
         assertThat(violaciones("EstadoEnvio", conAdorno)).isEmpty();
+    }
+
+    /**
+     * Revisión de los pasos 8 en adelante (E-119 a E-121): formas de comparar el código que el reconocedor todavía no ve.
+     * Quedan abiertas para la Fase 8 ({@code TYPE_DISPATCH}); este test las fija como "todavía no se señalan".
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // E-119: la igualdad por un método de la biblioteca
+        "public boolean puedeAvanzarA(EstadoEnvio s) { return Integer.valueOf(s.etapa).equals(etapa + 1); }",
+        "public boolean puedeAvanzarA(EstadoEnvio s) { return java.util.Objects.equals(s.etapa, etapa + 1); }",
+        // E-120: Integer.compare contra cero con orden, Long.compare
+        "public boolean puedeAvanzarA(EstadoEnvio s) { return !(Integer.compare(s.etapa, etapa + 1) < 0 || Integer.compare(s.etapa, etapa + 1) > 0); }",
+        "public boolean puedeAvanzarA(EstadoEnvio s) { return Long.compare(s.etapa, etapa + 1) == 0; }",
+        // E-121: el signo de la diferencia
+        "public boolean puedeAvanzarA(EstadoEnvio s) { return Integer.signum(s.etapa - etapa - 1) == 0; }"
+    })
+    void lasVariantesE119AE121NoSeSenalanTodavia(String operacion) {
+        assertThat(violaciones("EstadoEnvio", estadoCon(operacion))).isEmpty();
+    }
+
+    /**
+     * El {@code new} propio solo cierra el conjunto si su argumento sale del código propio y de literales con
+     * {@code +} o {@code -}: con el código de otra instancia ({@code Cantidad.sumar}) o con un parámetro, el conjunto
+     * sigue abierto (T10 sigue abierta, 9b.6).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "public boolean esFinal() { return etapa == 3; } public EstadoEnvio junto(EstadoEnvio otro) { return new EstadoEnvio(etapa + otro.etapa); }",
+        "public boolean esFinal() { return etapa == 3; } public EstadoEnvio en(int paso) { return new EstadoEnvio(paso); }",
+        "public boolean esFinal() { return etapa == 3; } public EstadoEnvio doble() { return new EstadoEnvio(etapa * 2); }"
+    })
+    void unNewPropioConOtroArgumentoSigueAbriendoElConjunto(String operacion) {
+        assertThat(violaciones("EstadoEnvio", estadoCon(operacion))).isEmpty();
     }
 
     @Test

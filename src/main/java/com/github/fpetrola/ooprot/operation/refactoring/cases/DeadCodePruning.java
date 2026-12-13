@@ -132,7 +132,14 @@ public final class DeadCodePruning {
     private static List<Statement> prunedSwitch(SwitchStmt switchStmt) {
         Optional<SwitchEntry> chosen = ConstantFolding.chosenEntry(switchStmt.getSelector(), switchStmt.getEntries());
         if (chosen.isEmpty()) {
-            switchStmt.getEntries().forEach(entry -> prune(new BlockStmt(entry.getStatements())));
+            for (SwitchEntry entry : switchStmt.getEntries()) {
+                // Un bloque de trabajo con una copia de la lista: las sentencias podadas vuelven a ser hijas de la rama
+                // (antes quedaban colgadas del bloque y nadie las recorría, revisión de las correcciones de la 9b).
+                BlockStmt work = new BlockStmt();
+                work.setStatements(new NodeList<>(entry.getStatements()));
+                prune(work);
+                entry.setStatements(new NodeList<>(work.getStatements()));
+            }
             return List.of(switchStmt);
         }
         if (chosen.get() == ConstantFolding.NO_ENTRY) {
@@ -211,7 +218,32 @@ public final class DeadCodePruning {
             case com.github.javaparser.ast.stmt.ContinueStmt ignored -> true;
             case com.github.javaparser.ast.stmt.YieldStmt ignored -> true;
             case BlockStmt block -> block.getStatements().getLast().map(DeadCodePruning::endsAbruptly).orElse(false);
+            case IfStmt ifStmt -> ifStmt.getElseStmt().isPresent() && endsAbruptly(ifStmt.getThenStmt())
+                    && endsAbruptly(ifStmt.getElseStmt().get());
+            case SwitchStmt switchStmt -> switchEndsAbruptly(switchStmt);
             default -> false;
         };
+    }
+
+    /**
+     * Como javac: un {@code switch} de sentencia no termina normalmente si tiene {@code default}, ningún {@code break}
+     * sale de él y su última rama (o, con flechas, cada rama) termina abruptamente (revisión de las correcciones de la 9b,
+     * caso {@code rv_c05}).
+     */
+    private static boolean switchEndsAbruptly(SwitchStmt switchStmt) {
+        NodeList<SwitchEntry> entries = switchStmt.getEntries();
+        if (entries.isEmpty() || entries.stream().noneMatch(SwitchEntry::isDefault)
+                || entries.stream().flatMap(entry -> entry.getStatements().stream()).anyMatch(DeadCodePruning::breaksOutOfSwitch)) {
+            return false;
+        }
+        if (entries.stream().allMatch(entry -> entry.getType() == SwitchEntry.Type.STATEMENT_GROUP)) {
+            return entries.getLast().flatMap(last -> last.getStatements().getLast()).map(DeadCodePruning::endsAbruptly)
+                    .orElse(false);
+        }
+        return entries.stream().allMatch(entry -> switch (entry.getType()) {
+            case THROWS_STATEMENT -> true;
+            case BLOCK -> entry.getStatements().getFirst().map(DeadCodePruning::endsAbruptly).orElse(false);
+            default -> false;
+        });
     }
 }

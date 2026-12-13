@@ -151,7 +151,7 @@ class ReplaceTypeCodeWithStateTest {
     }
 
     @Test
-    void unCampoEnteroDelDuenoConConstantesYUnEnumNoEntranEnEstaForma() {
+    void unCampoEnteroDelDuenoConConstantesYUnEnumConDatosNoEntranEnEstaForma() {
         dominio("envios-codigo-de-tipo");
         new Dominios(raiz).conFuente("Turno.java", """
                 package com.empresa.proyecto.domain;
@@ -175,7 +175,9 @@ class ReplaceTypeCodeWithStateTest {
                 package com.empresa.proyecto.domain;
 
                 public enum Fase {
-                    UNA, OTRA;
+                    UNA(1), OTRA(2);
+                    private final int orden;
+                    Fase(int orden) { this.orden = orden; }
                     public Fase otra() { return this == UNA ? OTRA : UNA; }
                 }
                 """);
@@ -569,10 +571,76 @@ class ReplaceTypeCodeWithStateTest {
         assertThat(escritor.fuente("Envio")).contains("private EstadoEnvio estado = new Asignado();",
                 "estado = estado.retirar();", "estado = estado.partirHaciaDestino();", "estado = estado.entregar();")
                 .doesNotContain("avanzarA", "EstadoEnvio.");
+        // next (9b.3): cada transición lanza en todos los estados menos uno, y se sugiere cerrar la sesión.
+        assertThat(respuesta.lista("next")).extracting(item -> item.get("review"), item -> item.get("answeredOnlyBy"))
+                .contains(org.assertj.core.groups.Tuple.tuple("retirar", "Asignado"),
+                        org.assertj.core.groups.Tuple.tuple("partirHaciaDestino", "Retirado"),
+                        org.assertj.core.groups.Tuple.tuple("entregar", "EnCamino"));
+        assertThat(respuesta.lista("next")).anySatisfy(item -> assertThat(item).containsEntry("operation",
+                "validateSession"));
 
         Respuesta cierre = Respuesta.de(new ValidateSession(Profile.DOMAIN.rulesWith(RuleSettings.defaults()))
                 .execute(workspace, new OperationRequest(Map.of())));
         assertThat(cierre.campos()).as(cierre.campos().toString()).containsEntry("status", "ok");
+    }
+
+    /**
+     * La deuda de {@code TYPE_CODE} en {@code error} (9b.9 test 7, D-115): tocar el código de tipo sin eliminarlo se
+     * rechaza con {@code preexisting: true} y el {@code required} de la deuda; tocar el dueño, que solo lo nombra, se
+     * aplica; y el refactoring, que lo elimina, no queda bloqueado por la deuda que elimina.
+     */
+    @Test
+    void laDeudaDeTypeCodeBloqueaSoloAlTocarElCodigoYNoBloqueaAlRefactoringQueLaElimina() {
+        dominio("envios-codigo-de-tipo");
+        ArbolDeArchivos antes = escritor.fuentes();
+
+        Respuesta tocarElCodigo = escritor.ejecutar(new com.github.fpetrola.ooprot.operation.behavior.DefineMessage(),
+                Map.of("class", "EstadoEnvio", "selector", "esElFinal", "params", List.of(), "returnType", "boolean",
+                        "body", "return etapa == 3;", "visibility", "public"));
+
+        assertThat(tocarElCodigo.campos()).as(tocarElCodigo.campos().toString()).containsEntry("status", "rejected")
+                .containsEntry("rule", "TYPE_CODE");
+        Map<String, Object> deuda = tocarElCodigo.lista("violations").stream()
+                .filter(violacion -> "TYPE_CODE".equals(violacion.get("rule"))).findFirst().orElseThrow();
+        assertThat(deuda).containsEntry("preexisting", true);
+        assertThat(String.valueOf(deuda.get("required"))).contains("replaceTypeCodeWithState", "escalate");
+        assertThat(escritor.fuentes()).isEqualTo(antes);
+
+        assertThat(quitarEstaEn().exito()).as("removeMethod en el dueño, que solo nombra el código").isTrue();
+        Respuesta reemplazo = reemplazar(envios());
+        assertThat(reemplazo.campos()).as(reemplazo.campos().toString()).containsEntry("status", "applied");
+        assertThat(escritor.fuente("EstadoEnvio")).contains("public interface EstadoEnvio");
+    }
+
+    /**
+     * El límite de D-112, cerrado en D-115: en un cuerpo especializado, un envío del JDK con el mismo nombre y aridad
+     * que un método del dominio que recibe el código ({@code Oficina.contains(Fase)}) no vale como argumento del dominio.
+     * {@code candidatas.contains(fase)} sobre una {@code List} compararía casos por igualdad.
+     */
+    @Test
+    void unEnvioDelJdkHomonimoDeUnMetodoDelDominioNoValeComoArgumento() throws IOException {
+        dominio("tramites-codigo-de-tipo");
+        reescribir("Oficina", "    public Dinero", """
+                    public boolean contains(Fase fase) {
+                        return fase.recargoPara(arancel) != null;
+                    }
+
+                    public Dinero""");
+        reescribir("Tramite", "    public void cerrar() {", """
+                    public boolean estaEntre(java.util.List<Fase> candidatas) {
+                        if (fase == Fase.ARCHIVADA) {
+                            return false;
+                        }
+                        return candidatas.contains(fase);
+                    }
+
+                    public void cerrar() {""");
+
+        Respuesta respuesta = rechazoSinEscribir(tramites("Fase"));
+
+        assertThat(subcodigos(respuesta)).contains("CASE_COMPARISON");
+        assertThat(items(respuesta, "CASE_COMPARISON")).anySatisfy(item ->
+                assertThat(item.get("expression")).asString().contains("candidatas.contains"));
     }
 
     private void reescribir(String clase, String original, String nuevo) throws IOException {

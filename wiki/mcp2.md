@@ -458,7 +458,39 @@ Respuesta:
 
 Queda `Envio` con `private EstadoEnvio estado = new Asignado();` y `estado = estado.retirar();`; `Asignado.retirar()` devuelve `new Retirado()` y los otros tres estados lanzan `IllegalStateException("Transición de estado inválida")`, como hacía `avanzarA`.
 
-Las cuatro operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate, y la evidencia del rechazo lo repite (operation, alternative). Validan la entrada antes de rechazar: un argumento que falta, que sobra o un nombre que no parsea es INVALID_INPUT.
+#### replaceConditionalWithPolymorphism
+
+Reemplaza un condicional por el tipo de un discriminador (instanceof, switch por patrón, bandera de tipo) por un mensaje nuevo de su rol, con una versión por implementador, en una sola escritura. Hacia un rol existente: el tipo declarado del discriminador es un rol del dominio y sus implementadores son los casos (D-117).
+
+Entrada: class - string - obligatorio; method - string (selector o selector/aridad) - obligatorio; discriminator - string (parámetro del método o campo de la clase) - obligatorio; roleName - string - opcional (si se da, el tipo del discriminador); selector - string - opcional (el nombre del mensaje nuevo; por defecto, el del método); responsibility - string - opcional (reservado para crear un rol nuevo, que todavía no está disponible).
+
+Salida: applied con el rol, cada implementador y la clase en files, y next (los pasos que siguen); o rejected con PRECONDITION_FAILED y todos los impedimentos juntos (UNFOLDABLE_TEST, OWNER_STATE_IN_BRANCH, OVERLOAD_BY_CASE, SELECTOR_COLLISION, entre otros; OPERACIONES.md los detalla). Conserva el comportamiento: cada implementador recibe el método especializado para su caso, con el discriminador reemplazado por this; si algo no se puede trasladar sin cambiar el significado, no escribe nada.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Cajero", "method": "cobrar", "discriminator": "medio", "roleName": "MedioDePago" }
+```
+
+Respuesta:
+
+```json
+{ "op": "replaceConditionalWithPolymorphism", "status": "applied",
+    "files": ["src/main/java/com/empresa/proyecto/domain/Cajero.java",
+      "src/main/java/com/empresa/proyecto/domain/Efectivo.java",
+      "src/main/java/com/empresa/proyecto/domain/MedioDePago.java",
+      "src/main/java/com/empresa/proyecto/domain/Tarjeta.java",
+      "src/main/java/com/empresa/proyecto/domain/ValeDeRegalo.java"],
+    "next": [{"operation": "validateSession", "reason": "..."}, ...], ... }
+```
+
+El último elemento de `next` (`{"assumption": "NON_NULL_DISCRIMINATOR", "discriminator": "medio", "reason": ...}`) declara el supuesto de que el discriminador nunca es null (D-120, decisión del usuario): si llega null de afuera, el método ahora lanza `NullPointerException`. Un cuerpo que pregunta si el discriminador es null se rechaza con `UNFOLDABLE_TEST`.
+
+Queda `Cajero.cobrar` en `return medio.cobrar(carrito, envio);`; `MedioDePago` declara `Dinero cobrar(Carrito carrito, Dinero envio)` (el campo `final` que el cuerpo leía pasa como parámetro) y `Tarjeta.cobrar` devuelve `this.conRecargo(carrito.total())`, lo que hacía la rama de `medio instanceof Tarjeta tarjeta`.
+
+Las tres operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate, y la evidencia del rechazo lo repite (operation, alternative). Validan la entrada antes de rechazar: un argumento que falta, que sobra o un nombre que no parsea es INVALID_INPUT.
 
 #### moveMethod
 
@@ -505,28 +537,6 @@ Respuesta:
 
 ```json
 { "op": "extractClass", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
-```
-
-#### replaceConditionalWithPolymorphism
-
-Reemplaza un condicional por tipo con un rol y una implementación por caso.
-
-Entrada: class - string - obligatorio; method - string - obligatorio; discriminator - string - obligatorio; roleName - string - opcional.
-
-Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
-
-Ejemplo:
-
-Solicitud:
-
-```json
-{ "class": "Cajero", "method": "cobrar", "discriminator": "medio", "roleName": "MedioDePago" }
-```
-
-Respuesta:
-
-```json
-{ "op": "replaceConditionalWithPolymorphism", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
 ```
 
 #### replacePrimitiveWithObject

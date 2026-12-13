@@ -8,9 +8,12 @@ import com.github.javaparser.ast.expr.CharLiteralExpr;
 import com.github.javaparser.ast.expr.ConditionalExpr;
 import com.github.javaparser.ast.expr.EnclosedExpr;
 import com.github.javaparser.ast.expr.Expression;
+import com.github.javaparser.ast.expr.FieldAccessExpr;
 import com.github.javaparser.ast.expr.IntegerLiteralExpr;
 import com.github.javaparser.ast.expr.LiteralExpr;
 import com.github.javaparser.ast.expr.LongLiteralExpr;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.expr.UnaryExpr;
@@ -42,8 +45,30 @@ public final class ConstantFolding {
                     .map(value -> value ? conditional.getThenExpr() : conditional.getElseExpr()).orElse(expression);
             case SwitchExpr switchExpr -> chosenEntry(switchExpr.getSelector(), switchExpr.getEntries())
                     .flatMap(ConstantFolding::valueOfEntry).orElse(expression);
+            case MethodCallExpr call -> integerCompare(call).orElse(expression);
             default -> expression;
         };
+    }
+
+    /**
+     * {@code Integer.compare(a, b)} entre dos literales {@code int} o {@code char} (T13, Fase 9b paso 9): {@code -1},
+     * {@code 0} o {@code 1}, lo mismo que devuelve el JDK.
+     */
+    private static Optional<Expression> integerCompare(MethodCallExpr call) {
+        boolean integer = call.getScope().filter(scope -> scope.toString().equals("Integer")
+                || scope.toString().equals("java.lang.Integer")).isPresent();
+        if (!integer || !call.getNameAsString().equals("compare") || call.getArguments().size() != 2
+                || !isIntOrChar(call.getArgument(0)) || !isIntOrChar(call.getArgument(1))) {
+            return Optional.empty();
+        }
+        long one = integralValue(call.getArgument(0)).orElseThrow();
+        long other = integralValue(call.getArgument(1)).orElseThrow();
+        return Optional.of(integralLiteral(Long.compare(one, other)));
+    }
+
+    private static boolean isIntOrChar(Expression expression) {
+        return (expression instanceof IntegerLiteralExpr || expression instanceof CharLiteralExpr)
+                && integralValue(expression).isPresent();
     }
 
     /** El valor de un literal booleano. */
@@ -78,6 +103,9 @@ public final class ConstantFolding {
      * entrada vacía {@link #NO_ENTRY}.
      */
     static Optional<SwitchEntry> chosenEntry(Expression selector, Iterable<SwitchEntry> entries) {
+        if (CaseMark.isMarked(selector)) {
+            return chosenCase(CaseMark.of(selector).orElseThrow(), entries);
+        }
         Optional<Object> value = literalValue(selector);
         if (value.isEmpty()) {
             return Optional.empty();
@@ -96,6 +124,34 @@ public final class ConstantFolding {
                     return Optional.empty();
                 }
                 if (labelValue.get().equals(value.get())) {
+                    return Optional.of(entry);
+                }
+            }
+        }
+        return Optional.of(fallback);
+    }
+
+    /**
+     * La entrada de un {@code switch} sobre un caso conocido de un enum (forma B, Fase 9b paso 10): la que nombra la
+     * constante ({@code case A}, o {@code case Estado.A}), o {@code default}. Vacío si alguna etiqueta no es el nombre de
+     * una constante (un patrón, una guarda).
+     */
+    private static Optional<SwitchEntry> chosenCase(String caseName, Iterable<SwitchEntry> entries) {
+        SwitchEntry fallback = NO_ENTRY;
+        for (SwitchEntry entry : entries) {
+            if (entry.getGuard().isPresent()) {
+                return Optional.empty();
+            }
+            if (entry.isDefault() || entry.getLabels().isEmpty()) {
+                fallback = entry;
+            }
+            for (Expression label : entry.getLabels()) {
+                String name = label instanceof NameExpr simple ? simple.getNameAsString()
+                        : label instanceof FieldAccessExpr qualified ? qualified.getNameAsString() : null;
+                if (name == null) {
+                    return Optional.empty();
+                }
+                if (name.equals(caseName)) {
                     return Optional.of(entry);
                 }
             }

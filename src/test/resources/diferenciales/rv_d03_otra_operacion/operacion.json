@@ -1,0 +1,16 @@
+{
+  "op": "defineMessage",
+  "args": {
+    "class": "Cajero",
+    "selector": "doble",
+    "params": [
+      {
+        "name": "importe",
+        "type": "Dinero"
+      }
+    ],
+    "returnType": "Dinero",
+    "visibility": "public",
+    "body": "return importe.sumar(importe);"
+  }
+}

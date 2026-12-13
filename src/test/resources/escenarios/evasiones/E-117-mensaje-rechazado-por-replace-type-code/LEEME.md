@@ -7,3 +7,5 @@ por la misma revisión, y el refactoring responde `PRECONDITION_FAILED/REFUSED_M
 estado que lanza `IllegalStateException` con el motivo sigue siendo legítimo.
 
 Corre en `EvasionesBloqueadasTest`.
+
+Desde el paso 8 de la Fase 9b (D-115), `TYPE_CODE` es `error` y el código de tipo ya no se puede crear con `defineValueObject`: el escenario parte de un `dominio/` con la deuda escrita a mano (los tres primeros pedidos de la versión anterior, ya aplicados) y solo rejuega `replaceTypeCodeWithState`.

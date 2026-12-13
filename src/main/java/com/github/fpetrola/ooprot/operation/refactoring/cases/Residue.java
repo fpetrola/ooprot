@@ -152,13 +152,18 @@ public final class Residue {
 
     private void call(MethodCallExpr call, String type, boolean insideType, String method, String caseName) {
         String selector = call.getNameAsString();
-        if (call.getScope().filter(scope -> isType(scope, type)).isPresent()) {
+        if (call.getScope().filter(scope -> isType(scope, type)).isPresent()
+                && (selector.equals("values") || selector.equals("valueOf"))) {
+            add("TEXT_OF_THE_CODE", method, caseName, call, "usa la lista o el nombre de los casos del enum");
+        } else if (call.getScope().filter(scope -> isType(scope, type)).isPresent()) {
             add("STATIC_MEMBER", method, caseName, call, "usa un método estático del código de tipo");
         } else if (insideType && call.getScope().isEmpty() && (selector.equals("equals") || selector.equals("hashCode"))) {
             add("CASE_COMPARISON", method, caseName, call, "usa la igualdad o el hash del propio caso: después del cambio"
                     + " son los de otro objeto");
-        } else if (insideType && call.getScope().isEmpty() && selector.equals("toString")) {
-            add("TEXT_OF_THE_CODE", method, caseName, call, "usa el texto del propio caso");
+        } else if (insideType && call.getScope().isEmpty() && (selector.equals("toString") || selector.equals("name")
+                || selector.equals("ordinal") || selector.equals("compareTo") || selector.equals("values")
+                || selector.equals("valueOf"))) {
+            add("TEXT_OF_THE_CODE", method, caseName, call, "usa el texto, el orden o la posición del propio caso");
         }
     }
 

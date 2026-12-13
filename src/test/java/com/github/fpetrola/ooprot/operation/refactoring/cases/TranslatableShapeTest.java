@@ -69,6 +69,30 @@ class TranslatableShapeTest {
                 .isEqualTo(cuerpo("if (pedido.esUrgente()) {\n    return this;\n}\nreturn new EnCamino();"));
     }
 
+    /** Arrastre de los pasos 1 a 7: {@code estado = ...; return;} termina el método igual que la última sentencia. */
+    @Test
+    void laAsignacionSeguidaDeReturnVacioEsUnaTransicion() {
+        Residue residuo = new Residue();
+        TranslatableShape forma = forma("public void pagar(Dinero pago) { }", Map.of(
+                "ASIGNADO", "if (pago.cubre(costo)) {\n    estado = new Retirado();\n    return;\n}\npedido.avisar();"),
+                residuo);
+
+        assertThat(residuo.isEmpty()).as(residuo.items().toString()).isTrue();
+        assertThat(forma.isTransition()).isTrue();
+        assertThat(texto(forma.bodyFor("ASIGNADO")))
+                .isEqualTo(cuerpo("if (pago.cubre(costo)) {\n    return new Retirado();\n}\npedido.avisar();\nreturn this;"));
+    }
+
+    @Test
+    void unaAsignacionSeguidaDeOtraSentenciaQueNoEsReturnSigueRechazada() {
+        Residue residuo = new Residue();
+        forma("public void pagar(Dinero pago) { }", Map.of(
+                "ASIGNADO", "if (pago.cubre(costo)) {\n    estado = new Retirado();\n    pedido.avisar();\n    return;\n}"),
+                residuo);
+
+        assertThat(residuo.subcodes()).containsExactly("OWNER_STATE_IN_BRANCH");
+    }
+
     @Test
     void rechazaLaMezclaDeValorYTransicion() {
         Residue residuo = new Residue();

@@ -64,6 +64,11 @@ class BodySubsetTest {
         "return switch (medio) { case Tarjeta t -> monto; default -> monto; };             | TYPE_PATTERN",
         "return ((Tarjeta) medio).pagar(monto);                                            | CAST",
         "return medio.getClass() == Tarjeta.class ? monto : monto;                         | GET_CLASS",
+        "return medio.equals(new Tarjeta()) ? monto : monto;                               | EQUALS_NEW_OBJECT",
+        "return new Tarjeta().equals(medio) ? monto : monto;                               | EQUALS_NEW_OBJECT",
+        "return java.util.Objects.equals(medio, new Tarjeta()) ? monto : monto;            | EQUALS_NEW_OBJECT",
+        "return medio == new Tarjeta() ? monto : monto;                                    | EQUALS_NEW_OBJECT",
+        "return medio != new Tarjeta() ? monto : monto;                                    | EQUALS_NEW_OBJECT",
         "return Tarjeta.class.getSimpleName().isEmpty() ? monto : monto;                   | REFLECTION",
         "try { Class.forName(\"x\"); } catch (Exception e) { } return monto;              | REFLECTION",
         "return new Medio() { public Dinero pagar(Dinero otro) { return otro; } }.pagar(monto); | ANONYMOUS_CLASS",
@@ -389,7 +394,9 @@ class BodySubsetTest {
         "return new Dinero(java.time.LocalDate.now().getYear());",
         "return Dinero.cero();",
         "return Calculos.DOBLE.sumar(monto);",
-        "return Calculos.doble(monto);"
+        "return Calculos.doble(monto);",
+        "return monto.equals(new Dinero(3)) ? monto : monto;",
+        "return java.util.Objects.equals(monto, new Dinero(3)) ? monto : monto;"
     })
     void aceptaElSubconjuntoOrientadoAObjetos(String cuerpo) {
         assertThat(violaciones(cajeroCon(cuerpo))).isEmpty();

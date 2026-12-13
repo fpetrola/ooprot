@@ -1,0 +1,8 @@
+{
+  "op": "replaceConditionalWithPolymorphism",
+  "args": {
+    "class": "Cajero",
+    "method": "admiteCon",
+    "discriminator": "medio"
+  }
+}

@@ -262,6 +262,19 @@ class ContratoConMcp2Test {
         }
     }
 
+    // --- Fase 9b: replaceConditionalWithPolymorphism hacia un rol existente ---
+
+    @Test
+    void replaceConditionalWithPolymorphismTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace medios = dominio("medios-con-condicional")) {
+            Ejemplo ejemplo = ejemploDe("replaceConditionalWithPolymorphism");
+            JsonNode real = responderEn(medios, "replaceConditionalWithPolymorphism", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+        }
+    }
+
     private Workspace dominio(String nombre) throws IOException {
         return Workspace.at(new Dominios(Files.createTempDirectory(raiz, nombre)).con(nombre));
     }

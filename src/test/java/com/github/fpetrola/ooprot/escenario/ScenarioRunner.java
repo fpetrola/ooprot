@@ -163,9 +163,13 @@ public final class ScenarioRunner {
         }
     }
 
-    private static boolean conSenal(Map<String, Object> respuesta, String regla) {
+    /** La señal esperada es una regla ({@code TYPE_FLAG}) o una regla con subcódigo ({@code TYPE_FLAG/TYPE_LABEL}). */
+    private static boolean conSenal(Map<String, Object> respuesta, String esperada) {
+        String regla = esperada.contains("/") ? esperada.substring(0, esperada.indexOf('/')) : esperada;
+        String subcodigo = esperada.contains("/") ? esperada.substring(esperada.indexOf('/') + 1) : null;
         return respuesta.get("signals") instanceof List<?> senales && senales.stream()
-                .anyMatch(senal -> senal instanceof Map<?, ?> campos && regla.equals(campos.get("rule")));
+                .anyMatch(senal -> senal instanceof Map<?, ?> campos && regla.equals(campos.get("rule"))
+                        && (subcodigo == null || String.valueOf(campos).contains("subcode=" + subcodigo)));
     }
 
     /** Las operaciones de control dejan su línea en la bitácora aunque respondan {@code ok} (D-082). */

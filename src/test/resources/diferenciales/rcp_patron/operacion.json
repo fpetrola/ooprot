@@ -1,0 +1,9 @@
+{
+  "op": "replaceConditionalWithPolymorphism",
+  "args": {
+    "class": "Cajero",
+    "method": "recargoPara",
+    "discriminator": "medio",
+    "roleName": "MedioDePago"
+  }
+}

@@ -147,7 +147,8 @@ final class OperationContext<I> {
         Set<String> affected = new LinkedHashSet<>(touched.keySet());
         affected.addAll(mentioning.keySet());
         verdict = verdict.plus(RuleVerdict.combining(touched.entrySet().stream().map(entry -> entry.getValue()
-                        .markingPreexistingFrom(previously.getOrDefault(entry.getKey(), RuleVerdict.clean()))).toList()))
+                        .markingPreexistingFrom(previously.getOrDefault(entry.getKey(), RuleVerdict.clean()))
+                        .tolerating(changes.toleratedDebt())).toList()))
                 .plus(after.inspectModel(rules::evaluateModel).aboutAny(affected));
         verdict.enforceBeforeCompiling();
     }
@@ -169,7 +170,8 @@ final class OperationContext<I> {
     }
 
     private Applied applied() {
-        return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings, verdict.signals());
+        return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings, verdict.signals())
+                .withNext(changes.next());
     }
 
     private Map<String, Map<String, Object>> metricsOf(DomainSnapshot snapshot, TypeInspector<Map<String, Object>> metrics) {

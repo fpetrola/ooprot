@@ -86,6 +86,12 @@ public final class RuleVerdict {
         return new RuleVerdict(marked, unresolved);
     }
 
+    /** Las mismas violaciones, con la deuda anterior de esos hallazgos como advertencia (D-118). */
+    public RuleVerdict tolerating(java.util.Set<String> findings) {
+        return findings.isEmpty() ? this
+                : new RuleVerdict(violations.stream().map(violation -> violation.toleratedIf(findings)).toList(), unresolved);
+    }
+
     /** Solo las violaciones sobre una clase (nombre calificado). */
     public RuleVerdict about(String qualifiedClass) {
         return aboutAny(List.of(qualifiedClass));

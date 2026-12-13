@@ -1,0 +1,14 @@
+package com.empresa.proyecto.domain;
+
+/**
+ * Cobra las compras.
+ */
+public final class Cajero {
+    private final Dinero comision;
+    public Cajero(Dinero comision) { this.comision = comision; }
+
+    public boolean recargoPara(MedioDePago medio, MedioDePago otro) {
+        if (medio instanceof Tarjeta) { return otro instanceof Tarjeta; }
+        return false;
+    }
+}

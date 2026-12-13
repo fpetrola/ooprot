@@ -97,6 +97,11 @@ public final class BodySubset implements BodyRule, ClassRule {
 
     private static final String POLYMORPHISM = "Reemplazar la pregunta por el tipo con polimorfismo: un mensaje que cada"
             + " tipo responde a su manera (defineMessage en el rol y en cada implementación).";
+    /** Para el {@code instanceof} o el patrón que ya estaba en el dominio (Fase 9b, paso 11, D-118). */
+    private static final String TYPE_QUESTION_DEBT = "Si el objeto es un parámetro o un campo cuyo tipo es un rol del"
+            + " dominio, replaceConditionalWithPolymorphism con class, method y discriminator pasa la decisión al rol con"
+            + " una versión por implementador, de a un método por vez; si no es un rol, primero defineRole, addImplementor"
+            + " y generalizeCollaborator.";
     private static final Set<UnaryExpr.Operator> INCREMENTS = Set.of(UnaryExpr.Operator.PREFIX_INCREMENT,
             UnaryExpr.Operator.PREFIX_DECREMENT, UnaryExpr.Operator.POSTFIX_INCREMENT, UnaryExpr.Operator.POSTFIX_DECREMENT);
     private static final Set<String> MONITOR_CALLS = Set.of("wait", "notify", "notifyAll");
@@ -187,16 +192,23 @@ public final class BodySubset implements BodyRule, ClassRule {
     private Optional<Violation> typeQuestion(CodeBody body, Node node) {
         if (node instanceof InstanceOfExpr instanceOf && !body.isValueEqualityAbout(instanceOf.getType())) {
             return Optional.of(violation(body, node, "INSTANCEOF", "pregunta por el tipo de un objeto con instanceof",
-                    POLYMORPHISM, "replaceConditionalWithPolymorphism"));
+                    POLYMORPHISM, "replaceConditionalWithPolymorphism").requiringWhenPreexisting(TYPE_QUESTION_DEBT));
         }
         if (node instanceof PatternExpr pattern && node.getParentNode().filter(SwitchEntry.class::isInstance).isPresent()
                 && !body.isValueEqualityAbout(patternType(pattern))) {
             return Optional.of(violation(body, node, "TYPE_PATTERN", "elige según el tipo de un objeto con un patrón de"
-                    + " switch", POLYMORPHISM, "replaceConditionalWithPolymorphism"));
+                    + " switch", POLYMORPHISM, "replaceConditionalWithPolymorphism")
+                    .requiringWhenPreexisting(TYPE_QUESTION_DEBT));
         }
         if (node instanceof CastExpr cast && !cast.getType().isPrimitiveType() && !body.isValueEqualityAbout(cast.getType())) {
             return Optional.of(violation(body, node, "CAST", "fuerza el tipo de un objeto con un cast", POLYMORPHISM,
                     "replaceConditionalWithPolymorphism"));
+        }
+        Optional<ObjectCreationExpr> fresh = comparedWithFreshObject(node);
+        if (fresh.isPresent() && !body.isValueEquality() && hasIdentityEquality(fresh.get())) {
+            return Optional.of(violation(body, node, "EQUALS_NEW_OBJECT", "compara con un objeto recién creado de una"
+                    + " clase del dominio sin equals propio (siempre falso: es una pregunta por el tipo disfrazada)",
+                    POLYMORPHISM, "replaceConditionalWithPolymorphism"));
         }
         boolean getClass = node instanceof MethodCallExpr call && call.getNameAsString().equals("getClass")
                 && call.getArguments().isEmpty()
@@ -206,6 +218,59 @@ public final class BodySubset implements BodyRule, ClassRule {
                     POLYMORPHISM, "replaceConditionalWithPolymorphism"));
         }
         return Optional.empty();
+    }
+
+    /**
+     * El {@code new} de {@code x.equals(new X())}, {@code new X().equals(x)}, {@code Objects.equals(x, new X())} o
+     * {@code x == new X()} (Fase 9b, paso 13, sub-variante de E-105).
+     */
+    private static Optional<ObjectCreationExpr> comparedWithFreshObject(Node node) {
+        List<com.github.javaparser.ast.expr.Expression> operands = new ArrayList<>();
+        if (node instanceof MethodCallExpr call && call.getNameAsString().equals("equals")) {
+            if (call.getArguments().size() == 1) {
+                call.getScope().ifPresent(operands::add);
+                operands.add(call.getArgument(0));
+            } else if (call.getArguments().size() == 2 && call.getScope().map(scope -> scope.toString().equals("Objects")
+                    || scope.toString().equals("java.util.Objects")).orElse(false)) {
+                operands.addAll(call.getArguments());
+            }
+        } else if (node instanceof com.github.javaparser.ast.expr.BinaryExpr binary
+                && (binary.getOperator() == com.github.javaparser.ast.expr.BinaryExpr.Operator.EQUALS
+                        || binary.getOperator() == com.github.javaparser.ast.expr.BinaryExpr.Operator.NOT_EQUALS)) {
+            operands.add(binary.getLeft());
+            operands.add(binary.getRight());
+        }
+        return operands.stream().map(BodySubset::unwrapped).filter(ObjectCreationExpr.class::isInstance)
+                .map(ObjectCreationExpr.class::cast).filter(creation -> creation.getAnonymousClassBody().isEmpty())
+                .findFirst();
+    }
+
+    private static com.github.javaparser.ast.expr.Expression unwrapped(com.github.javaparser.ast.expr.Expression expression) {
+        com.github.javaparser.ast.expr.Expression value = expression;
+        while (value.isEnclosedExpr() || value.isCastExpr()) {
+            value = value.isEnclosedExpr() ? value.asEnclosedExpr().getInner() : value.asCastExpr().getExpression();
+        }
+        return value;
+    }
+
+    /**
+     * Si la clase creada es del dominio (está en los fuentes) y su igualdad es la identidad: ni ella ni sus superclases
+     * del dominio declaran {@code equals(Object)}, y no es un record ni un enum. Si no se puede resolver, no decide: no
+     * es el trabajo de esta sub-variante fallar cerrado.
+     */
+    private static boolean hasIdentityEquality(ObjectCreationExpr creation) {
+        try {
+            ResolvedReferenceTypeDeclaration declaration = creation.getType().resolve().asReferenceType()
+                    .getTypeDeclaration().orElseThrow();
+            if (!(declaration instanceof com.github.javaparser.symbolsolver.javaparsermodel.declarations
+                    .JavaParserClassDeclaration)) {
+                return false;
+            }
+            return declaration.getAllMethods().stream().noneMatch(method -> method.getName().equals("equals")
+                    && method.getNoParams() == 1 && !method.declaringType().getQualifiedName().equals("java.lang.Object"));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private Optional<Violation> outsideSubset(CodeBody body, Node node) {

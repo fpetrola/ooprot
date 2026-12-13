@@ -30,6 +30,64 @@ final class OutsideSources {
         this.javaRelease = javaRelease;
     }
 
+    /**
+     * {@code archivo:línea} de cada clase, enum, record o clase anónima que implementa el rol o una interfaz que lo extiende
+     * (también fuera del dominio, con la cadena transitiva; por nombre simple), de cada interfaz que lo extiende, y de
+     * cada lambda o referencia a método en un archivo que nombra el rol si el rol tiene un solo mensaje (una lambda lo
+     * puede implementar): un mensaje nuevo del rol los dejaría sin
+     * compilar (Fase 9b, {@code replaceConditionalWithPolymorphism}). Sin resolver tipos: ante la duda, se listan.
+     */
+    List<String> implementorsOf(java.util.Set<String> roles, boolean functional) {
+        List<String> sites = new ArrayList<>();
+        JavaParser parser = new JavaParser(new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.valueOf("JAVA_" + javaRelease)));
+        Map<Path, CompilationUnit> units = new TreeMap<>();
+        sources.forEach((file, source) -> {
+            ParseResult<CompilationUnit> parsed = parser.parse(source);
+            if (parsed.getResult().isEmpty()) {
+                if (roles.stream().anyMatch(source::contains)) {
+                    sites.add(file.toString().replace('\\', '/'));
+                }
+                return;
+            }
+            units.put(file, parsed.getResult().get());
+        });
+        java.util.Set<String> names = new java.util.LinkedHashSet<>(roles);
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (CompilationUnit unit : units.values()) {
+                for (var found : unit.findAll(com.github.javaparser.ast.body.ClassOrInterfaceDeclaration.class,
+                        com.github.javaparser.ast.body.ClassOrInterfaceDeclaration::isInterface)) {
+                    if (!names.contains(found.getNameAsString()) && found.getExtendedTypes().stream()
+                            .anyMatch(extended -> names.contains(extended.getNameAsString()))) {
+                        grew = names.add(found.getNameAsString());
+                    }
+                }
+            }
+        }
+        units.forEach((file, unit) -> {
+            String source = sources.get(file);
+            if (names.stream().noneMatch(source::contains)) {
+                return;
+            }
+            unit.findAll(com.github.javaparser.ast.type.ClassOrInterfaceType.class,
+                            type -> names.contains(type.getNameAsString())
+                                    && type.getParentNode().filter(parent -> parent instanceof com.github.javaparser.ast.nodeTypes.NodeWithImplements<?> implementing
+                                            && implementing.getImplementedTypes().contains(type)
+                                            || parent instanceof com.github.javaparser.ast.body.ClassOrInterfaceDeclaration declaration
+                                                    && declaration.getExtendedTypes().contains(type)).isPresent())
+                    .forEach(type -> sites.add(siteOf(file, type)));
+            unit.findAll(ObjectCreationExpr.class, creation -> names.contains(creation.getType().getNameAsString())
+                    && creation.getAnonymousClassBody().isPresent()).forEach(creation -> sites.add(siteOf(file, creation)));
+            if (functional) {
+                unit.findAll(com.github.javaparser.ast.expr.LambdaExpr.class).forEach(lambda -> sites.add(siteOf(file, lambda)));
+                unit.findAll(MethodReferenceExpr.class).forEach(reference -> sites.add(siteOf(file, reference)));
+            }
+        });
+        return sites;
+    }
+
     /** {@code archivo:línea} de cada {@code new Clase(} o {@code Clase::new}. */
     List<String> constructionSitesOf(String simpleName) {
         List<String> sites = new ArrayList<>();

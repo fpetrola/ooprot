@@ -36,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Revisión de los pasos 1 a 7 de la Fase 9b: el arnés diferencial del revisor como test (recursos en
  * {@code src/test/resources/diferenciales/}). {@code replaceTypeCodeWithState} termina de una de dos formas: aplicado y
  * equivalente (el {@code Driver} da la misma salida antes y después, en los cuatro estados), o rechazado sin escribir
- * nada. Nunca aplicado con otro comportamiento.
+ * nada. Nunca aplicado con otro comportamiento. Desde los pasos 8 en adelante también corre los 16 guiones {@code n_*} del
+ * revisor y los casos {@code rcp_*} de {@code replaceConditionalWithPolymorphism}.
  */
 class CasosDiferencialesTest {
 
@@ -84,11 +85,17 @@ class CasosDiferencialesTest {
         }
     }
 
+    /**
+     * Aplica la operación del caso. {@code operacion.json} son los argumentos de {@code replaceTypeCodeWithState}, o
+     * {@code {"op": nombre, "args": {...}}} para otra operación (los casos de {@code replaceConditionalWithPolymorphism}).
+     */
+    @SuppressWarnings("unchecked")
     private Respuesta aplicar(Path proyecto, Path operacion) throws IOException {
-        @SuppressWarnings("unchecked")
-        Map<String, Object> argumentos = json.readValue(Files.readString(operacion), Map.class);
+        Map<String, Object> leido = json.readValue(Files.readString(operacion), Map.class);
+        String nombre = leido.containsKey("op") ? (String) leido.get("op") : "replaceTypeCodeWithState";
+        Map<String, Object> argumentos = leido.containsKey("op") ? (Map<String, Object>) leido.get("args") : leido;
         try (Workspace workspace = Workspace.at(proyecto)) {
-            return Respuesta.de(catalogo.named(new OperationId("replaceTypeCodeWithState")).orElseThrow()
+            return Respuesta.de(catalogo.named(new OperationId(nombre)).orElseThrow()
                     .execute(workspace, new OperationRequest(argumentos)));
         }
     }

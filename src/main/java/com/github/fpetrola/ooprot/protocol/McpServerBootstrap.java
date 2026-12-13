@@ -44,7 +44,8 @@ public final class McpServerBootstrap {
             la clase concreta al rol; removeMethod quita un método que nadie envía. Si ya hay un código de tipo (un \
             value object con constantes enteras que se comparan), replaceTypeCodeWithState lo reemplaza por un rol de \
             estado con un implementador por constante en una sola llamada, o dice qué impide hacerlo sin cambiar el \
-            comportamiento.
+            comportamiento. Un instanceof, un switch por patrón o una bandera sobre un colaborador cuyo tipo es un rol: \
+            replaceConditionalWithPolymorphism lo pasa a un mensaje del rol con una versión por implementador.
             4. Cerrar: validateSession reevalúa lo tocado en la sesión y la cierra; un concepto sin mensajes públicos \
             no cierra (INCOMPLETE_CONCEPT), ni un rol con menos de 2 implementadores que no sea un puerto aprobado \
             (SINGLE_IMPLEMENTOR_ROLE). describeModel y cada applied traen session (open, pending: cuántas clases \
@@ -54,8 +55,8 @@ public final class McpServerBootstrap {
             Respuestas: applied (se escribió; signals trae avisos que no bloquean), ok (consulta o sesión cerrada), \
             rejected (no se escribió nada). Un rechazo explica la regla (rule), la evidencia, el motivo (reason), qué \
             hacer (required) y qué atajos no sirven (not_valid): seguir required, no buscar otra forma del mismo atajo. \
-            moveMethod, extractClass, replaceConditionalWithPolymorphism y replacePrimitiveWithObject responden \
-            NOT_AVAILABLE_IN_PHASE: su evidencia dice cómo lograr el efecto con las operaciones disponibles.""";
+            moveMethod, extractClass y replacePrimitiveWithObject responden NOT_AVAILABLE_IN_PHASE: su evidencia dice \
+            cómo lograr el efecto con las operaciones disponibles.""";
 
     private final OperationCatalog catalog;
     private final Workspace workspace;

@@ -46,6 +46,9 @@ public final class CodePositions {
     public record Violation(String subcode, Node node, String reason) {
     }
 
+    /** El texto, el orden y la posición del caso; {@code name} y {@code ordinal} son los de un enum (forma B). */
+    private static final Set<String> TEXT_SELECTORS = Set.of("toString", "compareTo", "name", "ordinal");
+
     private final String codeField;
     private final Set<String> roleSelectors;
     private final Set<String> argumentReaders;
@@ -166,8 +169,8 @@ public final class CodePositions {
         if (selector.equals("hashCode")) {
             return violation("CASE_COMPARISON", call, "usa el hash del caso: después del cambio es el de otro objeto");
         }
-        if (selector.equals("toString") || selector.equals("compareTo")) {
-            return violation("TEXT_OF_THE_CODE", call, "usa el texto o el orden del código");
+        if (TEXT_SELECTORS.contains(selector) && call.getArguments().size() <= 1) {
+            return violation("TEXT_OF_THE_CODE", call, "usa el texto, el orden o la posición del código");
         }
         if (argumentReaders.contains(selector)) {
             return readerSend(call);
