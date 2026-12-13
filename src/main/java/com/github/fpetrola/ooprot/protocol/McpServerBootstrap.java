@@ -23,11 +23,30 @@ import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 public final class McpServerBootstrap {
 
     private static final String SERVER_NAME = "oop-protocol";
-    private static final String SERVER_VERSION = "0.2.0-fase2";
+    private static final String SERVER_VERSION = "0.5.0-fase5";
+    /** La guía breve del protocolo para la LLM (Fase 5): qué puede hacer, en qué orden y cómo leer un rechazo. */
     private static final String INSTRUCTIONS = """
-            Este servidor es el único canal de escritura sobre el paquete de dominio del proyecto.
-            No ofrece escritura libre: solo operaciones OOP. Un rechazo explica la regla, la evidencia,
-            el motivo, qué hacer (required) y qué atajos no sirven (not_valid).""";
+            Este servidor es el único canal de escritura sobre el paquete de dominio del proyecto. No ofrece \
+            escritura libre: solo operaciones OOP. Los nombres de clase son simples (Carrito); el servidor pone el \
+            paquete y los imports.
+
+            Cómo trabajar:
+            1. Mirar antes de escribir: describeModel (el modelo), readSource (el fuente de una clase), smells \
+            (hallazgos y métricas).
+            2. Modelar: defineValueObject para valores con operaciones reales; defineConcept para objetos con \
+            responsabilidad, colaboradores y mensajes; addCollaborator para darle estado a un concepto existente; \
+            defineMessage para agregar comportamiento. No hay getters ni setters: pedirle al objeto que haga el trabajo.
+            3. Cerrar: validateSession reevalúa lo tocado en la sesión y la cierra; un concepto sin mensajes públicos \
+            no cierra (INCOMPLETE_CONCEPT). describeModel y cada applied traen session (open, pending: cuántas clases \
+            tocadas faltan validar): el trabajo no está terminado mientras la sesión esté abierta.
+            4. Si el protocolo no alcanza, escalate deja una propuesta para revisión humana; no toca código.
+
+            Respuestas: applied (se escribió; signals trae avisos que no bloquean), ok (consulta o sesión cerrada), \
+            rejected (no se escribió nada). Un rechazo explica la regla (rule), la evidencia, el motivo (reason), qué \
+            hacer (required) y qué atajos no sirven (not_valid): seguir required, no buscar otra forma del mismo atajo. \
+            moveMethod, extractClass, replaceConditionalWithPolymorphism, replacePrimitiveWithObject y \
+            replaceTypeCodeWithState responden NOT_AVAILABLE_IN_PHASE: su evidencia dice cómo lograr el efecto con las \
+            operaciones disponibles.""";
 
     private final OperationCatalog catalog;
     private final Workspace workspace;

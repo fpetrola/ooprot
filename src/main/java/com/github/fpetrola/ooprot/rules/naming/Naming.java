@@ -167,7 +167,8 @@ public final class Naming implements ClassRule {
                 .withEvidence(Map.of("name", name))
                 .requiring("Nombrar el rol sin el prefijo ('" + role + "' o un nombre del papel que cumple).")
                 .notValid("usar el sufijo Impl en la implementación", "cambiar la I por otro prefijo")
-                .suggesting("defineRole", role, "Nombrar el rol por el papel que cumplen sus implementadores."));
+                .suggesting("escalate", role, "Nombrar el rol por el papel que cumplen sus implementadores; renombrar un"
+                        + " rol existente no tiene operación todavía (defineRole (planificada))."));
     }
 
     private Optional<Violation> responsibilityViolation(InspectedType type, TypeDeclaration<?> declared,

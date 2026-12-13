@@ -14,7 +14,7 @@ import com.github.fpetrola.ooprot.outcome.Timings;
 /**
  * Una línea de la bitácora: identificador de la ejecución ({@code opId}), instante UTC, operación,
  * argumentos tal como llegaron, resultado, regla que rechazó (o nulo), archivos, métricas antes y
- * después (solo si se aplicó), tiempos y, en una falla interna, el detalle técnico que no se le
+ * después (solo si se aplicó), las señales que no bloquearon ({@code signals}, solo si hay), tiempos y, en una falla interna, el detalle técnico que no se le
  * devuelve al cliente ({@code detail}). Con los
  * argumentos se puede rejugar la secuencia que reprodujo un leak (plan, §8.4).
  */
@@ -22,6 +22,9 @@ public final class JournalEntry {
 
     private static final String DETAIL = "detail";
     private static final String METRICS = "metrics";
+    private static final String SIGNALS = "signals";
+    /** Lo que deja un {@code validateSession} exitoso (las clases que validó y, si validó todo el dominio, {@code scope}) y una escalación (su archivo). */
+    private static final List<String> CONTROL_FIELDS = List.of("touched", "scope", "file");
 
     private final UUID executionId;
     private final Instant at;
@@ -48,6 +51,10 @@ public final class JournalEntry {
         line.put("files", response.getOrDefault("files", List.of()));
         if (response.containsKey(METRICS)) {
             line.put(METRICS, response.get(METRICS));
+        }
+        CONTROL_FIELDS.stream().filter(response::containsKey).forEach(field -> line.put(field, response.get(field)));
+        if (response.containsKey(SIGNALS)) {
+            line.put(SIGNALS, response.get(SIGNALS));
         }
         if (response.containsKey(DETAIL)) {
             line.put(DETAIL, response.get(DETAIL));

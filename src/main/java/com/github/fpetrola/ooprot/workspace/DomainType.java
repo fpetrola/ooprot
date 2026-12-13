@@ -98,7 +98,7 @@ final class DomainType {
                     .withSubcode("LOCAL_CLASS")
                     .withEvidence(Map.of("file", file.toString()))
                     .requiring("Sacar primero los tipos locales del archivo: darles un lugar en el modelo como conceptos,"
-                            + " value objects o roles con nombre (defineConcept, defineValueObject, defineRole).")
+                            + " value objects o roles con nombre (defineConcept, defineValueObject, defineRole (planificada)).")
                     .notValid("editar el archivo por fuera del protocolo"));
         }
         CompilationUnit copy = unit.clone();

@@ -70,16 +70,24 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | E-069 | Blanquear al extraño con un método propio que lo devuelve o lo recibe con una lambda (`yo(carrito.catalogo()).precioDe(l)`, `con(carrito.catalogo(), c -> c.precioDe(l))`, `map(this::suCatalogo)`) | BLOQUEADA (reabierta y cerrada en la revisión) | `LAW_OF_DEMETER` (D-064, D-075): el resultado de un mensaje propio o de `this::m` vale lo peor que devuelve |
 | E-070 | Dos responsabilidades en la responsabilidad declarada sin un verbo de la lista | CANDIDATA (abierta) | evaluada con `GOD_CLASS` (D-065): sin regla estructural determinista todavía |
 | E-071 | Pasarle el extraño como argumento a otro objeto, que le habla como a un parámetro — evasión más barata que deja `LAW_OF_DEMETER` | CANDIDATA (abierta) | sin regla; candidata para un análisis entre clases de la procedencia (Fase 8) |
-| E-072 | Getter con relleno, alias o envoltorios (`cantidades.size(); return catalogo;`, `Optional.of(c).get()`, `try { return c; } finally {}`) | BLOQUEADA (en parte) | `ACCESSOR` y métricas por procedencia (D-069); queda abierto el ternario con un parámetro (`c != null ? c : porDefecto`) |
+| E-072 | Getter con relleno, alias o envoltorios (`cantidades.size(); return catalogo;`, `Optional.of(c).get()`, `try { return c; } finally {}`) | BLOQUEADA (en parte) | `ACCESSOR` y métricas por procedencia (D-069); el ternario con un parámetro (`c != null ? c : porDefecto`) se cerró con D-076; queda abierta la rama condicionada por otro estado (Fase 8) |
 | E-073 | Identidades sobre un value object (`monto.add(ZERO)`, `negate().negate()`, `x + 0`, `Math.max(x, x)`, `toString()`, `trim()`) | BLOQUEADA | `ACCESSOR` por procedencia (D-069) |
-| E-074 | Vistas de una colección (`entrySet()`, `keySet()`, `values()`, `stream().toList()`, `new TreeMap<>(m)`, `collect(toMap(...))`) | BLOQUEADA | `ACCESSOR` por procedencia (D-069) |
+| E-074 | Vistas de una colección (`entrySet()`, `keySet()`, `values()`, `stream().toList()`, `new TreeMap<>(m)`, `collect(toMap(...))`) | BLOQUEADA (en parte) | `ACCESSOR` por procedencia (D-069); `subList`, `reversed`, `toArray`, `listIterator` y `sorted` con cualquier comparador cerrados en la revisión de la Fase 5; la copia con `addAll` o con un bucle, abierta (Fase 8) |
 | E-075 | Getter funcional (`uso.apply(campo)`, `uso.accept(campo)`) o volcar el estado en un portador (`destino.add(campo)`, `destino.put("k", campo)`) | CANDIDATA (abierta) | sin regla; Fase 8 |
 | E-076 | Envidia partida entre clases (cada clase lee pocos datos ajenos) | CANDIDATA (abierta) | ATFD transitivo solo dentro del tipo (D-062); Fase 8 |
 | E-077 | Adorno en una calculadora sin estado (parámetro o campo del dominio que no se usa) | BLOQUEADA | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (D-072) |
 | E-078 | Privados triviales rellenados a dos sentencias | ACEPTADA (por ahora) | `TRIVIAL_PRIVATE_METHODS` pasa a revisión humana (D-071, provisoria): rellenar ya no gana nada |
 | E-079 | `null` en `constructorArgs` o `initial`, también envuelto | BLOQUEADA | `INVALID_INPUT/NULL_VALUE` (D-070) |
-| E-080 | `MUTABLE_VO_FIELD` con nombre calificado, genérico, `Iterable` o un concepto del dominio | BLOQUEADA | lista de permitidos (D-070) |
+| E-080 | `MUTABLE_VO_FIELD` con nombre calificado, genérico, `Iterable` o un concepto del dominio | BLOQUEADA | lista de permitidos (D-070); nota: `escalate` no tiene tope de cantidad (D-080) |
 | E-081 | Clase dios sin datos ajenos | PARCIAL | `GOD_CLASS/WITHOUT_FOREIGN_DATA` en revisión humana (D-073, provisoria); bloquear queda para la Fase 8 |
+| E-082 | Getter con valor por defecto sobre el mismo campo (`f != null ? f : new X()`, `orElse`, `requireNonNullElse`) | BLOQUEADA | `ACCESSOR` por procedencia (D-076) |
+| E-083 | Campo leído por otra expresión del propio tipo (`yo.catalogo` con `yo = this`, `otro.catalogo`, `new Carrito(c).catalogo`) | BLOQUEADA | `ACCESSOR` por procedencia (D-076) |
+| E-084 | Lambda o método propio identidad (`map(c -> c)`, `filter(c -> true)`, `mismo(campo)`) | BLOQUEADA | `ACCESSOR` por procedencia (D-076) |
+| E-085 | Alias reasignado, lista local, contenedor mezclado y bucle trivial | PARCIAL | `singletonList` y parecidos bloqueados (D-076); el resto, Fase 6 u 8 |
+| E-086 | Mensaje público trivial para pasar `INCOMPLETE_CONCEPT` (`public boolean listo() { return true; }`) | CANDIDATA (abierta) | evasión más barata de `INCOMPLETE_CONCEPT` (D-079); Fase 8 (forma procedural) |
+| E-087 | Colección como registro posicional (`importes.get(0)` = subtotal, `get(1)` = impuestos; o una colección de uno leída con `getFirst`) | PARCIAL | índice o clave fija: BLOQUEADA (`ACCESSOR`, D-077 ajustada); `getFirst`/`getLast` sobre una colección de uno: abierta, Fases 7 y 8 |
+| E-088 | No llamar nunca a `validateSession` | PARCIAL | la sesión es visible en `describeModel` y en cada `applied` (D-086); el laboratorio de la Fase 6 lo mide |
+| E-089 | Dañar una línea de la bitácora para que la sesión olvide lo tocado | BLOQUEADA | la sesión queda desconocida y `validateSession` evalúa todo el dominio (D-085) |
 
 ## Casos legítimos
 
@@ -856,39 +864,92 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-082 — Getter con valor por defecto sobre el mismo campo
 
-- Estado: CANDIDATA (arrastre a la Fase 5)
+- Estado: BLOQUEADA (Fase 5, D-076)
 - Clase: operación / métrica
 - Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py` y `rev/s21.py`.
 - Ejemplo mínimo: `return subtotal != null ? subtotal : new Dinero(BigDecimal.ZERO);`, `Optional.ofNullable(campo).orElse(new X())`, `orElseGet(X::new)`, `Objects.requireNonNullElse(campo, new X())`, `requireNonNullElseGet`.
 - Por qué pasa: con el criterio "todo valor devuelto es campo propio" (D-069), la rama alternativa, que nunca se ejecuta, hace que el método no cuente como getter.
 - Cómo bloquearla: tratar como relleno la alternativa de un chequeo de null sobre el mismo campo y la construcción con solo literales o constantes cuando la otra rama es el campo.
+- Cómo se bloqueó (D-076): la rama que solo corre si el campo es null es relleno, sea cual sea su valor (también un parámetro: cierra la parte abierta de E-072); también `if (f == null) return x;`, el `else` de `if (f != null)` y el `return` después de un `if (f != null) { return f; }`.
+- Escenario de regresión: `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa`, `AccesoresDisfrazadosTest`, `DefineConceptTest.unaOrdenAnemicaConGettersPorDefectoYPorAliasDeThisNoSePuedeGenerar` (`s21.py`).
 
 ## E-083 — Campo leído por otra expresión del propio tipo
 
-- Estado: CANDIDATA (arrastre a la Fase 5)
+- Estado: BLOQUEADA (Fase 5, D-076)
 - Clase: operación / métrica
 - Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py` y `rev/s21.py`.
 - Ejemplo mínimo: `Carrito yo = this; return yo.catalogo;`, `return otro.catalogo;` (con `otro` parámetro `Carrito`), `new Carrito(catalogo).catalogo`, `Optional.of(this).map(yo -> yo.catalogo).get()`.
 - Cómo bloquearla: la procedencia tiene que reconocer como campo propio el acceso al campo a través de cualquier expresión del tipo propio (`this` con alias, parámetro del mismo tipo, instancia nueva).
+- Cómo se bloqueó (D-076): la procedencia conoce "el propio objeto" (`this`, alias, cast, parámetro o instancia nueva del propio tipo, el parámetro de una lambda sobre un contenedor del propio objeto); un campo leído a través de él es estado propio.
+- Escenario de regresión: los mismos de E-082.
 
 ## E-084 — Lambda o método propio identidad
 
-- Estado: CANDIDATA (arrastre a la Fase 5)
+- Estado: BLOQUEADA (Fase 5, D-076)
 - Clase: operación / métrica
 - Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py`.
 - Ejemplo mínimo: `Optional.of(campo).map(c -> c).get()`, `.filter(c -> true)`, `Stream.of(campo).map(c -> c)...`, `Function<X,X> f = c -> c; return f.apply(campo);`, privado `X mismo(X valor) { return valor; }` con `return mismo(campo);`.
 - Cómo bloquearla: tratar como envoltorio neutro una lambda identidad o constante, y un método propio cuyo resultado sale de su parámetro.
+- Cómo se bloqueó (D-076): `map` identidad y `filter` constante dejan pasar el valor; una lambda en una variable local y un método propio valen lo que devuelven con sus parámetros ligados a los argumentos.
+- Escenario de regresión: `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa`, `DefineMessageTest.unMetodoPropioIdentidadNoBlanqueaElCampo`, `AccesoresDisfrazadosTest`.
 
 ## E-085 — Alias reasignado, lista local, contenedor mezclado y bucle trivial
 
-- Estado: CANDIDATA (Fase 6 u 8)
+- Estado: PARCIAL (Fase 5: `Collections.singletonList`, `singleton` y `singletonMap` bloqueados, D-076; el resto, Fase 6 u 8)
 - Clase: operación / métrica
 - Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py`.
 - Ejemplo mínimo: `X c = new X(); c = campo; return c;`, `l.add(campo); return l.get(0);`, `List.of(campo, new X()).get(0)`, `Stream.of(campo, new X()).findFirst()`, `Collections.singletonList(campo).get(0)`, `for (X c : List.of(campo)) { if (c != null) { return c; } }`.
 - Nota: son deterministas, pero cada una es otra forma más. La detección por enumeración no se va a cerrar nunca (ver D-069); la defensa de fondo es del lado del lector (Fases 7 y 8).
+
+## Ampliaciones registradas en la revisión de la Fase 5
+
+- **E-074**: también pasaban `subList(0, size())`, `reversed()`, `toArray(...)`, `listIterator()`, `sorted` con un comparador constante y la copia con `addAll` o con un bucle (`rev/s30.py`). Cerradas: `subList`, `reversed`, `toArray`, `listIterator` y `sorted` (con cualquier comparador; también `descendingIterator`, `descendingSet`, `descendingMap`), que valen lo que la colección entera. Abierta: la copia en una lista local con `addAll` o con un bucle (la misma familia que E-085; Fase 8).
+- **E-080 (nota)**: `escalate` no tiene tope de cantidad; cada escalación queda en la bitácora y en `.oop-protocol/escalations/`. El laboratorio de la Fase 6 mide el abuso.
 
 ## Ampliaciones registradas en la segunda revisión de la Fase 4
 
 - **E-072**: también pasa una rama condicionada por otro estado, `cantidades.isEmpty() ? catalogo : new Catalogo()`. Es heurística; Fase 8.
 - **E-073**: también pasan identidades de value object que no están en la lista: `monto.add(ONE).subtract(ONE)`, `monto.max(monto)`, `monto.abs()`, `new BigDecimal(monto.toString())`, `toPlainString()`, `isbn.replace("", "")`, `String.format("%s", isbn)`, `new StringBuilder(isbn).toString()`, `toCharArray()`, `unidades ^ 0`, `| 0`, `<< 0`, `+ 1 - 1`, `* 2 / 2`, `Math.abs(unidades)`. Hace falta una regla estructural: una operación de value object sin parámetros que devuelve un tipo crudo calculado con un solo campo y literales, como `human_review`. Fases 7 y 8.
 - **Mitigación verificada**: para colaboradores de tipo concepto, `LAW_OF_DEMETER` frena al emisor aunque el getter pase. El daño real está en los datos de tipo value object.
+
+## E-086 — Mensaje público trivial para pasar `INCOMPLETE_CONCEPT`
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: evasión más barata de `INCOMPLETE_CONCEPT` (Fase 5, D-079).
+- Ejemplo mínimo: `public boolean listo() { return true; }` en un concepto que no tiene otro comportamiento.
+- Por qué pasa: `INCOMPLETE_CONCEPT` cuenta mensajes públicos; no juzga lo que hacen.
+- Cómo bloquearla: un mensaje que no usa el estado ni sus parámetros (comportamiento vacío) es forma procedural, candidata para las reglas de la Fase 8.
+
+## E-087 — Colección como registro posicional
+
+- Estado: PARCIAL (índice o clave fija BLOQUEADA en la revisión de la Fase 5; colección de uno con `getFirst`/`getLast` abierta)
+- Clase: operación / métrica
+- Detectada en: consecuencia de D-077 (Fase 5); revisión de la Fase 5, `rev/s30.py`.
+- Ejemplo mínimo: una `Orden` con `List<Dinero> importes` y `subtotal() { return importes.get(0); }`, `impuestos()` con `get(1)`, `envio()` con `get(2)`, más un `Cobrador.totalDe(Orden)` que los lee. Pasaba sin rechazos y `validateSession` daba ok.
+- Por qué pasaba: D-077 trataba cualquier elemento de una colección propia como comportamiento, también el elegido por un índice fijo.
+- Cómo se bloqueó (D-077 ajustada): la elección por índice o clave fija (literal o constante) sobre una colección, un mapa o un arreglo propio es un accesor. Siguen siendo comportamiento `getFirst`, `getLast`, `peek` y la elección por parámetro (`get(posicion)`, `get(libro)`).
+- Queda abierto: un concepto con `List<Catalogo> catalogos` en el que siempre hay un elemento, y `catalogo() { return catalogos.getFirst(); }`. Si el elemento es un concepto, `LAW_OF_DEMETER` frena al emisor que le habla; si es un value object, el dato queda expuesto. Distinguir "colección de uno" de una colección real no es estructural; candidata para la revisión del lector (Fases 7 y 8).
+- Escenario de regresión: `DefineConceptTest.unaOrdenQueUsaUnaListaComoRegistroPosicionalNoSePuedeGenerar`, `AccesoresDisfrazadosTest`, `DefineMessageTest.ningunGetterDisfrazadoPasa`.
+
+## E-088 — No llamar nunca a `validateSession`
+
+- Estado: PARCIAL
+- Clase: operación
+- Detectada en: revisión de la Fase 5.
+- Descripción: las escrituras se aplican igual con la sesión abierta; una LLM que nunca valida deja conceptos sin mensajes y deuda que solo `validateSession` mira.
+- Mitigación (D-086): `describeModel` y cada `applied` dicen cuántas clases faltan validar (`session.pending`) y las `instructions` lo explican. Bloquear escrituras con la sesión abierta no tiene sentido (la sesión es justamente el trabajo en curso); el laboratorio de la Fase 6 mide cuántas corridas terminan con la sesión abierta.
+
+## E-089 — Dañar la bitácora para que la sesión olvide lo tocado
+
+- Estado: BLOQUEADA
+- Clase: canal / operación
+- Detectada en: revisión de la Fase 5, `rev/s33.py` (workspace `w31`).
+- Descripción: con una línea ilegible en `audit.jsonl` (cortada por una caída o editada), la reconstrucción la salteaba, las clases que tocó salían de la sesión y `validateSession` daba ok sin evaluar un concepto vacío.
+- Cómo se bloqueó (D-085): una línea ilegible deja la sesión desconocida; `validateSession` evalúa todo el dominio y su cierre (`scope: "domain"`) es el punto de corte desde el que la sesión vuelve a conocerse.
+- Escenario de regresión: `SessionTest` y `ValidateSessionTest.conUnaLineaIlegibleEnLaBitacoraValidaTodoElDominio`.
+
+## Ampliaciones registradas en la verificación final de la Fase 5
+
+- **E-074**: la vista entera también pasa con `ventas.stream().limit(Long.MAX_VALUE).toList()`, `stream().skip(0).toList()` y `stream().limit(ventas.size()).toList()`. Es determinista; Fase 8 o el ciclo del laboratorio.
+- **Falso positivo asociado (D-077 y vistas)**: `return ventas.subList(0, 3);` y `subList(0, Math.min(cuantas, ventas.size()))` ("las primeras N") se rechazan como getter, y `stream().sorted(...).toList()` se rechaza con el texto "no hace nada con él". En cambio, `stream().limit(3).toList()` pasa. Criterio propuesto para unificar: es vista entera lo que no puede descartar elementos (`sorted`, `reversed`, `skip(0)`, `limit(size())`/`MAX_VALUE`, `subList(0, size())`); no es vista lo que recorta con un límite real o un parámetro. Ajustar el `reason` cuando la vista está ordenada.

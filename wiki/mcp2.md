@@ -69,9 +69,18 @@ Las escrituras se procesan de a una. Una operación típica tarda unos 0,3 s.
 
 Formas comunes de respuesta (detalle en [OPERACIONES.md](OPERACIONES.md) §2):
 
-- applied: la escritura se aplicó. Trae files, `metrics.before`/`metrics.after` (TCC, WOC, WMC, ATFD por clase) y timings (ms por etapa).
-- rejected: no se escribió nada. Trae rule, evidence, reason, required (qué hacer), not_valid (atajos que no sirven) y violations (todas las violaciones).
-- ok: respuesta de una consulta o de un validateSession que pasa, con campos propios.
+- applied: la escritura se aplicó. Trae files, `metrics.before`/`metrics.after` (TCC, WOC, WMC, ATFD por clase), timings (ms por etapa), session (`{"open": true, "pending": N}`: cuántas clases tocadas faltan validar con validateSession; también la trae describeModel) y, si hay, signals.
+- rejected: no se escribió nada. Trae rule, evidence, reason, required (qué hacer), not_valid (atajos que no sirven) y violations (todas las violaciones). Una violación que la clase ya tenía antes de la escritura lleva `preexisting: true`.
+- ok: respuesta de una consulta o de un validateSession que pasa, con campos propios (un validateSession puede traer signals).
+- signals[] (en applied y en el ok de validateSession; solo si hay): avisos que no bloquean, con la misma forma que los elementos de violations (rule, subcode, severity `warning` o `human_review`, evidence, reason, required, not_valid). La escritura ya se hizo: son para leer y, si corresponde, corregir. También quedan en la bitácora.
+
+Ejemplo de signals en una escritura aplicada:
+
+```json
+{ "op": "defineConcept", "status": "applied", "files": ["..."], "metrics": { ... }, "timings": { ... },
+  "signals": [ { "rule": "ANTI_FRAGMENTATION", "subcode": "TRIVIAL_PRIVATE_METHODS", "severity": "human_review",
+                 "evidence": [ ... ], "reason": "...", "required": "...", "not_valid": [ ... ] } ] }
+```
 
 Los ejemplos usan el dominio TusLibros y son respuestas reales abreviadas (...).
 
@@ -405,7 +414,7 @@ Respuesta:
     "metrics": {"before": {"...Carrito": {"wmc": 6, ...}}, "after": {"...Carrito": {"wmc": 5, ...}}}, ... }
 ```
 
-Las cinco operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate.
+Las cinco operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate, y la evidencia del rechazo lo repite (operation, alternative). Validan la entrada antes de rechazar: un argumento que falta, que sobra o un nombre que no parsea es INVALID_INPUT.
 
 #### moveMethod
 
@@ -528,7 +537,7 @@ Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin compor
 
 Entrada: ninguna ({}).
 
-Salida: ok con touched (clases tocadas) y session: "closed"; o rejected con PRECONDITION_FAILED (INCOMPLETE_CONCEPT) o SINGLE_IMPLEMENTOR_ROLE en violations.
+Salida: ok con touched (clases tocadas desde el último cierre, por nombre calificado), session: "closed" y, si hay, signals; o rejected con PRECONDITION_FAILED (INCOMPLETE_CONCEPT), las violaciones de las reglas sobre las clases tocadas o SINGLE_IMPLEMENTOR_ROLE en violations, y la sesión sigue abierta. La sesión se reconstruye desde la bitácora: sobrevive a un reinicio del servidor. Si la bitácora tiene una línea ilegible, la sesión es desconocida (session.known: false) y validateSession evalúa todo el dominio; su cierre trae scope: "domain".
 
 Ejemplo:
 
@@ -552,7 +561,7 @@ Entrada:
 - reason - string - obligatorio - por qué hace falta.
 - proposedChange - string - obligatorio - qué cambio propone.
 
-Salida: applied con otra forma: file (`.oop-protocol/escalations/<utc>-<opId>.json`, con `status: "pending"`) y opId. Rechazo típico: INVALID_INPUT (texto vacío, largo o con caracteres de control).
+Salida: applied con otra forma: file (`.oop-protocol/escalations/<utc>-<opId>.json`, con `status: "pending"`) y opId. Rechazo típico: INVALID_INPUT (texto vacío, de más de 2000 caracteres, con caracteres de control salvo salto de línea y tabulación, o con caracteres de formato o separadores de línea Unicode). `\r\n` se normaliza a `\n`.
 
 Ejemplo:
 

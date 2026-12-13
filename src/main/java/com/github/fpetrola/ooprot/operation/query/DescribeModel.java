@@ -31,6 +31,12 @@ public final class DescribeModel extends QueryOperation<Optional<PackageName>> {
                         "Limita la lista a un paquete del dominio (nombre calificado, por ejemplo com.empresa.proyecto.domain)."));
     }
 
+    /** El modelo dice cuántas clases tocadas faltan validar (E-088, D-086). */
+    @Override
+    protected boolean reportsSession() {
+        return true;
+    }
+
     @Override
     protected Optional<PackageName> parse(OperationRequest request, SnippetParser parser) {
         return request.text(PACKAGE).map(text -> parser.packageName(PACKAGE, text));

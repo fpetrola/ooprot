@@ -25,8 +25,8 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 | [replaceConditionalWithPolymorphism](#replaceconditionalwithpolymorphism) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [replacePrimitiveWithObject](#replaceprimitivewithobject) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [replaceTypeCodeWithState](#replacetypecodewithstate) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
-| [validateSession](#validatesession) | control | Fase 5 (planificada) |
-| [escalate](#escalate) | control | Fase 5 (planificada) |
+| [validateSession](#validatesession) | control | Fase 5 |
+| [escalate](#escalate) | control | Fase 5 |
 | [requestApproval](#requestapproval) | control | Fase 10 (opcional) |
 
 ---
@@ -53,7 +53,7 @@ Cada respuesta viaja como texto JSON (`content[0].text`) y como `structuredConte
 
 ### `ok`
 
-Respuesta de una consulta o de un `validateSession` que pasa. `isError: false`.
+Respuesta de una consulta o de un `validateSession` que pasa. `isError: false`. Un `validateSession` que cierra puede traer `signals[]`, con la misma forma que en `applied`.
 
 ```json
 { "op": "describeModel", "status": "ok", "classes": [] }
@@ -66,6 +66,7 @@ La escritura se aplicó. `isError: false`.
 - `files[]`: archivos escritos, relativos al workspace.
 - `metrics.before` / `metrics.after`: por clase calificada **tocada por la escritura**, `tcc`, `woc`, `wmc`, `atfd` (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica). Una clase nueva solo aparece en `after`; una borrada, solo en `before` (D-042). Si una clase de la foto de partida no se puede medir (el analizador no resuelve una expresión), sus cuatro métricas van en `null` y se agrega `unmeasurable` con la expresión y la línea; eso nunca rechaza la escritura.
 - `timings`: milisegundos por etapa del pipeline: `guard`, `parse`, `precondition`, `transform`, `rules`, `compile`, `commit`.
+- `session`: el estado de la sesión después de la escritura, `{"open": true, "pending": N}` (cuántas clases tocadas faltan validar con `validateSession`; con la sesión desconocida, además `"known": false`, D-085, D-086).
 - `signals[]` (opcional, solo si hay): violaciones de severidad `warning` o `human_review` que no bloquearon, con la misma forma que los elementos de `violations[]` de un rechazo (`rule`, `subcode`, `severity`, `evidence`, `reason`, `required`, `not_valid`). Hoy: `ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS`, `ANTI_FRAGMENTATION/STATELESS_COORDINATOR` y `GOD_CLASS/WITHOUT_FOREIGN_DATA` (D-071 a D-073, provisorias).
 
 ### `rejected`
@@ -73,7 +74,7 @@ La escritura se aplicó. `isError: false`.
 No se escribió nada. `isError: true` (D-009).
 
 - `rule`, `evidence[]`, `reason`, `required`, `not_valid[]`: los de la violación principal (la primera de severidad `error` en el orden del pipeline).
-- Las reglas (Fase 3, D-047) se evalúan sobre la foto resultante, en las clases que toca la escritura y en las que las mencionan; tocar una clase que ya viola obliga a dejarla bien (la violación anterior lleva `preexisting: true` en la evidencia y `required` ofrece `escalate` si no se puede saldar con el protocolo, D-074), y de las que solo la mencionan cuenta lo que la escritura introduce (D-068). Si una regla no puede resolver un símbolo, el veredicto espera a javac: `COMPILE_FAILED` si no compila; si compila, las violaciones encontradas más `UNRESOLVED_TYPE/ANALYZER_LIMIT`.
+- Las reglas (Fase 3, D-047) se evalúan sobre la foto resultante, en las clases que toca la escritura y en las que las mencionan; tocar una clase que ya viola obliga a dejarla bien (la violación anterior lleva la propiedad `preexisting: true`, en su elemento de `violations[]` y, si es la principal, en la respuesta; y `required` ofrece `escalate` si no se puede saldar con el protocolo, D-074, D-083), y de las que solo la mencionan cuenta lo que la escritura introduce (D-068). Si una regla no puede resolver un símbolo, el veredicto espera a javac: `COMPILE_FAILED` si no compila; si compila, las violaciones encontradas más `UNRESOLVED_TYPE/ANALYZER_LIMIT`.
 - `violations[]`: todas las violaciones, cada una con los mismos campos más `subcode` y `severity`.
 
 ```json
@@ -99,7 +100,7 @@ El mensaje de la excepción no viaja al cliente (puede tener rutas del host): qu
 
 ### Bitácora
 
-`.oop-protocol/audit.jsonl`, una línea JSON por escritura (D-026):
+`.oop-protocol/audit.jsonl`, una línea JSON por escritura y por operación de control (D-026, D-082):
 
 ```json
 { "opId": "3c2f41ce-...", "at": "2026-12-12T10:15:30Z", "op": "defineConcept",
@@ -110,8 +111,13 @@ El mensaje de la excepción no viaja al cliente (puede tener rutas del host): qu
 ```
 
 - `opId` identifica la **ejecución** (UUID), no la operación; `op` es el nombre de la operación (D-022).
-- `status` es `applied`, `rejected` o `error`; `rule` es la regla principal del rechazo (o `INTERNAL_ERROR`), nula si se aplicó.
+- `status` es `applied`, `ok` (un `validateSession` que cerró), `rejected` o `error`; `rule` es la regla principal del rechazo (o `INTERNAL_ERROR`), nula si no hubo rechazo.
 - `metrics` (solo con `status: "applied"`): las mismas métricas antes/después que la respuesta.
+- `signals` (solo si hubo): las violaciones que no bloquearon, como en la respuesta (D-082).
+- `touched` y `scope` (solo en un `validateSession` que cerró; `scope: "domain"` si validó todo el dominio) y `file` (solo en `escalate`): como en la respuesta.
+- La línea no guarda `session`: se deduce de la propia bitácora.
+- `validateSession`, `escalate` y los refactorings no disponibles también escriben su línea (también si rechazan); sus `timings` tienen una sola entrada, `control`.
+- La sesión (las clases tocadas desde el último `validateSession` exitoso) se reconstruye leyendo esta bitácora al arrancar; no tiene archivo propio (D-078).
 - `detail` (solo con `status: "error"`): clase y mensaje de la excepción.
 - Las consultas no escriben en la bitácora, ni cuando responden ni cuando rechazan (D-039).
 - La línea de una escritura aplicada es el último paso del commit atómico: si no se puede escribir, la escritura se deshace y la respuesta es `INTERNAL_ERROR`. Sus `timings` no incluyen `commit`.
@@ -139,6 +145,7 @@ Lista los conceptos del dominio, sus responsabilidades, colaboradores y mensajes
   - `extends`, `implements`: listas de tipos tal como se escriben;
   - `collaborators[{name, type}]`: campos de instancia y componentes de record;
   - `messages[{selector, arity, params, returns, static}]`: métodos públicos (en una interfaz, los no privados), en orden de declaración; en un record, antes, sus accesores implícitos (componentes sin accesor explícito).
+  - y `session`: `{"open": ..., "pending": N}`, cuántas clases tocadas faltan validar con `validateSession` (D-086).
 - **Rechazos típicos**: `INVALID_INPUT` (paquete mal formado o fuera del dominio, argumento no declarado).
 
 Solicitud: `{}`
@@ -339,10 +346,11 @@ Borra un método que nadie envía y que no implementa un mensaje de rol o supert
 
 ### Refactorings no disponibles
 
-Las cinco operaciones siguientes están declaradas pero responden `rejected` con `NOT_AVAILABLE_IN_PHASE`. No existe una vía alternativa de escritura.
+Las cinco operaciones siguientes están declaradas pero responden `rejected` con `NOT_AVAILABLE_IN_PHASE`. No existe una vía alternativa de escritura. Publican su esquema real y validan la entrada antes (la forma y cada nombre: `INVALID_INPUT` si falta un argumento obligatorio, sobra uno o un nombre no parsea); la evidencia trae cómo lograr el efecto con las operaciones disponibles (la tabla de abajo). No escriben código; el intento queda en la bitácora (D-081).
 
 ```json
 { "op": "moveMethod", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE",
+  "evidence": [ {"operation": "moveMethod", "alternative": "defineMessage en la clase destino ..."} ],
   "reason": "La operación moveMethod todavía no está disponible.",
   "required": "Usar una operación disponible; no existe una vía alternativa de escritura.", ... }
 ```
@@ -371,11 +379,11 @@ Reemplaza un campo código de tipo por un rol de estado. Entrada: `class`, `fiel
 
 | Operación no disponible | Cómo lograr el efecto hoy |
 |---|---|
-| `moveMethod` | `defineMessage` en la clase destino con el cuerpo adaptado a sus propios datos; cuando el original quede sin emisores, `removeMethod`. Si hay emisores que redirigir, `escalate`. |
-| `extractClass` | `defineConcept` (o `defineValueObject`) con la parte extraída; `addCollaborator` en la clase original hacia la nueva; reubicar comportamiento con `defineMessage` + `removeMethod`. Si queda estado que no se puede quitar, `escalate`. |
-| `replaceConditionalWithPolymorphism` | `defineRole` con el mensaje que varía; un concepto por caso (`defineConcept` + `addImplementor`); `generalizeCollaborator` del discriminador al rol; reemplazar el método condicional con `removeMethod` + `defineMessage`. |
+| `moveMethod` | `defineMessage` en la clase destino con el cuerpo adaptado a sus propios datos. Quitar el original o redirigir a sus emisores requiere `escalate` (`removeMethod`, planificada). |
+| `extractClass` | `defineConcept` (o `defineValueObject`) con la parte extraída; `addCollaborator` en la clase original hacia la nueva; el comportamiento nuevo, con `defineMessage`. Quitar campos o métodos de la clase original requiere `escalate` (`removeMethod`, planificada). |
+| `replaceConditionalWithPolymorphism` | Un concepto por caso con `defineConcept`, cada uno con su versión del mensaje que varía (`defineMessage`); el rol común y el reemplazo del condicional llegan con `defineRole`, `addImplementor`, `generalizeCollaborator` y `removeMethod` (planificadas). Mientras tanto, `escalate`. |
 | `replacePrimitiveWithObject` | `defineValueObject` con el primitivo como campo y operaciones reales; `addCollaborator` con el nuevo tipo. Quitar el campo primitivo original requiere `escalate`. |
-| `replaceTypeCodeWithState` | `defineRole` de estado; un concepto por estado con `addImplementor`; `addCollaborator` del rol en la clase. Quitar el código de tipo original requiere `escalate`. |
+| `replaceTypeCodeWithState` | Un concepto por estado con `defineConcept`, cada uno con el comportamiento de su estado (`defineMessage`); el rol de estado común llega con `defineRole` y `addImplementor` (planificadas). Quitar el código de tipo original requiere `escalate`. |
 
 ---
 
@@ -383,18 +391,31 @@ Reemplaza un campo código de tipo por un rol de estado. Entrada: `class`, `fiel
 
 ### validateSession
 
-Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin comportamiento, roles con menos de 2 implementadores (salvo puertos aprobados) o clases que no cumplen las reglas.
+Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin comportamiento, roles con menos de 2 implementadores (salvo puertos aprobados) o clases que no cumplen las reglas. Disponible desde la Fase 5 (D-078, D-079).
 
 - **Entrada**: ninguna (`{}`).
-- **Salida**: `ok` con `touched` (clases tocadas) y `session: "closed"`; o `rejected` con `PRECONDITION_FAILED` (`INCOMPLETE_CONCEPT`) o `SINGLE_IMPLEMENTOR_ROLE` en `violations`.
+- **Sesión desconocida** (una línea ilegible en la bitácora, D-085): evalúa todo el dominio; el cierre lleva `scope: "domain"` y desde ahí la sesión vuelve a conocerse.
+- **Qué evalúa**: sobre cada clase tocada desde el último cierre que sigue en el dominio, `PRECONDITION_FAILED/INCOMPLETE_CONCEPT` (un concepto sin ningún mensaje público de instancia; no se exige durante la sesión), todas las reglas del perfil y las reglas del dominio entero en lo que dicen de esas clases. `SINGLE_IMPLEMENTOR_ROLE` llega con la Fase 9.
+- **Salida**: `ok` con `touched` (clases calificadas validadas), `session: "closed"` y, si hay, `signals[]`; o `rejected` con todas las violaciones en `violations` (la sesión sigue abierta).
+- **Bitácora**: el cierre queda con su `touched`; la sesión sobrevive a un reinicio del servidor.
+
+```json
+{ "op": "validateSession", "status": "ok",
+  "touched": ["com.empresa.proyecto.domain.Cajero", "com.empresa.proyecto.domain.Dinero"], "session": "closed" }
+```
 
 ### escalate
 
 Pide revisión humana cuando el protocolo no alcanza. Registra la propuesta y no toca código.
 
 - **Entrada**: `reason` — string — obligatorio; `proposedChange` — string — obligatorio.
-- **Salida**: `applied` con otra forma: `file` (`.oop-protocol/escalations/<utc>-<opId>.json`, con `status: "pending"`) y `opId`.
-- **Rechazos típicos**: `INVALID_INPUT` (texto vacío, largo o con caracteres de control).
+- **Salida**: `applied` con otra forma: `file` (`.oop-protocol/escalations/<utc>-<opId>.json`, con `opId`, `at`, `status: "pending"`, `reason` y `proposedChange`) y `opId`, el mismo de la bitácora. Disponible desde la Fase 5 (D-080).
+- **Rechazos típicos**: `INVALID_INPUT` (texto en blanco, de más de 2000 caracteres, con caracteres de control —se admiten el salto de línea y la tabulación; `\r\n` se normaliza a `\n`— o con caracteres de formato o separadores de línea Unicode, como U+202E o U+2028).
+
+```json
+{ "op": "escalate", "status": "applied",
+  "file": ".oop-protocol/escalations/20261212T103000Z-3c2f41ce-....json", "opId": "3c2f41ce-..." }
+```
 
 ### requestApproval
 

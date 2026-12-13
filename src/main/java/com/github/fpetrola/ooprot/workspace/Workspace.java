@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.github.fpetrola.ooprot.audit.OperationJournal;
 import com.github.fpetrola.ooprot.config.ProtectedConfig;
 import com.github.fpetrola.ooprot.config.RuleSettings;
 import com.github.fpetrola.ooprot.parser.SnippetParser;
@@ -28,7 +29,8 @@ import com.github.fpetrola.ooprot.parser.SnippetParser;
 /**
  * El proyecto gobernado: su raíz, su configuración protegida y el paquete de dominio, que es la
  * única área que escribe el servidor. Entrega fotos del dominio y escribe conjuntos de cambios
- * validados. Las operaciones lo reciben como colaborador; nunca reciben una ruta para buscarlo.
+ * validados. Las operaciones lo reciben como colaborador; nunca reciben una ruta para buscarlo. Lleva la
+ * bitácora del proyecto y, con ella, la sesión de trabajo.
  *
  * <p>Una foto nunca lee el disco a mitad de un commit: las fotos toman la parte de lectura de un
  * {@link ReadWriteLock} y el commit la de escritura. Mientras está abierto, el workspace tiene
@@ -43,16 +45,20 @@ public final class Workspace implements AutoCloseable {
     private static final Pattern BACKUP = Pattern.compile("\\..+\\.[0-9a-f-]{36}\\.oop-bak");
 
     private static final String LOCK_FILE = "serve.lock";
+    private static final String JOURNAL_FILE = "audit.jsonl";
 
     private final Path root;
     private final ProtectedConfig config;
     private final FileLock processLock;
     private final ReadWriteLock diskLock = new ReentrantReadWriteLock(true);
+    private final OperationJournal journal;
 
+    /** Con el candado ya tomado: lee la bitácora (y reconstruye la sesión) sin que otro proceso la esté escribiendo. */
     private Workspace(Path root, ProtectedConfig config, FileLock processLock) {
         this.root = root;
         this.config = config;
         this.processLock = processLock;
+        this.journal = new OperationJournal(root.resolve(PROTOCOL_DIRECTORY).resolve(JOURNAL_FILE));
     }
 
     /**
@@ -77,7 +83,14 @@ public final class Workspace implements AutoCloseable {
             throw new IllegalArgumentException("El directorio " + PROTOCOL_DIRECTORY
                     + " es un enlace simbólico; el servidor no escribe la bitácora ni el candado a través de él");
         }
-        Workspace workspace = new Workspace(normalized, config, lockFor(normalized));
+        FileLock lock = lockFor(normalized);
+        Workspace workspace;
+        try {
+            workspace = new Workspace(normalized, config, lock);
+        } catch (RuntimeException e) {
+            closeQuietly(lock.channel());
+            throw e;
+        }
         try {
             workspace.sweepInterruptedWrites();
         } catch (RuntimeException e) {
@@ -175,6 +188,14 @@ public final class Workspace implements AutoCloseable {
         } finally {
             diskLock.writeLock().unlock();
         }
+    }
+
+    /**
+     * La bitácora del proyecto ({@code .oop-protocol/audit.jsonl}), una sola por workspace abierto, con la sesión
+     * de trabajo que se reconstruyó de ella al abrirlo (Fase 5).
+     */
+    public OperationJournal journal() {
+        return journal;
     }
 
     /** Un archivo del directorio {@code .oop-protocol/} del proyecto (bitácora, escalaciones...). */

@@ -712,6 +712,9 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Decisión**: un método no `void` es accesor si todo lo que devuelve proviene de un campo propio o es relleno neutro (literal o constante), con al menos un campo propio, sin importar las demás sentencias. `metrics.FieldProvenance` sigue alias locales (declarados, reasignados, `+=` fuera de bucles), ternarios, `switch`, `if`/`throw`, `try`/`finally`, `Supplier` locales, envoltorios (`Optional.of`, `List.of`, `Stream.of`, `Arrays.asList`, `Map.of`, `Objects.requireNonNull*`, `String.valueOf`, `Collections.unmodifiable*`, `copyOf`, `valueOf`), identidades neutras (`x + 0`, `x * 1`, `-(-x)`, `add(ZERO)`, `multiply(ONE)`, `negate().negate()`, `Math.max(x, x)`), vistas (`get`, `getFirst`, `orElseThrow`, `stream().toList()`, `entrySet`, `keySet`, `values`, `collect(toList())`, copias con `new ArrayList<>(campo)`), y `toString()`/`trim()`/`strip()`/`setScale`/`xxxValue`. Un valor elegido por un `if` dentro de un bucle es una búsqueda y no un getter; un parámetro no es relleno. Calcular un valor nuevo con el campo (`monto.multiply(cantidad)`, `catalogo.precioDe(libro)`, `cantidades.get(libro)`) es comportamiento. Se aplica a `ACCESSOR` (`defineMessage`, `defineConcept`, `defineValueObject`) y a las métricas (WOC, interfaz efectiva de `DATA_CLASS`, ATFD de los emisores).
 - **Desvíos**: el pedido era "algún valor que devuelve proviene de un campo propio"; se tomó "todos" (con relleno neutro), porque "alguno" convertía en getter a `return existe ? campo : otro.calcular()`. `catalogo != null ? catalogo : porDefecto` (con parámetro) queda abierto en E-072. La procedencia vive en `metrics` y no reusa `rules.body.MessageSend` porque `metrics` no puede depender de `rules` (`DependenciasEntrePaquetesTest`).
 - **Consecuencias**: lo fijan `AccesoresDisfrazadosTest` (71 casos), `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa` (48 formas de `s4.py`), `DefineMessageTest.calcularConElCampoNoEsUnGetter` y `DefineConceptTest.unaOrdenAnemicaConGettersPorAliasNoSePuedeGenerar` (`s6.py`). La calibración del corpus no cambió.
+- **Precisiones (Fase 5)**:
+  - **Getters privados**: `ACCESSOR` no mira la visibilidad; un getter privado (`private Catalogo catalogo() { return catalogo; }`) se rechaza igual. No aporta nada (la clase lee su propio campo) y es la pieza con la que se arma un getter público por delegación (`return caso27();`), que desde D-076 la procedencia sigue a través de los métodos propios. WOC y la interfaz efectiva de `DATA_CLASS` siguen contando solo los públicos.
+  - **La enumeración no cierra nunca**: cada forma que la procedencia reconoce es una entrada más de una lista; siempre va a haber otra identidad, otro envoltorio u otro contenedor que no está (E-073 ampliada, E-085). La detección por procedencia sube el costo de la evasión barata, no la vuelve imposible. La defensa de fondo es del lado del lector: que quien recibe el dato no pueda usarlo como dato (`LAW_OF_DEMETER`, `FEATURE_ENVY`, y las reglas de identidad y de forma procedural de las Fases 7 y 8).
 
 ## D-070 — Entradas de `addCollaborator` y de `defineValueObject` más estrictas (E-079, E-080)
 
@@ -722,7 +725,8 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   - `MUTABLE_VO_FIELD` decide por lista de permitidos sobre el tipo escrito: primitivos y envoltorios, `String`, `BigDecimal`, `BigInteger`, los inmutables de `java.time`, `UUID`, `Currency`, el propio value object y los value objects, records y enums del dominio. Un nombre calificado, un genérico (`Optional<String>`, `Iterable<String>`), un arreglo, `Object` o un concepto del dominio se rechazan.
   - Dos mensajes (u operaciones) con el mismo selector y aridad en un pedido son `INVALID_INPUT` (antes `COMPILE_FAILED`).
   - El campo agregado por `addCollaborator` (también un `internal`) queda con los demás campos, antes de los constructores.
-- **Consecuencias**: lo fijan `AddCollaboratorTest` y `DefineValueObjectTest`.
+  - (Fase 5) Un tipo permitido escrito con su nombre calificado (`java.math.BigDecimal`) sigue siendo `MUTABLE_VO_FIELD`, pero el mensaje y el `required` piden el nombre simple (`BigDecimal`), porque el servidor completa el import.
+- **Consecuencias**: lo fijan `AddCollaboratorTest` y `DefineValueObjectTest` (desde la Fase 5, también `unTipoInmutableConNombreCalificadoPideElNombreSimple`).
 
 ## D-071 — `TRIVIAL_PRIVATE_METHODS` pide revisión humana (provisoria)
 
@@ -748,7 +752,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 ## D-074 — La deuda anterior de una clase tocada ofrece `escalate`
 
 - **Fecha**: 2026-12-12 (Fase 4, revisión)
-- **Decisión**: cuando una escritura toca una clase que ya violaba una regla, la violación sigue bloqueando (D-051), pero se marca con `preexisting: true` en la evidencia y su `required` agrega `escalate` como salida si la deuda no se puede saldar con las operaciones del protocolo (`RuleVerdict.markingPreexistingFrom`).
+- **Decisión**: cuando una escritura toca una clase que ya violaba una regla, la violación sigue bloqueando (D-051), pero se marca con `preexisting: true` y su `required` agrega `escalate` como salida si la deuda no se puede saldar con las operaciones del protocolo (`RuleVerdict.markingPreexistingFrom`). Desde la Fase 5 (D-083), `preexisting` es una propiedad del hallazgo, no un elemento de `evidence[]`.
 - **Consecuencias**: lo fija `WritePipelineTest.laDeudaPreviaBloqueaEnLasAfectadasYSeToleraEnLasDependientesPorContrato`.
 
 ## D-075 — `this::metodo` sigue la procedencia de los métodos propios (E-069 reabierta)
@@ -756,3 +760,91 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Fecha**: 2026-12-12 (Fase 4, revisión)
 - **Decisión**: en `MessageSend.kindOfReferenceResult`, una referencia `this::metodo` vale lo peor de lo que devuelven los métodos propios con ese nombre (como el resultado de un mensaje a sí mismo, D-064). `Optional.of(carrito).map(this::suCatalogo).orElseThrow().precioDe(libro)` es `LAW_OF_DEMETER`.
 - **Consecuencias**: lo fija `LawOfDemeterTest.blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo`.
+
+## D-076 — Procedencia: valor por defecto, otra expresión del propio tipo e identidades (E-082 a E-084)
+
+- **Fecha**: 2026-12-12 (Fase 5, arrastre de la Fase 4)
+- **Contexto**: la segunda revisión de la Fase 4 (`rev/s20.py`, `rev/s21.py`) encontró getters que pasaban `ACCESSOR`: con un valor por defecto sobre el mismo campo, leyendo el campo por otra expresión del propio tipo, o pasando el campo por una lambda o un método propio identidad.
+- **Decisión** (`metrics.FieldProvenance`, `metrics.ValueOrigin`):
+  - **Valor por defecto** (E-082): la rama que solo corre si un valor del estado propio es null es relleno, sea lo que sea (una construcción, una constante o un parámetro): `f != null ? f : x`, `f == null ? x : f`, `Optional.ofNullable(f).orElse(x)` y `orElseGet(x)`, `Objects.requireNonNullElse(f, x)` y `requireNonNullElseGet(f, x)`, el `return` dentro de `if (f == null)`, en el `else` de `if (f != null)`, o después de un `if (f != null) { ...return...; }` sin `else` en el mismo bloque. Un getter con valor por defecto sigue siendo un getter. Cierra también la parte de E-072 con parámetro (`catalogo != null ? catalogo : porDefecto`).
+  - **Otra expresión del propio tipo** (E-083): la procedencia conoce "el propio objeto": `this`, un alias suyo (`Carrito yo = this`, `var yo = this`, un cast), un parámetro del propio tipo, una instancia nueva del propio tipo y el parámetro de una lambda aplicada sobre un contenedor del propio objeto (`Optional.of(this).map(yo -> yo.catalogo)`). Leer un campo de instancia a través de cualquiera de ellos es leer el estado propio. Devolver el propio objeto (`return this;`, `return copia;`) no es un getter.
+  - **Identidades** (E-084): `map` con una lambda identidad deja pasar el valor; `filter` con un predicado constante o sobre un contenedor armado con el estado propio también (devuelve ese estado o nada); un `map` que no es identidad vale lo que devuelve la lambda con cada elemento. Una lambda guardada en una variable local (`Function<X, X> f = c -> c; f.apply(campo)`, `Supplier`) vale lo que devuelve con sus parámetros ligados a los argumentos. Un método propio vale lo que devuelve con los argumentos de la llamada (`mismo(campo)` con `mismo(x) { return x; }`); todos los métodos propios con ese nombre y aridad cuentan, y una recursión es "otra cosa".
+  - `Collections.singletonList`, `singleton` y `singletonMap` son contenedores como `List.of` (cierra una forma de E-085).
+- **Desvíos**: el arrastre pedía "la construcción con solo literales o constantes cuando la otra rama es el campo"; se tomó "cualquier valor en la rama del null", porque la condición es la que dice que es un valor por defecto, no la forma del valor, y así también cae la variante con parámetro.
+- **Consecuencias**: lo fijan `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa` (24 formas nuevas), `DefineMessageTest.unMetodoPropioIdentidadNoBlanqueaElCampo`, `AccesoresDisfrazadosTest` (9 formas nuevas a nivel de métricas) y, de punta a punta, `DefineConceptTest.unaOrdenAnemicaConGettersPorDefectoYPorAliasDeThisNoSePuedeGenerar` (`s21.py`). `CalibracionConElCorpusTest` no cambió. Por el jar real, los 13 casos de E-082 a E-084 de `s20.py` que pasaban ahora se rechazan con `ACCESSOR`.
+
+## D-077 — Un elemento de una colección propia no es un accesor
+
+- **Fecha**: 2026-12-12 (Fase 5, arrastre de la Fase 4)
+- **Contexto**: `return ventas.getLast();` y `ventas.isEmpty() ? Dinero.CERO : ventas.getLast()` en `Cajero` (`rev/s21.py`) se rechazaban como `ACCESSOR`: "la última venta" es una pregunta al concepto, no la exposición de su estado.
+- **Decisión**: un elemento de una colección propia no es un accesor; la colección entera, una vista (`entrySet`, `keySet`, `values`, `stream().toList()`, `iterator()`) o una copia sí (E-074). La procedencia distingue el campo mismo de un contenedor armado con el campo: `ValueOrigin` cuenta cuántos contenedores envuelven al valor. Elegir un elemento (`getFirst`, `getLast`, `next`, `findFirst`, `findAny`, `peek`..., la variable de un `for`, o por lo que pide quien llama: `get(posicion)`, `get(libro)`) de un contenedor armado con el campo (`List.of(f).getFirst()`, `Optional.of(f).get()`) devuelve el campo; de un campo que es una colección, devuelve un elemento, que es otra cosa.
+- **Ajuste de la revisión de la Fase 5** (regresión encontrada con `rev/s30.py`): la elección por **índice o clave fija** (un literal o una constante: `importes.get(0)`, `get(PRIMERO)`, `tabla.get("total")`, `partes[1]`) sobre una colección, un mapa o un arreglo propio vuelve a ser un accesor. Con índices fijos la colección es un registro posicional y cada posición es un campo disfrazado (`subtotal()` = `get(0)`, `impuestos()` = `get(1)`): un DTO con otra forma. `ValueOrigin.picked()` deja el estado propio como está (o le saca un envoltorio, si es un contenedor armado en el método). `get()` sin argumentos, `orElseThrow`, `orElse` y `orElseGet` sacan el contenido de un `Optional`: sobre un campo opcional devuelven el campo.
+- **Alternativa descartada**: pasarlo a `human_review`. `ACCESSOR` es una precondición, no una regla; hacerla no bloqueante para un caso exigía un mecanismo de señales en las precondiciones, y el criterio estructural (elemento contra colección) es determinista.
+- **Consecuencias**: con el ajuste, `items.get(0)` (`AccesoresDisfrazadosTest`) y `primerLibro` (`libros.get(0)`, `DefineMessageTest.ningunGetterDisfrazadoPasa`) vuelven a fijarse como accesores. Los vecinos legítimos de `s21.py` (`getLast`, `getFirst`, `get(posicion)`, el `for`) están en `DefineMessageTest.unElementoDeUnaColeccionPropiaNoEsUnGetter`, y el caso de punta a punta de `s30.py` en `DefineConceptTest.unaOrdenQueUsaUnaListaComoRegistroPosicionalNoSePuedeGenerar`. Queda abierta la colección de un solo elemento leída con `getFirst`/`getLast` (E-087).
+
+## D-078 — Sesión reconstruida desde la bitácora
+
+- **Fecha**: 2026-12-12 (Fase 5)
+- **Decisión**: la sesión (`audit.Session`) son las clases tocadas desde el último `validateSession` exitoso, por nombre calificado. No tiene archivo propio: vive en memoria dentro de la bitácora del workspace (`OperationJournal`, una sola por `Workspace` abierto, que el pipeline y las operaciones de control comparten), se actualiza con cada línea que se agrega y se reconstruye leyendo `audit.jsonl` entero al abrir el workspace. Una escritura aplicada toca las clases de sus métricas antes y después (creadas, modificadas, borradas); un `validateSession` exitoso saca solo las clases de su `touched` (lo que se tocó mientras validaba sigue en la sesión, también al reconstruir). Los rechazos, las consultas, las escalaciones y los refactorings no disponibles no la cambian. Una línea ilegible (cortada por una caída) se saltea con un aviso en stderr.
+- **Alternativa descartada**: un archivo `.oop-protocol/session.json`. Sería una segunda fuente de verdad que podría contradecir a la bitácora.
+- **Consecuencias**: lo fijan `SessionTest` y `ValidateSessionTest` (reinicio con la sesión abierta y cerrada). La sesión sobrevive a un reinicio de `serve`.
+
+## D-079 — Qué valida `validateSession`
+
+- **Fecha**: 2026-12-12 (Fase 5)
+- **Decisión**: sobre cada clase de la sesión que sigue en el dominio, `validateSession` evalúa, en este orden, `INCOMPLETE_CONCEPT` (`rules.session.IncompleteConcept`: un concepto sin ningún mensaje público de instancia; no juzga value objects, roles, records ni enums), todas las reglas de clase y de cuerpo del perfil, y las reglas del dominio entero en lo que dicen de esas clases. Si alguna bloquea, responde `rejected` con todas las violaciones (también las que no bloquean) y la sesión sigue abierta. Si no, `ok` con `touched`, `session: "closed"` y, si hay, `signals[]` con las que no bloquean. La deuda de una clase tocada cuenta entera: tocarla obliga a dejarla bien (D-051). El código ya compiló al escribirse, así que un símbolo que el analizador no resuelve es `UNRESOLVED_TYPE/ANALYZER_LIMIT` (D-042). Un argumento cualquiera es `INVALID_INPUT` (no recibe ninguno).
+- **`INCOMPLETE_CONCEPT` no está en el perfil**: durante la sesión un concepto recién creado puede no tener mensajes todavía (`defineConcept` con `messages: []` y después `defineMessage`); solo se exige al cerrar.
+- **Fuera de alcance**: `SINGLE_IMPLEMENTOR_ROLE` (roles con menos de dos implementadores) llega con la Fase 9.
+- **Consecuencias**: lo fijan `ValidateSessionTest` e `IncompleteConceptTest`.
+
+## D-080 — `escalate`
+
+- **Fecha**: 2026-12-12 (Fase 5)
+- **Decisión**: `escalate` deja `.oop-protocol/escalations/<yyyyMMddTHHmmssZ>-<opId>.json` (`approval.EscalationBox`) con `opId`, `at`, `status: "pending"`, `reason` y `proposedChange`, escrito entero o nada (temporal, `fsync`, renombre atómico, `fsync` del directorio). Responde `applied` con otra forma (`outcome.Recorded`): `file` relativo al workspace y el `opId`, que es el mismo de su línea en la bitácora. Cada texto es obligatorio, no puede estar en blanco, tiene hasta 2000 caracteres y no admite caracteres de control salvo el salto de línea y la tabulación (una propuesta puede tener varios renglones); si no, `INVALID_INPUT` y no se crea ningún archivo. No toca código ni la sesión.
+- **Ajuste de la revisión de la Fase 5**: también se rechazan los caracteres de formato (`Character.getType == FORMAT`: dirección del texto como U+202E, ancho cero, U+FEFF, guion suave) y los separadores de línea y de párrafo de Unicode (U+2028, U+2029), que esconden o reordenan lo que lee el revisor humano; `\r\n` se normaliza a `\n` antes de validar (un `\r` suelto sigue siendo inválido). `escalate` no tiene tope de cantidad: una LLM puede escalar muchas veces seguidas (nota en E-080); cada escalación queda en la bitácora y el laboratorio de la Fase 6 lo mide.
+- **Consecuencias**: lo fija `EscalateTest`. Si la escalación se escribe pero la bitácora falla, el archivo queda y la respuesta es `INTERNAL_ERROR`; el humano igual lo ve.
+
+## D-081 — Los refactorings no disponibles validan su entrada y quedan en la bitácora
+
+- **Fecha**: 2026-12-12 (Fase 5)
+- **Decisión**: `moveMethod`, `extractClass`, `replaceConditionalWithPolymorphism`, `replacePrimitiveWithObject` y `replaceTypeCodeWithState` (`operation.refactoring.UnavailableOperation`) publican el esquema de `mcp2.md`, validan la forma de la entrada contra él y cada nombre con el `SnippetParser` (clases simples, selectores con aridad opcional, campos, la responsabilidad), y recién entonces responden `rejected` con `NOT_AVAILABLE_IN_PHASE`, el `reason` y el `required` del ejemplo de `mcp2.md` ("Usar una operación disponible; no existe una vía alternativa de escritura."). La forma de lograr el efecto con las operaciones disponibles (la tabla de OPERACIONES.md §7) viaja en la evidencia (`operation`, `alternative`). El intento queda en la bitácora: para el laboratorio, que la LLM busque un refactoring no disponible es una señal.
+- **Consecuencias**: lo fija `UnavailableOperationTest`.
+
+## D-082 — Las operaciones de control y las señales en la bitácora
+
+- **Fecha**: 2026-12-12 (Fase 5, incluye el arrastre de la Fase 4 sobre `signals[]`)
+- **Decisión**: `validateSession`, `escalate` y los refactorings no disponibles no pasan por el pipeline de escritura (no escriben código) pero agregan su línea a `audit.jsonl` con el mismo formato (`operation.JournaledOperation`), sea `ok`, `applied`, `rejected` o `error`; sus `timings` tienen una sola entrada, `control`. La línea agrega, si la respuesta los trae, `touched` (lo que cerró un `validateSession`, que es lo que lee la sesión), `file` (la escalación) y `signals` (las violaciones que no bloquearon en una escritura aplicada o en un `validateSession` que cerró). Las consultas siguen sin escribir en la bitácora (D-039).
+- **Consecuencias**: lo fijan `OperationJournalTest.lasSenalesDeUnaEscrituraAplicadaQuedanEnLaBitacora`, `EscalateTest`, `ValidateSessionTest` y `UnavailableOperationTest`.
+
+## D-083 — `preexisting` es una propiedad del hallazgo
+
+- **Fecha**: 2026-12-12 (Fase 5, arrastre de la Fase 4)
+- **Decisión**: la marca de deuda anterior de D-074 deja de ser un segundo elemento de `evidence[]` (`{"preexisting": true}`) y pasa a ser una propiedad del hallazgo: `preexisting: true` en el elemento de `violations[]` y, si es la principal, en la respuesta `rejected`. Se omite cuando es falsa. La evidencia queda solo con datos del AST.
+- **Consecuencias**: lo fija `WritePipelineTest.laDeudaPreviaBloqueaEnLasAfectadasYSeToleraEnLasDependientesPorContrato`.
+
+## D-084 — Qué cuenta como "documentada" una operación
+
+- **Fecha**: 2026-12-12 (Fase 5)
+- **Contexto**: `OPERACIONES.md` documenta también operaciones de fases futuras (`defineRole`, `requestApproval`...), así que "toda sección tiene su operación registrada" no se puede pedir literal.
+- **Decisión**: `CatalogoDocumentadoTest` exige que toda operación del catálogo de producción tenga su fila en el índice y su sección (`###` o `####`), que toda fila del índice tenga sección, que toda operación que el índice da por disponible (su columna "Disponible desde" no dice "planificada" ni "opcional") esté registrada, y que cada refactoring no disponible tenga su fila en la tabla "Cómo lograr el efecto con las operaciones disponibles".
+- **Consecuencias**: marcar una operación como disponible en el índice sin registrarla, o registrarla sin documentarla, rompe el build.
+
+## D-085 — La sesión falla cerrado ante una bitácora ilegible (E-089)
+
+- **Fecha**: 2026-12-12 (revisión de la Fase 5)
+- **Contexto**: la sesión se reconstruye leyendo `audit.jsonl` (D-078). Con una línea ilegible (cortada por una caída o editada a mano) que se salteaba, las clases que tocó esa escritura salían de la sesión y `validateSession` daba ok sin evaluar, por ejemplo, un concepto vacío (`rev/s33.py`, `w31`).
+- **Decisión**: si al reconstruir hay alguna línea ilegible, la sesión queda **desconocida** (`Session.isKnown()` falso); lo que sí se lee se sigue acumulando. Con la sesión desconocida, `validateSession` evalúa todo el dominio (y lo que la sesión conoce, también las clases borradas) y, si cierra, responde y deja en la bitácora `scope: "domain"`. Ese cierre es el punto de corte: al reconstruir, una línea `validateSession` con `status: "ok"` y `scope: "domain"` vuelve a hacer conocida la sesión. Un cierre parcial (sin `scope`) no alcanza: pudo no incluir lo que tocó la línea perdida.
+- **Consecuencias**: lo fijan `SessionTest.unaLineaIlegibleDejaLaSesionDesconocida`, `unCierreParcialNoVuelveAConocerLaSesion`, `unCierreDeTodoElDominioEsElPuntoDeCorte` y `ValidateSessionTest.conUnaLineaIlegibleEnLaBitacoraValidaTodoElDominio`. Validar todo el dominio puede exigir saldar deuda de clases que nadie tocó; es el precio de fallar cerrado y solo pasa con una bitácora dañada.
+
+## D-086 — La sesión es visible (E-088)
+
+- **Fecha**: 2026-12-12 (revisión de la Fase 5)
+- **Decisión**: `describeModel` y cada respuesta `applied` traen `session: {"open": ..., "pending": N}`: si hay algo que validar y cuántas clases tocadas faltan pasar por `validateSession`; con la sesión desconocida (D-085), además `known: false` y `open: true`. Las `instructions` del servidor lo mencionan. La sesión no bloquea nada: no llamar nunca a `validateSession` (E-088) sigue siendo posible, pero ahora la LLM lo ve en cada escritura y el laboratorio de la Fase 6 lo mide.
+- **Consecuencias**: lo fijan `SessionTest.elEstadoDiceSiLaSesionEstaAbiertaYCuantasClasesFaltanValidar`, `DescribeModelTest.informaElEstadoDeLaSesion` y `DefineConceptTest.unaEscrituraAplicadaInformaLaSesionAbierta`. La línea de la bitácora no guarda `session` (se deduce de la propia bitácora).
+
+## D-087 — Los textos solo mandan a operaciones registradas
+
+- **Fecha**: 2026-12-12 (revisión de la Fase 5)
+- **Contexto**: varios `alternative`, `required` y una sugerencia nombraban `removeMethod`, `defineRole`, `addImplementor`, `generalizeCollaborator` y `exposeForBoundary`, que no existen en el MVP: la LLM las buscaba.
+- **Decisión**: un texto del servidor que nombra una operación documentada en OPERACIONES.md que el catálogo de producción no registra la sigue con "(planificada)", y la salida que propone para hoy usa operaciones registradas o `escalate`. Una sugerencia (`suggesting(operación, ...)`) nombra siempre una operación registrada; la de `NAMING/INTERFACE_PREFIX` pasa de `defineRole` a `escalate`. Los refactorings no disponibles cuentan como registrados (responden y validan su entrada).
+- **Consecuencias**: lo fija `TextosConOperacionesRegistradasTest`, que recorre los literales de `src/main/java` (también concatenados con `+` y los bloques de texto). Registrar una operación hace innecesaria la marca; documentar una nueva como planificada obliga a marcarla.

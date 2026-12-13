@@ -81,7 +81,7 @@ public final class Accessor {
 
     /** Los campos de los que sale lo que devuelve, por procedencia y no por forma (D-069). */
     private Set<String> returned(NodeList<Statement> statements, Set<String> fields) {
-        return new FieldProvenance(method, fields).returnedFields();
+        return new FieldProvenance(method, fields, owner).returnedFields();
     }
 
     private static Optional<Expression> returnedValue(Statement statement) {

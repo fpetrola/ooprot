@@ -426,7 +426,9 @@ class WritePipelineTest {
             assertThat(cambiaContratoDeCajero.exito()).as(cambiaContratoDeCajero.campos().toString()).isTrue();
             assertThat(tocaCarrito.campos()).containsEntry("status", "rejected").containsEntry("rule", "LAW_OF_DEMETER");
             assertThat(String.valueOf(tocaCarrito.campos().get("required"))).contains("escalate");
-            assertThat(tocaCarrito.campos().get("evidence").toString()).contains("preexisting=true");
+            assertThat(tocaCarrito.campos().get("evidence").toString()).doesNotContain("preexisting");
+            assertThat(tocaCarrito.campos()).containsEntry("preexisting", true);
+            assertThat(tocaCarrito.lista("violations").getFirst()).containsEntry("preexisting", true);
         }
     }
 

@@ -119,6 +119,22 @@ class DefineValueObjectTest {
         assertThat(respuesta.lista("violations").getFirst()).as(tipo).containsEntry("subcode", "MUTABLE_VO_FIELD");
     }
 
+    /** Un tipo inmutable escrito con su nombre calificado se rechaza, pero el mensaje pide el nombre simple (Fase 5). */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"java.math.BigDecimal", "java.time.LocalDate"})
+    void unTipoInmutableConNombreCalificadoPideElNombreSimple(String tipo) {
+        String simple = tipo.substring(tipo.lastIndexOf('.') + 1);
+
+        Respuesta respuesta = escritor.ejecutar(new DefineValueObject(), Map.of("name", "Valor",
+                "fields", List.of(Map.of("name", "dato", "type", tipo)), "invariants", List.of(),
+                "operations", List.of(Map.of("selector", "esIgualA", "params", List.of(Map.of("name", "otro", "type", "Valor")),
+                        "returnType", "int", "body", "return otro.hashCode() * 31 + 7;"))));
+
+        assertThat(respuesta.lista("violations").getFirst()).containsEntry("subcode", "MUTABLE_VO_FIELD");
+        assertThat(respuesta.campos().get("reason").toString()).contains("nombre simple").contains("'" + simple + "'");
+        assertThat(respuesta.campos().get("required").toString()).contains(simple);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"int", "Integer", "String", "BigDecimal", "BigInteger",
         "LocalDate", "Instant", "Moneda", "Unidad"})

@@ -136,7 +136,8 @@ class DescribeModelTest {
     void unWorkspaceSinDominioRespondeSinClases(@TempDir Path vacio) {
         try (Workspace sinDominio = Workspace.at(vacio)) {
             assertThat(Respuesta.de(operacion.execute(sinDominio, new OperationRequest(Map.of()))).campos())
-                    .isEqualTo(Map.of("op", "describeModel", "status", "ok", "classes", List.of()));
+                    .isEqualTo(Map.of("op", "describeModel", "status", "ok", "classes", List.of(),
+                            "session", Map.of("open", false, "pending", 0)));
         }
     }
 
@@ -148,6 +149,20 @@ class DescribeModelTest {
         describir(Map.of("package", "fuera.del.dominio"));
 
         assertThat(ArbolDeArchivos.de(raiz)).isEqualTo(antes);
+    }
+
+    /** E-088 (D-086): el modelo dice si hay clases tocadas que todavía no pasaron por validateSession. */
+    @Test
+    void informaElEstadoDeLaSesion() {
+        Map<String, Object> sinTocar = describir(Map.of()).campos();
+        workspace.journal().append(new com.github.fpetrola.ooprot.audit.JournalEntry(java.util.UUID.randomUUID(),
+                java.time.Instant.now(), Map.of(), new com.github.fpetrola.ooprot.outcome.Applied(
+                        new OperationId("defineMessage"), List.of(), Map.of(),
+                        Map.of("com.empresa.proyecto.domain.Cajero", Map.of()), com.github.fpetrola.ooprot.outcome.Timings.none()),
+                com.github.fpetrola.ooprot.outcome.Timings.none()));
+
+        assertThat(sinTocar).containsEntry("session", Map.of("open", false, "pending", 0));
+        assertThat(describir(Map.of()).campos()).containsEntry("session", Map.of("open", true, "pending", 1));
     }
 
     private Respuesta describir(Map<String, Object> argumentos) {

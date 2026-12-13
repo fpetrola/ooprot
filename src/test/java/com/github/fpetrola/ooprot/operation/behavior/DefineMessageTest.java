@@ -140,13 +140,40 @@ class DefineMessageTest {
             "Cantidad|int||return Math.max(unidades, unidades);",
             "Cantidad|Integer||return Integer.valueOf(unidades);",
             "Cantidad|int||return unidades / 1;",
-            "Cantidad|int||int u = 0;\nu += unidades;\nreturn u;"
+            "Cantidad|int||int u = 0;\nu += unidades;\nreturn u;",
+            // E-082 (D-076): la alternativa de un chequeo de null sobre el mismo campo es relleno
+            "Carrito|Catalogo||return catalogo != null ? catalogo : new Catalogo();",
+            "Carrito|Catalogo||return catalogo == null ? new Catalogo() : catalogo;",
+            "Carrito|Catalogo||return null != catalogo ? catalogo : new Catalogo();",
+            "Carrito|Catalogo||return Optional.ofNullable(catalogo).orElseGet(Catalogo::new);",
+            "Carrito|Catalogo||return Optional.ofNullable(catalogo).orElse(new Catalogo());",
+            "Carrito|Catalogo||return Objects.requireNonNullElse(catalogo, new Catalogo());",
+            "Carrito|Catalogo||return Objects.requireNonNullElseGet(catalogo, Catalogo::new);",
+            "Carrito|Catalogo||if (catalogo == null) {\n    return new Catalogo();\n}\nreturn catalogo;",
+            "Carrito|Catalogo||if (catalogo != null) {\n    return catalogo;\n}\nreturn new Catalogo();",
+            "Carrito|Catalogo|porDefecto:Catalogo|return catalogo != null ? catalogo : porDefecto;",
+            "Dinero|BigDecimal||return monto != null ? monto : new BigDecimal(0);",
+            // E-083 (D-076): el campo leído a través de otra expresión del propio tipo
+            "Carrito|Catalogo||Carrito yo = this;\nreturn yo.catalogo;",
+            "Carrito|Catalogo||var yo = this;\nreturn yo.catalogo;",
+            "Carrito|Catalogo|otro:Carrito|return otro.catalogo;",
+            "Carrito|Catalogo||return new Carrito(catalogo).catalogo;",
+            "Carrito|Catalogo||return Optional.of(this).map(yo -> yo.catalogo).get();",
+            "Carrito|Catalogo||return ((Carrito) this).catalogo;",
+            // E-084 (D-076): lambdas identidad o constantes
+            "Carrito|Catalogo||return Optional.of(catalogo).map(c -> c).get();",
+            "Carrito|Catalogo||return Optional.of(catalogo).filter(c -> true).get();",
+            "Carrito|Catalogo||return Stream.of(catalogo).map(c -> c).findFirst().orElseThrow();",
+            "Carrito|Catalogo||return Stream.of(catalogo).filter(c -> true).findFirst().orElseThrow();",
+            "Carrito|Catalogo||Function<Catalogo, Catalogo> f = c -> c;\nreturn f.apply(catalogo);",
+            "Carrito|Catalogo||UnaryOperator<Catalogo> f = c -> {\n    return c;\n};\nreturn f.apply(catalogo);",
+            "Carrito|List<Cantidad>||return cantidades.values().stream().map(c -> c).toList();"
     })
     void ningunaFormaDeGetterPorProcedenciaPasa(String caso, @TempDir Path otraRaiz) {
         String[] partes = caso.split("\\|", -1);
         try (Workspace modelado = Workspace.at(new Dominios(otraRaiz).con("tuslibros-modelado"))) {
             Respuesta respuesta = new Escritor(otraRaiz, modelado).ejecutar(new DefineMessage(), Map.of("class", partes[0],
-                    "selector", "actual", "params", List.of(), "returnType", partes[1], "body", partes[3],
+                    "selector", "actual", "params", parametros(partes[2]), "returnType", partes[1], "body", partes[3],
                     "visibility", "public"));
 
             assertThat(respuesta.campos()).as(caso).containsEntry("status", "rejected");
@@ -179,6 +206,67 @@ class DefineMessageTest {
 
             assertThat(respuesta.campos()).as(caso + " " + respuesta.campos()).containsEntry("status", "applied");
         }
+    }
+
+    /**
+     * Un método propio identidad blanquea el campo (E-084, D-076): su resultado sale de lo que recibe, así que
+     * {@code mismo(catalogo)} vale lo que vale {@code catalogo}. El método identidad en sí no es un getter.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"return mismo(catalogo);", "return this.mismo(catalogo);", "Carrito yo = this;\nreturn yo.mismo(catalogo);"})
+    void unMetodoPropioIdentidadNoBlanqueaElCampo(String cuerpo, @TempDir Path otraRaiz) {
+        try (Workspace modelado = Workspace.at(new Dominios(otraRaiz).con("tuslibros-modelado"))) {
+            Escritor otro = new Escritor(otraRaiz, modelado);
+            Respuesta identidad = otro.ejecutar(new DefineMessage(), Map.of("class", "Carrito", "selector", "mismo",
+                    "params", List.of(Map.of("name", "valor", "type", "Catalogo")), "returnType", "Catalogo",
+                    "body", "return valor;", "visibility", "private"));
+
+            Respuesta getter = otro.ejecutar(new DefineMessage(), Map.of("class", "Carrito", "selector", "actual",
+                    "params", List.of(), "returnType", "Catalogo", "body", cuerpo, "visibility", "public"));
+
+            assertThat(identidad.campos()).as(identidad.campos().toString()).containsEntry("status", "applied");
+            assertThat(getter.campos()).as(cuerpo).containsEntry("status", "rejected");
+            assertThat(getter.lista("violations").getFirst()).as(cuerpo).containsEntry("subcode", "ACCESSOR");
+        }
+    }
+
+    /**
+     * Un elemento de una colección propia no es un getter (D-077): {@code ventas.getLast()} es "la última venta",
+     * una pregunta al concepto, y {@code ventas.get(posicion)} elige por lo que pide quien llama. La elección por
+     * índice o clave fija sí es un getter (la colección como registro posicional, E-087), y la colección entera,
+     * una vista o una copia también (E-074). Y los
+     * vecinos de E-083 que no devuelven un campo: el propio objeto, otro del mismo tipo, una copia armada.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Cajero|Dinero||return ventas.getLast();",
+            "Cajero|Dinero||return ventas.getFirst();",
+            "Cajero|Dinero||return ventas.isEmpty() ? Dinero.CERO : ventas.getLast();",
+            "Cajero|Dinero|posicion:int|return ventas.get(posicion);",
+            "Cajero|Dinero||return ventas.stream().toList().getFirst();",
+            "Cajero|Dinero||return ventas.iterator().next();",
+            "Cajero|Dinero||return ventas.stream().findFirst().orElseThrow();",
+            "Cajero|Dinero||for (Dinero venta : ventas) {\n    return venta;\n}\nreturn Dinero.CERO;",
+            "Dinero|Dinero|otro:Dinero|return monto.compareTo(otro.monto) >= 0 ? this : otro;",
+            "Dinero|boolean|otro:Dinero|return monto.compareTo(otro.monto) > 0;",
+            "Carrito|Carrito||Carrito copia = new Carrito(catalogo);\ncopia.cantidades.putAll(cantidades);\nreturn copia;",
+            "Cantidad|Cantidad||return this;"
+    })
+    void unElementoDeUnaColeccionPropiaNoEsUnGetter(String caso, @TempDir Path otraRaiz) {
+        String[] partes = caso.split("\\|", -1);
+        try (Workspace modelado = Workspace.at(new Dominios(otraRaiz).con("tuslibros-modelado"))) {
+            Respuesta respuesta = new Escritor(otraRaiz, modelado).ejecutar(new DefineMessage(), Map.of("class", partes[0],
+                    "selector", "consulta", "params", parametros(partes[2]), "returnType", partes[1], "body", partes[3],
+                    "visibility", "public"));
+
+            assertThat(respuesta.campos()).as(caso + " " + respuesta.campos()).containsEntry("status", "applied");
+        }
+    }
+
+    /** {@code nombre:Tipo} es un parámetro; vacío, ninguno. */
+    private static List<Object> parametros(String parametro) {
+        return parametro.isEmpty() ? List.of() : List.of(Map.of("name", parametro.substring(0, parametro.indexOf(':')),
+                "type", parametro.substring(parametro.indexOf(':') + 1)));
     }
 
     @Test

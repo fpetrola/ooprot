@@ -1,5 +1,6 @@
 package com.github.fpetrola.ooprot.operation;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.github.fpetrola.ooprot.outcome.Ok;
@@ -45,7 +46,12 @@ public abstract class QueryOperation<I> implements Operation {
         try {
             parameters.validate(request);
             I intent = parse(request, workspace.snippetParser());
-            return new Ok(name, answer(intent, workspace.snapshot()));
+            Map<String, Object> answer = answer(intent, workspace.snapshot());
+            if (reportsSession()) {
+                answer = new LinkedHashMap<>(answer);
+                answer.put("session", workspace.journal().session().status());
+            }
+            return new Ok(name, answer);
         } catch (RejectedException e) {
             return e.outcomeFor(name);
         }
@@ -56,4 +62,9 @@ public abstract class QueryOperation<I> implements Operation {
 
     /** Los campos propios de la respuesta {@code ok}. Para rechazar, lanza {@link RejectedException}. */
     protected abstract Map<String, Object> answer(I intent, DomainSnapshot snapshot);
+
+    /** Si la respuesta agrega el estado de la sesión ({@code session}, D-086). */
+    protected boolean reportsSession() {
+        return false;
+    }
 }

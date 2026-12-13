@@ -93,6 +93,10 @@ final class ValueObjectBlueprint {
      */
     Optional<Rejection> verifyImmutability(DomainSnapshot snapshot) {
         for (FieldBlueprint field : fields) {
+            String simpleName = field.typeName().substring(field.typeName().lastIndexOf('.') + 1);
+            if (field.typeName().contains(".") && isImmutable(simpleName, snapshot)) {
+                return Optional.of(qualifiedField(field.name().toString(), field.typeName(), simpleName));
+            }
             if (!isImmutable(field.typeName(), snapshot)) {
                 return Optional.of(mutableField(field.name().toString(), "es de tipo " + field.typeName()
                         + ", que no es un tipo inmutable conocido (primitivo, String, BigDecimal, java.time, value object o"
@@ -129,6 +133,20 @@ final class ValueObjectBlueprint {
                         + " para la colección) y que cada operación devuelva un valor nuevo (new " + target.name()
                         + "(...)).")
                 .notValid("Declarar el campo como no final.", "Modelarlo como concepto para poder mutarlo.");
+    }
+
+    /**
+     * Un tipo inmutable escrito con su nombre calificado: la lista de permitidos mira el tipo escrito (E-080), así
+     * que se rechaza, pero el mensaje pide el nombre simple (el servidor completa el import).
+     */
+    private Rejection qualifiedField(String field, String typeName, String simpleName) {
+        return Rejection.of(RuleId.PRECONDITION_FAILED, "El campo '" + field + "' de " + target.name() + " es de tipo "
+                        + typeName + ": escribir el tipo con su nombre simple, '" + simpleName
+                        + "' (el servidor agrega el import).")
+                .withSubcode("MUTABLE_VO_FIELD")
+                .withEvidence(Map.of("class", target.name().toString(), "field", field, "type", typeName))
+                .requiring("Reenviar defineValueObject con el campo '" + field + "' de tipo " + simpleName + ".")
+                .notValid("Usar el nombre calificado del tipo.");
     }
 
     private static Optional<String> assignedField(MethodDeclaration method, Set<String> fields) {

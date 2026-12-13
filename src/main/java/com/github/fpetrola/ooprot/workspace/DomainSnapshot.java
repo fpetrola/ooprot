@@ -156,6 +156,11 @@ public final class DomainSnapshot {
         return Collections.unmodifiableMap(inspected);
     }
 
+    /** Los nombres calificados de los tipos principales del dominio, en orden alfabético. */
+    public List<String> qualifiedNames() {
+        return types.values().stream().map(DomainType::qualifiedName).flatMap(Optional::stream).sorted().distinct().toList();
+    }
+
     /** Lo que responde el inspector sobre las clases de esta foto con esos nombres calificados. */
     public <T> Map<String, T> inspectQualified(Collection<String> qualifiedNames, TypeInspector<T> inspector) {
         Map<String, T> inspected = new LinkedHashMap<>();

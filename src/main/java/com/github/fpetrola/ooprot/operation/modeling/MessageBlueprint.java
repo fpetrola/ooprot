@@ -156,7 +156,8 @@ public final class MessageBlueprint {
                 .withEvidence(java.util.Map.of("class", owner.getNameAsString(), "member", selector.toString(),
                         "accessor", kind))
                 .requiring("Pedirle al objeto que haga el trabajo con su estado (defineMessage con el comportamiento"
-                        + " que necesita quien iba a leer el dato); en la frontera, exposeForBoundary.")
+                        + " que necesita quien iba a leer el dato); si el dato tiene que salir por la frontera, escalate"
+                        + " (exposeForBoundary (planificada)).")
                 .notValid("Devolver el campo envuelto (copia, Optional, cast, variable intermedia).",
                         "Renombrar el accesor para que no empiece con get o set."));
     }

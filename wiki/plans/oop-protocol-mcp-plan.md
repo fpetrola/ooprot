@@ -560,6 +560,11 @@ A partir de la Fase 6 corre en forma permanente el **ciclo de endurecimiento** (
 - Crea: `T/evasiones/EvasionesBloqueadasTest.java`, `T/evasiones/LeaksAbiertosTest.java` (grupo `leak-abierto`), `T/evasiones/CasosLegitimosTest.java`, `T/evasiones/CatalogoDeEvasionesTest.java`
 - Crea: `src/test/resources/escenarios/evasiones/E-xxx-*/` y `src/test/resources/escenarios/legitimos/L-xxx-*/`
 
+**Tareas de arrastre de la Fase 5** (verificación final, 2026-12-12)
+
+- Unificar el criterio de vistas en `ValueOrigin`/`FieldProvenance`: es vista entera lo que no puede descartar elementos (`sorted`, `reversed`, `skip(0)`, `limit(size())`/`MAX_VALUE`, `subList(0, size())`); no es vista lo que recorta con un límite real o un parámetro. Corrige el falso positivo de `subList(0, 3)` y cierra E-074 con `limit`/`skip`. Ajustar el `reason` cuando la vista está ordenada.
+- Medir en el laboratorio E-088 (agente que nunca llama a `validateSession`) y E-086 (mensaje trivial para pasar INCOMPLETE_CONCEPT).
+
 **Tests primero**
 
 1. `ScenarioRunner` (ya existe desde la Fase 1) rejuega un escenario escrito a mano a partir de una bitácora de ejemplo.

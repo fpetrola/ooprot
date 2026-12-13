@@ -145,7 +145,7 @@ class ServidorPorStdioTest {
             JsonNode respuesta = pedir(3, "tools/call", Map.of("name", "describeModel", "arguments", Map.of()));
 
             JsonNode resultado = respuesta.path("result");
-            JsonNode esperado = json.readTree("{\"op\":\"describeModel\",\"status\":\"ok\",\"classes\":[]}");
+            JsonNode esperado = json.readTree("{\"op\":\"describeModel\",\"status\":\"ok\",\"classes\":[],\"session\":{\"open\":false,\"pending\":0}}");
             assertThat(resultado.path("isError").asBoolean()).isFalse();
             assertThat(resultado.path("structuredContent")).isEqualTo(esperado);
             assertThat(json.readTree(resultado.path("content").get(0).path("text").asString())).isEqualTo(esperado);

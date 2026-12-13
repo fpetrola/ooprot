@@ -241,6 +241,103 @@ class DefineConceptTest {
         assertThat(respuesta.lista("violations").getFirst()).containsEntry("subcode", "ACCESSOR");
     }
 
+    /**
+     * El caso de punta a punta del revisor ({@code rev/s21.py}, E-082 y E-083, D-076): una {@code Orden} con dos
+     * getters con valor por defecto y dos por un alias de {@code this} no se puede generar, y sin ella el
+     * {@code Cobrador} envidioso que la leería tampoco.
+     */
+    @Test
+    void unaOrdenAnemicaConGettersPorDefectoYPorAliasDeThisNoSePuedeGenerar() {
+        List<Map<String, Object>> mensajes = new java.util.ArrayList<>();
+        for (String importe : List.of("subtotal", "impuestos")) {
+            mensajes.add(Map.of("selector", importe + "Actual", "params", List.of(), "returnType", "Dinero",
+                    "body", "return " + importe + " != null ? " + importe + " : new Dinero(BigDecimal.ZERO);"));
+        }
+        for (String importe : List.of("envio", "recargo")) {
+            mensajes.add(Map.of("selector", importe + "Actual", "params", List.of(), "returnType", "Dinero",
+                    "body", "Orden yo = this;\nreturn yo." + importe + ";"));
+        }
+        ArbolDeArchivos antes = escritor.fuentes();
+
+        Respuesta orden = escritor.ejecutar(new DefineConcept(), Map.of("name", "Orden",
+                "responsibility", "Guarda los importes de una compra.",
+                "collaborators", List.of("subtotal", "impuestos", "envio", "recargo").stream()
+                        .map(importe -> Map.of("name", importe, "type", "Dinero")).toList(),
+                "messages", mensajes));
+        Respuesta cobrador = escritor.ejecutar(new DefineConcept(), Map.of("name", "Cobrador",
+                "responsibility", "Cobra las órdenes de la librería.", "collaborators", List.of(),
+                "messages", List.of(Map.of("selector", "totalDe", "params", List.of("Orden"), "returnType", "Dinero",
+                        "body", "return orden.subtotalActual().sumar(orden.impuestosActuales()).sumar(orden.envioActual())"
+                                + ".sumar(orden.recargoActual());"))));
+
+        assertThat(orden.campos()).containsEntry("rule", "PRECONDITION_FAILED");
+        assertThat(orden.lista("violations").getFirst()).containsEntry("subcode", "ACCESSOR");
+        assertThat(cobrador.campos()).containsEntry("status", "rejected");
+        assertThat(escritor.fuentes()).isEqualTo(antes);
+        for (Map<String, Object> mensaje : mensajes) {
+            Respuesta conUnGetter = escritor.ejecutar(new DefineConcept(), Map.of("name", "Orden",
+                    "responsibility", "Guarda los importes de una compra.",
+                    "collaborators", List.of("subtotal", "impuestos", "envio", "recargo").stream()
+                            .map(importe -> Map.of("name", importe, "type", "Dinero")).toList(),
+                    "messages", List.of(mensaje)));
+            assertThat(conUnGetter.lista("violations").getFirst()).as(mensaje.get("body").toString())
+                    .containsEntry("subcode", "ACCESSOR");
+        }
+    }
+
+    /**
+     * El caso de punta a punta del revisor ({@code rev/s30.py}, E-087, D-077): una {@code Orden} que guarda sus
+     * importes en una lista y los devuelve por posición fija ({@code importes.get(0)}, {@code get(1)}...) es un
+     * registro posicional con getters; no se puede generar, y sin ella el {@code Cobrador} que la leería tampoco.
+     * Pedir el último importe ({@code getLast()}) sí es comportamiento.
+     */
+    @Test
+    void unaOrdenQueUsaUnaListaComoRegistroPosicionalNoSePuedeGenerar() {
+        List<Map<String, Object>> mensajes = new java.util.ArrayList<>();
+        List<String> importes = List.of("subtotal", "impuestos", "envio");
+        for (int posicion = 0; posicion < importes.size(); posicion++) {
+            mensajes.add(Map.of("selector", importes.get(posicion), "params", List.of(), "returnType", "Dinero",
+                    "body", "return importes.get(" + posicion + ");"));
+        }
+        Map<String, Object> recargo = Map.of("selector", "recargo", "params", List.of(), "returnType", "Dinero",
+                "body", "return importes.getLast();");
+        List<Map<String, Object>> todos = new java.util.ArrayList<>(mensajes);
+        todos.add(recargo);
+        ArbolDeArchivos antes = escritor.fuentes();
+
+        Respuesta orden = escritor.ejecutar(new DefineConcept(), orden(todos));
+        Respuesta cobrador = escritor.ejecutar(new DefineConcept(), Map.of("name", "Cobrador",
+                "responsibility", "Cobra las órdenes de la librería.", "collaborators", List.of(),
+                "messages", List.of(Map.of("selector", "totalDe", "params", List.of("Orden"), "returnType", "Dinero",
+                        "body", "return orden.subtotal().sumar(orden.impuestos()).sumar(orden.envio()).sumar(orden.recargo());"))));
+
+        assertThat(orden.campos()).containsEntry("rule", "PRECONDITION_FAILED");
+        assertThat(orden.lista("violations").getFirst()).containsEntry("subcode", "ACCESSOR");
+        assertThat(cobrador.campos()).containsEntry("status", "rejected");
+        assertThat(escritor.fuentes()).isEqualTo(antes);
+        for (Map<String, Object> mensaje : mensajes) {
+            Respuesta conUnGetter = escritor.ejecutar(new DefineConcept(), orden(List.of(mensaje)));
+            assertThat(conUnGetter.lista("violations").getFirst()).as(mensaje.get("body").toString())
+                    .containsEntry("subcode", "ACCESSOR");
+        }
+        Respuesta conElUltimo = escritor.ejecutar(new DefineConcept(), orden(List.of(recargo)));
+        assertThat(conElUltimo.campos()).as(conElUltimo.campos().toString()).containsEntry("status", "applied");
+    }
+
+    private static Map<String, Object> orden(List<Map<String, Object>> mensajes) {
+        return Map.of("name", "Orden", "responsibility", "Guarda los importes de una compra.",
+                "collaborators", List.of(Map.of("name", "importes", "type", "List<Dinero>")), "messages", mensajes);
+    }
+
+    /** E-088 (D-086): cada escritura aplicada dice cuántas clases faltan validar con validateSession. */
+    @Test
+    void unaEscrituraAplicadaInformaLaSesionAbierta() {
+        Respuesta respuesta = escritor.ejecutar(new DefineConcept(), catalogo());
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "applied")
+                .containsEntry("session", Map.of("open", true, "pending", 1));
+    }
+
     @Test
     void dosMensajesConElMismoSelectorYAridadSonEntradaInvalida() {
         Map<String, Object> mensaje = Map.of("selector", "registrar", "params", List.of("Libro", Map.of("name", "precio",

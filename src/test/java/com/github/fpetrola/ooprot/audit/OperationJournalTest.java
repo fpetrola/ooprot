@@ -130,4 +130,26 @@ class OperationJournalTest {
 
         assertThat(json.readTree(Files.readAllLines(archivo).getFirst()).has("metrics")).isFalse();
     }
+
+    /** Las señales que no bloquearon (advertencias, revisiones humanas) quedan en la bitácora (Fase 5). */
+    @Test
+    void lasSenalesDeUnaEscrituraAplicadaQuedanEnLaBitacora() throws IOException {
+        Path archivo = raiz.resolve(".oop-protocol/audit.jsonl");
+        Rejection senal = Rejection.of(new RuleId("ANTI_FRAGMENTATION"), "Pasos triviales.")
+                .withSeverity(com.github.fpetrola.ooprot.outcome.Severity.HUMAN_REVIEW).withSubcode("TRIVIAL_PRIVATE_METHODS");
+
+        new OperationJournal(archivo).append(new JournalEntry(UUID.randomUUID(), INSTANTE, Map.of(),
+                new Applied(DEFINE_CONCEPT, List.of("a.java"), Map.of(), Map.of(), Timings.none(), List.of(senal)),
+                Timings.none()));
+        new OperationJournal(archivo).append(new JournalEntry(UUID.randomUUID(), INSTANTE, Map.of(),
+                new Applied(DEFINE_CONCEPT, List.of("b.java"), Timings.none()), Timings.none()));
+
+        List<String> lineas = Files.readAllLines(archivo);
+        JsonNode conSenal = json.readTree(lineas.get(0));
+        assertThat(conSenal.path("signals")).hasSize(1);
+        assertThat(conSenal.path("signals").get(0).path("rule").asString()).isEqualTo("ANTI_FRAGMENTATION");
+        assertThat(conSenal.path("signals").get(0).path("severity").asString()).isEqualTo("human_review");
+        assertThat(conSenal.path("signals").get(0).path("subcode").asString()).isEqualTo("TRIVIAL_PRIVATE_METHODS");
+        assertThat(json.readTree(lineas.get(1)).has("signals")).isFalse();
+    }
 }

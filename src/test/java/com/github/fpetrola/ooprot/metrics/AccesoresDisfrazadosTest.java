@@ -39,12 +39,18 @@ class AccesoresDisfrazadosTest {
                 private String nombre;
                 private List<String> items = new ArrayList<>();
                 private java.util.Map<String, Integer> tabla = new java.util.HashMap<>();
+                private String[] partes = new String[2];
+                private static final int PRIMERO = 0;
 
                 public Fuente(BigDecimal total) {
                     this.total = total;
                 }
 
                 %s
+
+                private BigDecimal mismo(BigDecimal valor) {
+                    return valor;
+                }
             }
             """;
 
@@ -68,7 +74,6 @@ class AccesoresDisfrazadosTest {
             "public String m() { return \"\" + nombre; }",
             "public BigDecimal m() { return Objects.requireNonNull(total); }",
             "public Optional<BigDecimal> m() { return Optional.of(this.total); }",
-            "public String m() { return items.get(0); }",
             "public List<String> m() { return List.copyOf(items); }",
             "public List<String> m() { return Collections.unmodifiableList(items); }",
             "public List<String> m() { return new ArrayList<>(items); }",
@@ -117,7 +122,30 @@ class AccesoresDisfrazadosTest {
             "public int m() { return unidades / 1; }",
             "public int m() { return Math.max(unidades, unidades); }",
             "public Integer m() { return Integer.valueOf(unidades); }",
-            "public int m() { int u = 0; u += unidades; return u; }"
+            "public int m() { int u = 0; u += unidades; return u; }",
+            // E-082 a E-084 (D-076): valor por defecto, otra expresión del propio tipo, identidades
+            "public BigDecimal m() { return total != null ? total : new BigDecimal(0); }",
+            "public BigDecimal m() { return Optional.ofNullable(total).orElseGet(() -> new BigDecimal(0)); }",
+            "public BigDecimal m() { return Objects.requireNonNullElse(total, new BigDecimal(0)); }",
+            "public BigDecimal m() { Fuente yo = this; return yo.total; }",
+            "public BigDecimal m(Fuente otra) { return otra.total; }",
+            "public BigDecimal m() { return new Fuente(total).total; }",
+            "public BigDecimal m() { return Optional.of(total).map(t -> t).get(); }",
+            "public BigDecimal m() { java.util.function.Function<BigDecimal, BigDecimal> f = t -> t; return f.apply(total); }",
+            "public BigDecimal m() { return mismo(total); }",
+            // E-087 (D-077): la colección propia como registro posicional, con índice o clave fija
+            "public String m() { return items.get(0); }",
+            "public String m() { return items.get(PRIMERO); }",
+            "public Integer m() { return tabla.get(\"total\"); }",
+            "public String m() { return partes[1]; }",
+            // E-074 ampliada (revisión de la Fase 5): más vistas y copias de la colección entera
+            "public List<String> m() { return items.subList(0, items.size()); }",
+            "public List<String> m() { return items.reversed(); }",
+            "public Object[] m() { return items.toArray(new String[0]); }",
+            "public String[] m() { return items.toArray(String[]::new); }",
+            "public java.util.ListIterator<String> m() { return items.listIterator(); }",
+            "public List<String> m() { return items.stream().sorted((a, b) -> 0).toList(); }",
+            "public java.util.stream.Stream<String> m() { return items.stream(); }"
     })
     void unAccesorDisfrazadoEsUnDatoParaQuienLoLlamaYNoEsFuncional(String metodo) {
         DomainSnapshot foto = dominio(metodo);
@@ -145,7 +173,12 @@ class AccesoresDisfrazadosTest {
             "public String m(String buscado) { for (String i : items) { if (i.equals(buscado)) { return i; } } throw new IllegalStateException(); }",
             "public BigDecimal m() { return BigDecimal.ZERO; }",
             "public Fuente m() { return this; }",
-            "public int m() { return items.size(); }"
+            "public int m() { return items.size(); }",
+            // D-077: un elemento de una colección propia no es un accesor (la colección entera sí, y la elección fija)
+            "public String m(int posicion) { return partes[posicion]; }",
+            "public String m() { return items.getLast(); }",
+            "public String m() { return items.isEmpty() ? \"\" : items.getFirst(); }",
+            "public Fuente m(Fuente otra) { return otra; }"
     })
     void unaOperacionQueCalculaOGuardaAlgoDerivadoNoEsAccesor(String metodo) {
         DomainSnapshot foto = dominio(metodo);

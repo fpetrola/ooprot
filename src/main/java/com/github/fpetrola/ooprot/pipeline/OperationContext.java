@@ -74,7 +74,7 @@ final class OperationContext<I> {
         this.parameters = parameters;
         this.workspace = workspace;
         this.request = request;
-        this.journal = new OperationJournal(workspace.protocolFile("audit.jsonl"));
+        this.journal = workspace.journal();
         this.executionId = UUID.randomUUID();
         this.startedAt = startedAt;
     }
@@ -83,7 +83,7 @@ final class OperationContext<I> {
     Outcome runThrough(List<Stage> stages) {
         try {
             stages.forEach(this::timed);
-            return applied();
+            return applied().withSession(journal.session().status());
         } catch (RejectedException e) {
             return journaled(e.outcomeFor(operationId));
         } catch (RuntimeException | StackOverflowError e) {
