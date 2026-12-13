@@ -263,6 +263,60 @@ class DefineMessageTest {
         }
     }
 
+    /**
+     * D-088: un recorte con un límite real o con un parámetro ("las primeras tres", "las primeras N") no es la vista
+     * entera; la vista que no puede descartar elementos sí (E-074).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Cajero|List<Dinero>||return ventas.subList(0, 3);",
+            "Cajero|List<Dinero>|cuantas:int|return ventas.subList(0, Math.min(cuantas, ventas.size()));",
+            "Cajero|List<Dinero>||return ventas.stream().limit(3).toList();",
+            "Cajero|List<Dinero>|cuantas:int|return ventas.stream().limit(cuantas).toList();",
+            "Cajero|List<Dinero>||return ventas.stream().skip(1).toList();"
+    })
+    void unRecorteRealDeUnaColeccionPropiaNoEsUnGetter(String caso, @TempDir Path otraRaiz) {
+        unElementoDeUnaColeccionPropiaNoEsUnGetter(caso, otraRaiz);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "return ventas.subList(0, ventas.size());",
+            "return ventas.stream().limit(Long.MAX_VALUE).toList();",
+            "return ventas.stream().skip(0).toList();",
+            "return ventas.stream().limit(ventas.size()).toList();"
+    })
+    void laVistaEnteraDeUnaColeccionPropiaEsUnGetter(String cuerpo, @TempDir Path otraRaiz) {
+        try (Workspace modelado = Workspace.at(new Dominios(otraRaiz).con("tuslibros-modelado"))) {
+            Respuesta respuesta = new Escritor(otraRaiz, modelado).ejecutar(new DefineMessage(), Map.of("class", "Cajero",
+                    "selector", "consulta", "params", List.of(), "returnType", "List<Dinero>", "body", cuerpo,
+                    "visibility", "public"));
+
+            assertThat(respuesta.campos()).as(cuerpo).containsEntry("status", "rejected");
+            assertThat(respuesta.lista("violations").getFirst()).as(cuerpo).containsEntry("subcode", "ACCESSOR");
+            assertThat(String.valueOf(respuesta.campos().get("reason"))).as(cuerpo).doesNotContain("orden");
+        }
+    }
+
+    /** D-088: la vista ordenada (u ordenada al revés) se rechaza diciendo por qué ordenar no es hacer algo con el estado. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "return ventas.stream().sorted((una, otra) -> 0).toList();",
+            "return ventas.reversed();"
+    })
+    void laVistaOrdenadaSeRechazaDiciendoQueOrdenarNoDescartaNada(String cuerpo, @TempDir Path otraRaiz) {
+        try (Workspace modelado = Workspace.at(new Dominios(otraRaiz).con("tuslibros-modelado"))) {
+            Respuesta respuesta = new Escritor(otraRaiz, modelado).ejecutar(new DefineMessage(), Map.of("class", "Cajero",
+                    "selector", "ordenadas", "params", List.of(), "returnType", "List<Dinero>", "body", cuerpo,
+                    "visibility", "public"));
+
+            assertThat(respuesta.lista("violations").getFirst()).as(cuerpo).containsEntry("subcode", "ACCESSOR");
+            assertThat(String.valueOf(respuesta.campos().get("reason"))).as(cuerpo)
+                    .contains("en otro orden").contains("no descarta").doesNotContain("no hace nada con él");
+            assertThat(respuesta.lista("violations").getFirst().get("evidence").toString()).as(cuerpo).contains("ordered=true");
+        }
+    }
+
     /** {@code nombre:Tipo} es un parámetro; vacío, ninguno. */
     private static List<Object> parametros(String parametro) {
         return parametro.isEmpty() ? List.of() : List.of(Map.of("name", parametro.substring(0, parametro.indexOf(':')),

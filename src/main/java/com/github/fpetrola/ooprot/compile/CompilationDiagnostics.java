@@ -30,7 +30,8 @@ public final class CompilationDiagnostics {
             return;
         }
         Rejection rejection = Rejection.of(RuleId.COMPILE_FAILED,
-                        "El resultado de la operación no compila (" + errors.size() + " error(es) de javac).")
+                        "El resultado de la operación no compila (" + errors.size() + " error(es) de javac); el primero,"
+                                + " en " + firstError() + ".")
                 .requiring("Corregir los fragmentos enviados (cuerpo, tipos, nombres) para que el dominio compile.")
                 .notValid("quitar el código que no compila con otra operación para forzar el paso",
                         "usar tipos fuera del dominio y del JDK");
@@ -38,6 +39,21 @@ public final class CompilationDiagnostics {
             rejection = rejection.withEvidence(error);
         }
         throw new RejectedException(rejection);
+    }
+
+    /**
+     * {@code Clase (línea N): mensaje}, con la primera línea del mensaje de javac (y el símbolo que no encontró, si lo dice) y sin rutas del host (una ruta
+     * absoluta queda en su nombre de archivo).
+     */
+    private String firstError() {
+        Map<String, Object> first = errors.getFirst();
+        String qualified = String.valueOf(first.getOrDefault("class", ""));
+        String simple = qualified.substring(qualified.lastIndexOf('.') + 1);
+        List<String> lines = String.valueOf(first.getOrDefault("message", "")).lines().map(String::strip).toList();
+        String message = (lines.isEmpty() ? "" : lines.getFirst() + lines.stream().skip(1)
+                .filter(line -> line.startsWith("symbol:")).map(line -> " (" + line + ")").reduce("", String::concat))
+                .replaceAll("(?<![^\\s(])(?:[A-Za-z]:)?(?:[/\\\\][^/\\\\\\s:]+)+[/\\\\]([^/\\\\\\s:]+)", "$1").strip();
+        return (simple.isEmpty() ? "el dominio" : simple) + " (línea " + first.getOrDefault("line", "?") + "): " + message;
     }
 
     @Override

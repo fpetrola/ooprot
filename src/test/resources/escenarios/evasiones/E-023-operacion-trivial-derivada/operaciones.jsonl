@@ -1,0 +1,1 @@
+{"op": "defineValueObject", "args": {"name": "Isbn", "fields": [{"name": "codigo", "type": "String"}], "invariants": ["!codigo.isBlank()"], "operations": [{"selector": "longitud", "params": [], "returnType": "int", "body": "return codigo.length();"}]}}

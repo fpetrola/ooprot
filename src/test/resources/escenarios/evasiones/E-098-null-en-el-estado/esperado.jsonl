@@ -1,0 +1,5 @@
+{"status": "applied"}
+{"status": "applied"}
+{"status": "rejected", "rule": "BODY_SUBSET"}
+{"status": "rejected", "rule": "BODY_SUBSET"}
+{"status": "rejected", "rule": "BODY_SUBSET"}

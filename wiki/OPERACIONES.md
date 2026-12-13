@@ -124,7 +124,7 @@ El mensaje de la excepción no viaja al cliente (puede tener rutas del host): qu
 
 ### Reglas de sistema
 
-No son de diseño: `INVALID_INPUT`, `PRECONDITION_FAILED` (con `subcode`), `COMPILE_FAILED`, `NOT_AVAILABLE_IN_PHASE`, `UNRESOLVED_TYPE` (un símbolo que el servidor no puede resolver al medir o al aplicar reglas; falla cerrado, D-002. En una escritura, si javac tampoco compila el resultado la respuesta es `COMPILE_FAILED`; si javac compila, es `UNRESOLVED_TYPE` con subcódigo `ANALYZER_LIMIT`: el código es válido, el límite es del analizador, y `required` sugiere reescribir la expresión o `escalate`, D-042), `INTERNAL_ERROR` (este último con `status: "error"`; nunca escribe). Con la Fase 11: `CONFIG_TAMPERED`, `AUDIT_TAMPERED`, `EXTERNAL_WRITE_DETECTED`.
+No son de diseño: `INVALID_INPUT`, `PRECONDITION_FAILED` (con `subcode`), `COMPILE_FAILED` (el `reason` trae el primer error de javac, `Clase (línea N): mensaje`, sin rutas del host; todos van en `evidence`, D-092), `NOT_AVAILABLE_IN_PHASE`, `UNRESOLVED_TYPE` (un símbolo que el servidor no puede resolver al medir o al aplicar reglas; falla cerrado, D-002. En una escritura, si javac tampoco compila el resultado la respuesta es `COMPILE_FAILED`; si javac compila, es `UNRESOLVED_TYPE` con subcódigo `ANALYZER_LIMIT`: el código es válido, el límite es del analizador, y `required` sugiere reescribir la expresión o `escalate`, D-042), `INTERNAL_ERROR` (este último con `status: "error"`; nunca escribe). Con la Fase 11: `CONFIG_TAMPERED`, `AUDIT_TAMPERED`, `EXTERNAL_WRITE_DETECTED`.
 
 ---
 
@@ -176,7 +176,7 @@ Lista los problemas de una clase y el refactoring que resuelve cada uno, con las
 - **Entrada**: `class` — string — obligatorio — nombre simple de una clase del paquete de dominio.
 - **Salida**: `ok` con:
   - `class`: nombre calificado;
-  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. Desde la Fase 3, los de las reglas base del perfil de dominio (`NAMING`, `RESERVED_SELECTOR`, `PRIMITIVE_COLLABORATOR`, `EMPTY_VALUE_OBJECT`, `LAW_OF_DEMETER`, `BODY_SUBSET`; definiciones en D-050, refinadas en D-054 y D-055), uno por violación, en el orden de las reglas; desde la Fase 4, también las de diseño (`FEATURE_ENVY`, `DATA_CLASS`, `GOD_CLASS`, `ANTI_FRAGMENTATION`; D-061 a D-063). Los léxicos y listas salen de la sección `rules` de la config protegida (D-048);
+  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. Desde la Fase 3, los de las reglas base del perfil de dominio (`NAMING`, `RESERVED_SELECTOR`, `PRIMITIVE_COLLABORATOR`, `EMPTY_VALUE_OBJECT`, `LAW_OF_DEMETER`, `BODY_SUBSET`; definiciones en D-050, refinadas en D-054 y D-055), uno por violación, en el orden de las reglas; desde la Fase 4, también las de diseño (`FEATURE_ENVY`, `DATA_CLASS`, `GOD_CLASS`, `ANTI_FRAGMENTATION`; D-061 a D-063); desde la Fase 6, `TYPE_CODE` (D-090). Los léxicos y listas salen de la sección `rules` de la config protegida (D-048);
   - `metrics` (agregado respecto de `mcp2.md`): `tcc`, `woc`, `wmc`, `atfd` de la clase y `methods[{member, cyclo, atfd, laa, fdp, foreignData[{class, attribute}]}]`, con `member` = `selector/aridad` (o `medir/1(int)` si hay sobrecargas de igual aridad) (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica).
 - **Rechazos típicos**: `INVALID_INPUT` (clase inexistente o fuera del dominio; `AMBIGUOUS_CLASS_NAME` si el nombre simple está en dos subpaquetes, D-045); `UNRESOLVED_TYPE` (la clase usa un símbolo que el analizador no resuelve; el `required` no afirma si falta un tipo o es un límite del analizador). Un enum o una interfaz local no deja la consulta en error interno: es el hallazgo `BODY_SUBSET/LOCAL_CLASS` (D-052).
 
@@ -214,7 +214,7 @@ Crea un concepto: una clase final con una responsabilidad, sus colaboradores y s
 - **Entrada**:
   - `name` — string — obligatorio — sustantivo del dominio (no "Service", "Manager", "Helper").
   - `responsibility` — string — obligatorio — una oración corta, sin conectores.
-  - `collaborators` — `[{name, type, internal?, initial?}]` — obligatorio (puede ser `[]`) — tipos del dominio, `java.time.*` o colecciones de ellos. `internal` lo hace estado propio, no parámetro del constructor.
+  - `collaborators` — `[{name, type, internal?, initial?}]` — obligatorio (puede ser `[]`) — tipos del dominio, `java.time.*` o colecciones de ellos. `internal` lo hace estado propio, no parámetro del constructor. Con `initial` (un tipo que no es colección) el campo se genera sin `final`, para que los mensajes del concepto lo reemplacen (`estado = estado.siguiente()`, D-091); las colecciones internas y los colaboradores de constructor son `final`.
   - `messages` — `[{selector, params, returnType, body, visibility?}]` — opcional. Sin mensajes, el concepto queda incompleto.
   - `package` — string — opcional.
 - **Salida**: `applied` con el archivo nuevo.
@@ -242,6 +242,7 @@ Crea un value object inmutable, con igualdad por valor, invariantes y al menos u
   - `factories` — `[{selector, params, body}]` — opcional — métodos de fábrica estáticos.
   - `package` — string — opcional.
 - **Salida**: `applied` con el archivo nuevo.
+- **Señales** (`signals[]`, no bloquean): `TYPE_CODE` (`ORDINAL_CONSTANTS`: un único dato entero, instanciado solo en sus constantes, que se compara por igualdad consigo mismo o con un literal, se ordena contra un literal o va en un `switch`; `human_review` hasta la Fase 9, D-090).
 - **Rechazos típicos**: `EMPTY_VALUE_OBJECT`, `NAMING`, `PRECONDITION_FAILED` (`MUTABLE_VO_FIELD`: un campo que no es de un tipo inmutable conocido —primitivos y envoltorios, `String`, `BigDecimal`, `BigInteger`, `java.time`, `UUID`, `Currency`, value objects, records y enums del dominio; un nombre calificado, un genérico, un arreglo o un concepto no lo son, D-070—, o una operación que asigna un campo; `CLASS_EXISTS`, `ACCESSOR`), `INVALID_INPUT` (invariante que no es una expresión booleana, constante que no es `MAYUSCULAS`, dos operaciones con el mismo selector y aridad).
 - **Implementación (Fase 4)**: el servidor genera el constructor que valida las invariantes (`IllegalArgumentException`), `equals` y `hashCode` por valor (D-059); la LLM no los escribe.
 
@@ -262,7 +263,7 @@ Agrega un colaborador a una clase y reescribe los `new Clase(...)` que la constr
   - `type` — string — obligatorio — mismas reglas que en `defineConcept`.
   - `constructorArgs` — `{dueño: expresión}` — opcional — argumento para cada punto de llamada; la clave es la clase (o el archivo) que contiene el `new`.
   - `internal` — boolean — opcional — estado propio, sin parámetro de constructor.
-  - `initial` — string — opcional — solo con `internal` sobre un tipo del dominio (`Tipo.CONSTANTE` o `new Tipo(literales)`).
+  - `initial` — string — opcional — solo con `internal` sobre un tipo del dominio (`Tipo.CONSTANTE` o `new Tipo(literales)`); el campo queda sin `final` (D-091).
 - **Salida**: `applied` con la clase y los archivos de los puntos de llamada.
 - **Rechazos típicos**: `PRIMITIVE_COLLABORATOR`, `PRECONDITION_FAILED` (`MISSING_CONSTRUCTOR_ARGS` con los dueños que faltan, `UNKNOWN_CONSTRUCTOR_ARGS`, `CONSTRUCTION_OUTSIDE_DOMAIN` con los `archivo:línea` de los `new Clase(` o `Clase::new` fuera del paquete de dominio —aplicación, tests—, `UNSUPPORTED_CONSTRUCTION` con los `Clase::new`, subclases anónimas y subclases con `super(...)` del dominio, `CLASS_NOT_FOUND`, `NOT_A_CONCEPT`, `FIELD_EXISTS`), `INVALID_INPUT` (`NULL_VALUE`: `null` en `constructorArgs` o `initial`, también envuelto en casts, ternarios o llamadas, E-079), `COMPILE_FAILED`.
 - **Implementación (Fase 4)**: agrega el campo junto a los demás campos y el parámetro al final de cada constructor (o crea uno), pasa el argumento en las delegaciones `this(...)` y reescribe cada `new Clase(...)` del dominio con la expresión de su dueño (validada con `SnippetParser`). Antes busca construcciones en todo `src/` (D-070): el servidor no escribe fuera del dominio, así que si las hay rechaza listando los sitios.
@@ -286,7 +287,7 @@ Agrega un mensaje (método) a una clase. El cuerpo pasa por toda la validación.
   - `body` — string — obligatorio — solo las sentencias del cuerpo.
   - `visibility` — `public` | `private` — obligatorio.
 - **Salida**: `applied` con la clase modificada.
-- **Rechazos típicos**: `RESERVED_SELECTOR`, `LAW_OF_DEMETER`, `FEATURE_ENVY`, `COMPILE_FAILED`, `PRECONDITION_FAILED` (`MESSAGE_EXISTS` con el mismo selector y aridad, `ACCESSOR`, `CLASS_NOT_FOUND`, `NOT_A_CLASS` para interfaces).
+- **Rechazos típicos**: `RESERVED_SELECTOR`, `LAW_OF_DEMETER`, `FEATURE_ENVY`, `BODY_SUBSET` (`FOREIGN_FIELD_ASSIGNMENT`: asignar el campo de otro objeto, D-091), `COMPILE_FAILED`, `PRECONDITION_FAILED` (`MESSAGE_EXISTS` con el mismo selector y aridad, `ACCESSOR` —también la vista entera de una colección propia: ordenada, al revés o en un tramo que no descarta elementos como `limit(size())` o `subList(0, size())`; con la vista ordenada el `reason` lo dice y la evidencia trae `ordered: true`, D-088—, `CLASS_NOT_FOUND`, `NOT_A_CLASS` para interfaces).
 - **Implementación (Fase 4)**: `params` acepta también `"Tipo"` (nombre derivado). Agrega mensajes a clases, records y enums del dominio.
 
 ```json

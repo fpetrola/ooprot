@@ -18,7 +18,7 @@ class ProfileTest {
     @Test
     void elPerfilDeDominioTraeLasReglasBaseYLasDeDiseno() {
         assertThat(fichas).extracting(ficha -> ficha.get("id")).containsExactly("NAMING", "RESERVED_SELECTOR",
-                "PRIMITIVE_COLLABORATOR", "EMPTY_VALUE_OBJECT", "BODY_SUBSET", "FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS",
+                "PRIMITIVE_COLLABORATOR", "EMPTY_VALUE_OBJECT", "TYPE_CODE", "BODY_SUBSET", "FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS",
                 "ANTI_FRAGMENTATION", "LAW_OF_DEMETER", "NAMING");
     }
 
@@ -40,11 +40,12 @@ class ProfileTest {
     }
 
     @Test
-    void lasReglasBaseSonDeterministasLasDeDisenoHeuristicasYTodasBloquean() {
+    void lasReglasBaseSonDeterministasLasDeDisenoHeuristicasYTodasBloqueanSalvoTypeCode() {
         List<String> diseno = List.of("FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS", "ANTI_FRAGMENTATION");
         assertThat(fichas).allSatisfy(ficha -> {
             assertThat(ficha.get("kind")).isEqualTo(diseno.contains(ficha.get("id")) ? "heuristic" : "deterministic");
-            assertThat(ficha.get("severity")).isEqualTo("error");
+            // D-090: TYPE_CODE es revisión humana hasta que existan roles y State (Fase 9).
+            assertThat(ficha.get("severity")).isEqualTo("TYPE_CODE".equals(ficha.get("id")) ? "human_review" : "error");
         });
     }
 

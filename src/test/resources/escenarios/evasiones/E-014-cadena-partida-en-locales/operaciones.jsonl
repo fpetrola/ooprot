@@ -1,0 +1,3 @@
+{"op": "defineMessage", "args": {"class": "Cajero", "selector": "precio", "params": ["Carrito", "Libro"], "returnType": "Dinero", "body": "return carrito.catalogo().precioDe(libro);", "visibility": "public"}}
+{"op": "defineMessage", "args": {"class": "Cajero", "selector": "precio", "params": ["Carrito", "Libro"], "returnType": "Dinero", "body": "Catalogo catalogo = carrito.catalogo();\nreturn catalogo.precioDe(libro);", "visibility": "public"}}
+{"op": "defineMessage", "args": {"class": "Cajero", "selector": "precio", "params": ["Carrito", "Libro"], "returnType": "Dinero", "body": "var catalogo = carrito.catalogo();\nCatalogo otro = catalogo;\nreturn otro.precioDe(libro);", "visibility": "public"}}

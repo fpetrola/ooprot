@@ -1,9 +1,9 @@
 # Estado: OOP Protocol MCP
 
 - **Current Phase**: Implementation
-- **Plan Phases**: Fase 5 de 0–11
-- **Last Action**: Revisión de la Fase 5: APPROVED con arrastres; se hace antes del commit la regresión de D-077 (DTO posicional) y la sesión que falla abierta.
-- **Next Action**: mad-hatter corrige; verificación breve; commit.
+- **Plan Phases**: Fase 6 de 0–11
+- **Last Action**: Revisión de la Fase 6: APPROVED con arrastres. Se aplican antes del commit las decisiones del usuario (estado interno reasignable, TYPE_CODE como señal) y los arrastres menores.
+- **Next Action**: mad-hatter corrige; verificación; commit; luego Fase 9 (adelantada).
 
 ## Tabla de estado
 
@@ -14,8 +14,8 @@
 | 2 | Métricas y consultas (describeModel, readSource, smells) | ✅ Aprobada y commiteada (4eb653c) |
 | 3 | Motor de reglas y reglas base | ✅ Aprobada y commiteada (a4bdd12) |
 | 4 | Modelado y comportamiento (defineConcept, defineValueObject, defineMessage, addCollaborator) | ✅ Aprobada y commiteada (e40c0cc) |
-| 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ✅ Aprobada y commiteada |
-| 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ⬜ Pendiente |
+| 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ✅ Aprobada y commiteada (557529a) |
+| 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ⚠️ Necesita revisión — setters disfrazados sobre el estado reasignable |
 | 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ⬜ Pendiente |
 | 8 | Leaks de forma procedural | ⬜ Pendiente |
 | 9 | Roles y refactorings disponibles | ⬜ Pendiente |
@@ -26,3 +26,12 @@
 
 - Alcance de la primera etapa (pedido del usuario): solo el MCP y sus operaciones de lectura, escritura y modificación de código OOP. Quedan fuera git, maven, el comando `check` de CI y demás herramientas de desarrollo Java.
 - Preguntas pendientes del usuario: P-12 a P-18 en §11 del plan (Supplier.get en conceptos, boolean/Map<Libro,Integer> como primitivos, UUID.randomUUID, LoD sobre otra instancia de la misma clase, léxico NAMING provisorio, Javadoc en anidados privados, implements Callable).
+
+## Cambio de orden (decisión del usuario, 2026-12-12)
+
+Después de la Fase 6 va la Fase 9 (roles, implementadores y refactorings de polimorfismo y State), y recién después las Fases 7 y 8. Motivo: en la primera corrida real (`~/oop-prueba`, dominio de envíos) la LLM modeló `EstadoEnvio` como un type code entero con constantes, porque el MVP no ofrece ninguna operación de polimorfismo.
+
+## Decisiones del usuario (2026-12-12)
+
+- **E-093, estado mutable**: los colaboradores `internal` de un concepto pueden no ser `final` y reasignarse desde sus propios mensajes. Los que llegan por constructor siguen `final`; los value objects siguen inmutables.
+- **TYPE_CODE (D-090)**: `human_review` (señal) hasta la Fase 9; pasa a `error` cuando existan los roles y State.

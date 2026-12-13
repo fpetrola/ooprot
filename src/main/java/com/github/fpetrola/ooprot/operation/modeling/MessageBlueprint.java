@@ -149,17 +149,26 @@ public final class MessageBlueprint {
      * D-058). No hay operación que agregue accesores; la frontera tiene {@code exposeForBoundary}.
      */
     public Optional<Rejection> accessorIn(TypeDeclaration<?> owner) {
-        return new Accessor(declaration(), owner).describe().map(kind -> Rejection.of(RuleId.PRECONDITION_FAILED,
+        Accessor accessor = new Accessor(declaration(), owner);
+        boolean reordered = accessor.exposesReorderedState();
+        return accessor.describe().map(kind -> Rejection.of(RuleId.PRECONDITION_FAILED,
                         "El mensaje '" + selector + "' de " + owner.getNameAsString() + " sería un " + kind
-                                + ": solo expone estado, no hace nada con él.")
+                                + (reordered ? ": devuelve la colección entera, solo que en otro orden; ordenar no descarta"
+                                        + " ningún elemento, así que quien lo llama recibe todo el estado."
+                                        : ": solo expone estado, no hace nada con él."))
                 .withSubcode("ACCESSOR")
-                .withEvidence(java.util.Map.of("class", owner.getNameAsString(), "member", selector.toString(),
-                        "accessor", kind))
+                .withEvidence(reordered
+                        ? java.util.Map.of("class", owner.getNameAsString(), "member", selector.toString(),
+                                "accessor", kind, "ordered", true)
+                        : java.util.Map.of("class", owner.getNameAsString(), "member", selector.toString(),
+                                "accessor", kind))
                 .requiring("Pedirle al objeto que haga el trabajo con su estado (defineMessage con el comportamiento"
                         + " que necesita quien iba a leer el dato); si el dato tiene que salir por la frontera, escalate"
                         + " (exposeForBoundary (planificada)).")
                 .notValid("Devolver el campo envuelto (copia, Optional, cast, variable intermedia).",
-                        "Renombrar el accesor para que no empiece con get o set."));
+                        "Renombrar el accesor para que no empiece con get o set.",
+                        "Devolver la colección ordenada, al revés o en un tramo que no descarta elementos (subList(0,"
+                                + " size()), limit(size()), skip(0))."));
     }
 
     @Override

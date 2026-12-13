@@ -70,6 +70,32 @@ class InMemoryCompilerTest {
         });
     }
 
+    /** Arrastre de la Fase 6 (fricción F7 y F3 de las corridas): el reason ya dice dónde y qué falló. */
+    @Test
+    void elReasonTraeElPrimerErrorDeJavacConClaseYLineaSinRutasDelHost() {
+        DomainSnapshot original = Workspace.at(new Dominios(raiz).con("tuslibros")).snapshot();
+        DomainSnapshot rota = original.apply(original.edit(new ClassName("Cajero"), clase ->
+                clase.addMethod("precioDe", Modifier.Keyword.PUBLIC).setType("Dinero").addParameter("Libro", "libro")
+                        .setBody(StaticJavaParser.parseBlock("{ return catalogo.precioInexistente(libro); }"))));
+
+        assertThatThrownBy(compilador.compile(rota)::requireClean).isInstanceOfSatisfying(RejectedException.class, rechazo -> {
+            String reason = (String) respuestaDe(rechazo).get("reason");
+            assertThat(reason).contains("1 error(es) de javac", "Cajero", "línea ", "precioInexistente")
+                    .doesNotContain(raiz.toString()).doesNotContain("\n");
+            assertThat(reason).doesNotContain("/home/").doesNotContain("/tmp/");
+        });
+    }
+
+    @Test
+    void lasRutasAbsolutasDeUnMensajeDeJavacNoLleganAlReason() {
+        Map<String, Object> error = Map.of("class", "com.empresa.proyecto.domain.Cajero", "line", 3L,
+                "message", "cannot access /home/alguien/proyecto/src/X.java\n  bad source file");
+
+        String reason = reasonDe(List.of(error));
+
+        assertThat(reason).contains("Cajero (línea 3)", "cannot access X.java").doesNotContain("/home/", "bad source file");
+    }
+
     @Test
     void elDominioNoVeElClasspathDelServidor() {
         new Dominios(raiz).conFuente("Intruso.java", """
@@ -81,6 +107,15 @@ class InMemoryCompilerTest {
                 """);
 
         assertThat(compilador.compile(Workspace.at(raiz).snapshot()).isClean()).isFalse();
+    }
+
+    private static String reasonDe(List<Map<String, Object>> errores) {
+        try {
+            new CompilationDiagnostics(errores).requireClean();
+            throw new AssertionError("se esperaba COMPILE_FAILED");
+        } catch (RejectedException rechazo) {
+            return (String) respuestaDe(rechazo).get("reason");
+        }
     }
 
     private static Map<String, Object> respuestaDe(RejectedException rechazo) {

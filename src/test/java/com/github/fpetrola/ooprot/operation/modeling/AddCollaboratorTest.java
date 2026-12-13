@@ -122,10 +122,30 @@ class AddCollaboratorTest {
 
         assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "applied")
                 .containsEntry("files", List.of("src/main/java/com/empresa/proyecto/domain/Carrito.java"));
-        assertThat(escritor.fuente("Carrito")).contains("private final Descuento descuento = Descuento.NINGUNO;",
+        // E-093 (D-091): el estado interno con valor inicial no es final, para que los mensajes lo puedan cambiar.
+        assertThat(escritor.fuente("Carrito")).contains("private Descuento descuento = Descuento.NINGUNO;",
                 "public Carrito(Catalogo catalogo)");
-        assertThat(escritor.fuente("Carrito").indexOf("private final Descuento descuento"))
+        assertThat(escritor.fuente("Carrito").indexOf("private Descuento descuento"))
                 .isLessThan(escritor.fuente("Carrito").indexOf("public Carrito("));
+    }
+
+    /**
+     * Revisión de la Fase 6 (P-13, comportamiento vigente): un estado interno primitivo con un literal llega a
+     * PRIMITIVE_COLLABORATOR, que dice por qué y sugiere un value object, en lugar de un INVALID_INPUT sobre la forma
+     * de initial.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {"boolean | false", "int | 0", "String | \"\"",
+            "Integer | 0"})
+    void unEstadoInternoPrimitivoLoRechazaPrimitiveCollaboratorSugiriendoUnValueObject(String tipo, String inicial) {
+        ArbolDeArchivos antes = escritor.fuentes();
+
+        Respuesta respuesta = escritor.ejecutar(new AddCollaborator(), Map.of("class", "Carrito", "name", "activo",
+                "type", tipo, "internal", true, "initial", inicial));
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("rule", "PRIMITIVE_COLLABORATOR");
+        assertThat(respuesta.campos().get("required").toString()).contains("value object");
+        assertThat(escritor.fuentes()).isEqualTo(antes);
     }
 
     @Test

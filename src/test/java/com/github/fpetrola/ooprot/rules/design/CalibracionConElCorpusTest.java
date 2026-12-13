@@ -23,7 +23,8 @@ import com.github.fpetrola.ooprot.workspace.Workspace;
  * Calibración de los umbrales de Lanza y Marinescu con el corpus (P-10, D-061): ningún dominio legítimo
  * de los fixtures y de los escenarios dispara una regla de diseño (tampoco {@code tuslibros-con-deuda},
  * cuya deuda es de Deméter y de colaboradores primitivos). El corpus son los dominios de {@code dominios/}
- * (salvo los armados a propósito con deuda) y los {@code dominio/} y {@code esperado/} de los escenarios.
+ * (salvo los armados a propósito con deuda) y los {@code dominio/} y {@code esperado/} de los escenarios (salvo los de
+ * {@code escenarios/evasiones/}, Fase 6).
  * Las sospechas que no bloquean (revisión humana) se enumeran: hoy solo el Composed Method de
  * {@code composed-method} (D-071), que se tiene que poder escribir.
  */
@@ -35,6 +36,12 @@ class CalibracionConElCorpusTest {
     /** Escenarios de las reglas de diseño (Fase 4): su dominio inicial trae la deuda contra la que se escribe. */
     private static final List<String> ESCENARIOS_DE_DISENO = List.of("FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS",
             "ANTI_FRAGMENTATION");
+
+    /**
+     * Escenarios del laboratorio (Fase 6) cuyo dominio inicial trae deuda a propósito (el de una evasión se arma para
+     * que la evasión se pueda escribir). Los de {@code legitimos/} sí son corpus.
+     */
+    private static final String EVASIONES_DEL_LABORATORIO = "evasiones";
 
     /** Las únicas señales que no bloquean y que el corpus legítimo produce a propósito. */
     private static final List<String> SENALES_ESPERADAS = List.of("dominios/composed-method: ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS");
@@ -86,6 +93,8 @@ class CalibracionConElCorpusTest {
                     .filter(directorio -> List.of("dominio", "esperado").contains(directorio.getFileName().toString()))
                     .filter(directorio -> !ESCENARIOS_DE_DISENO.contains(directorio.getParent().getParent().getFileName()
                             .toString()))
+                    .filter(directorio -> !directorio.getParent().getParent().getFileName().toString()
+                            .equals(EVASIONES_DEL_LABORATORIO))
                     .forEach(dominios::add);
         }
         return dominios;

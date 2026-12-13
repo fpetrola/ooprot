@@ -1,0 +1,7 @@
+# Lo que deja una corrida en el sandbox. El estado final de cada corrida se copia a lab/corridas/<fecha>-<req>/
+# (ver lab/PROTOCOLO-DE-EXPERIMENTO.md) y el sandbox vuelve a quedar vacío.
+src/main/java/com/empresa/proyecto/domain/**/*.java
+.oop-protocol/audit.jsonl
+.oop-protocol/serve.lock
+.oop-protocol/escalations/
+.oop-protocol/recovered/

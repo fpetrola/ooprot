@@ -14,12 +14,16 @@ import java.util.Set;
  * {@code List.of(f)}, {@code new X[] { f }}): sacar un elemento de un contenedor armado con el campo devuelve el
  * campo; sacar un elemento de un campo que es una colección devuelve un elemento, que no es el estado entero
  * (D-077).
+ *
+ * <p>Y si el valor es la colección propia entera solo que en otro orden ({@code sorted}, {@code reversed},
+ * {@code descendingSet}...): ordenar no descarta elementos, así que sigue siendo el estado entero; el rechazo lo dice
+ * con otras palabras (D-088).
  */
 final class ValueOrigin {
 
-    private static final ValueOrigin FILLER = new ValueOrigin(Kind.FILLER, Set.of(), 0);
-    private static final ValueOrigin OTHER = new ValueOrigin(Kind.OTHER, Set.of(), 0);
-    private static final ValueOrigin SELF = new ValueOrigin(Kind.SELF, Set.of(), 0);
+    private static final ValueOrigin FILLER = new ValueOrigin(Kind.FILLER, Set.of(), 0, false);
+    private static final ValueOrigin OTHER = new ValueOrigin(Kind.OTHER, Set.of(), 0, false);
+    private static final ValueOrigin SELF = new ValueOrigin(Kind.SELF, Set.of(), 0, false);
 
     private enum Kind {
         FILLER, OWN, SELF, OTHER
@@ -28,11 +32,17 @@ final class ValueOrigin {
     private final Kind kind;
     private final Set<String> fields;
     private final int wrappers;
+    private final boolean reordered;
 
-    private ValueOrigin(Kind kind, Set<String> fields, int wrappers) {
+    private ValueOrigin(Kind kind, Set<String> fields, int wrappers, boolean reordered) {
         this.kind = kind;
         this.fields = Set.copyOf(fields);
         this.wrappers = wrappers;
+        this.reordered = reordered;
+    }
+
+    private ValueOrigin(Kind kind, Set<String> fields, int wrappers) {
+        this(kind, fields, wrappers, false);
     }
 
     static ValueOrigin filler() {
@@ -68,12 +78,22 @@ final class ValueOrigin {
         }
         Set<String> joined = new LinkedHashSet<>(fields);
         joined.addAll(other.fields);
-        return new ValueOrigin(kind, joined, Math.max(wrappers, other.wrappers));
+        return new ValueOrigin(kind, joined, Math.max(wrappers, other.wrappers), reordered || other.reordered);
+    }
+
+    /** La misma colección propia entera, en otro orden ({@code sorted}, {@code reversed}): sigue siendo el estado (D-088). */
+    ValueOrigin reordered() {
+        return kind == Kind.OWN ? new ValueOrigin(kind, fields, wrappers, true) : this;
+    }
+
+    /** Si es la colección propia entera vista en otro orden (para el texto del rechazo, D-088). */
+    boolean isReordered() {
+        return kind == Kind.OWN && reordered;
     }
 
     /** El valor metido en un contenedor armado en el método ({@code Optional.of}, {@code List.of}, un arreglo). */
     ValueOrigin wrapped() {
-        return kind == Kind.OWN || kind == Kind.SELF ? new ValueOrigin(kind, fields, wrappers + 1) : this;
+        return kind == Kind.OWN || kind == Kind.SELF ? new ValueOrigin(kind, fields, wrappers + 1, reordered) : this;
     }
 
     /**

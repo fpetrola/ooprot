@@ -1,0 +1,7 @@
+{
+  "opId" : "1fdaa9d7-ba1e-4ef0-bb17-b9c866c72f84",
+  "at" : "2026-12-13T00:54:32.012845939Z",
+  "status" : "pending",
+  "reason" : "R-01 pide listar el contenido del carrito (cada libro con su cantidad) y el protocolo rechaza devolver la colección o una vista.",
+  "proposedChange" : "Agregar Canasta.contenido() que devuelva una vista inmodificable de los libros con su cantidad, solo para la pantalla (frontera)."
+}

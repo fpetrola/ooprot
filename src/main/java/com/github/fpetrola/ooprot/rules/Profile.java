@@ -13,6 +13,7 @@ import com.github.fpetrola.ooprot.rules.naming.Naming;
 import com.github.fpetrola.ooprot.rules.naming.ReservedSelector;
 import com.github.fpetrola.ooprot.rules.naming.UniqueSimpleNames;
 import com.github.fpetrola.ooprot.rules.structure.EmptyValueObject;
+import com.github.fpetrola.ooprot.rules.structure.TypeCode;
 import com.github.fpetrola.ooprot.rules.structure.PrimitiveCollaborator;
 
 /**
@@ -28,7 +29,7 @@ public enum Profile {
         public RuleSet rulesWith(RuleSettings settings) {
             BodySubset bodySubset = new BodySubset(settings);
             return new RuleSet(List.of(new Naming(settings), new ReservedSelector(settings),
-                    new PrimitiveCollaborator(settings), new EmptyValueObject(), bodySubset,
+                    new PrimitiveCollaborator(settings), new EmptyValueObject(), new TypeCode(), bodySubset,
                     new FeatureEnvy(settings), new DataClass(settings), new GodClass(settings), new AntiFragmentation(settings)),
                     List.of(new LawOfDemeter(settings), bodySubset),
                     List.of(new UniqueSimpleNames()));

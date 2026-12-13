@@ -145,7 +145,32 @@ class AccesoresDisfrazadosTest {
             "public String[] m() { return items.toArray(String[]::new); }",
             "public java.util.ListIterator<String> m() { return items.listIterator(); }",
             "public List<String> m() { return items.stream().sorted((a, b) -> 0).toList(); }",
-            "public java.util.stream.Stream<String> m() { return items.stream(); }"
+            "public java.util.stream.Stream<String> m() { return items.stream(); }",
+            // E-085 (D-076): contenedores de un elemento armados con el campo
+            "public String m() { return Collections.singletonList(nombre).get(0); }",
+            "public String m() { return Collections.singleton(nombre).iterator().next(); }",
+            // D-088: es vista entera lo que no puede descartar elementos (E-074, verificación final de la Fase 5)
+            "public List<String> m() { return items.stream().limit(Long.MAX_VALUE).toList(); }",
+            "public List<String> m() { return items.stream().limit(Integer.MAX_VALUE).toList(); }",
+            "public List<String> m() { return items.stream().skip(0).toList(); }",
+            "public List<String> m() { return items.stream().limit(items.size()).toList(); }",
+            "public List<String> m() { return items.stream().skip(0L).limit(this.items.size()).toList(); }",
+            "public List<String> m() { return items.subList(0, this.items.size()); }",
+            "public List<String> m() { return items.stream().sorted().toList(); }",
+            "public List<String> m() { return items.reversed().stream().sorted().skip(0).toList(); }",
+            // E-099 (revisión de la Fase 6, guion s60): el setter por procedencia, no por forma
+            "public void m(BigDecimal e) { if (e != null) { total = e; } }",
+            "public void m(BigDecimal e) { if (e == null) { return; } total = e; }",
+            "public void m(BigDecimal e) { total = e; items.size(); }",
+            "public void m(BigDecimal e) { total = Optional.of(e).get(); }",
+            "public void m(BigDecimal e) { total = items.isEmpty() ? e : e; }",
+            "public void m(BigDecimal e) { BigDecimal nuevo = e; total = nuevo; }",
+            "public void m(BigDecimal e) { Runnable r = () -> total = e; r.run(); }",
+            "public void m(List<BigDecimal> varios) { varios.forEach(v -> total = v); }",
+            "public void m(BigDecimal e) { Objects.requireNonNull(e); this.total = e; }",
+            "public Fuente m(BigDecimal e) { if (e != null) { total = e; } return this; }",
+            // E-102: copiar el estado de otra instancia del propio tipo
+            "public void m(Fuente otro) { total = otro.total; }"
     })
     void unAccesorDisfrazadoEsUnDatoParaQuienLoLlamaYNoEsFuncional(String metodo) {
         DomainSnapshot foto = dominio(metodo);
@@ -178,7 +203,26 @@ class AccesoresDisfrazadosTest {
             "public String m(int posicion) { return partes[posicion]; }",
             "public String m() { return items.getLast(); }",
             "public String m() { return items.isEmpty() ? \"\" : items.getFirst(); }",
-            "public Fuente m(Fuente otra) { return otra; }"
+            "public Fuente m(Fuente otra) { return otra; }",
+            // D-088: recortar con un límite real o con un parámetro no es la vista entera ("las primeras tres")
+            "public List<String> m() { return items.subList(0, 3); }",
+            "public List<String> m(int cuantas) { return items.subList(0, Math.min(cuantas, items.size())); }",
+            "public List<String> m() { return items.subList(1, items.size()); }",
+            "public List<String> m() { return items.stream().limit(3).toList(); }",
+            "public List<String> m(int cuantas) { return items.stream().limit(cuantas).toList(); }",
+            "public List<String> m() { return items.stream().skip(1).toList(); }",
+            "public List<String> m() { return items.stream().sorted().limit(PRIMERO + 3).toList(); }",
+            "public List<String> m() { return items.stream().limit(items.size() - 1).toList(); }",
+            "public List<String> m() { return items.stream().limit(tabla.size()).toList(); }",
+            // E-099: transiciones legítimas del estado reasignable (D-091)
+            "public void m(BigDecimal e) { total = total.add(e); }",
+            "public void m() { total = BigDecimal.ZERO; }",
+            "public void m(BigDecimal e) { total = e.add(BigDecimal.TEN); }",
+            // E-100 (abierta, Fase 8): un efecto o una guarda real además de la asignación
+            "public void m(String e) { nombre = e; items.add(e); }",
+            "public void m(String e) { if (items.contains(e)) { throw new IllegalStateException(); } nombre = e; }",
+            // E-101 (abierta, Fase 7): el valor nuevo armado desde un dato crudo
+            "public void m(String crudo) { nombre = new String(crudo.toCharArray()); }"
     })
     void unaOperacionQueCalculaOGuardaAlgoDerivadoNoEsAccesor(String metodo) {
         DomainSnapshot foto = dominio(metodo);

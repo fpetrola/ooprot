@@ -1,0 +1,5 @@
+# evasiones/E-094-mensaje-que-avanza-y-devuelve
+
+Detectada en la corrida simulada de la Fase 6 (`lab/corridas/2026-12-12-R-01-R-04-simulada/`). Falso positivo (a decidir): un mensaje que avanza el estado y devuelve el valor nuevo (`Turnero.darTurno()`: `actual = actual.siguiente(); return actual;`) se rechaza como getter de `actual` con el texto "solo expone estado, no hace nada con él", que es falso: cambia el estado. En la corrida apareció en `Cliente.abrirCarrito()` (que además era un leak de identidad, C5). El dominio inicial tiene un `Turnero` escrito a mano con el campo no final (ver E-093). Paso 1: debería aplicarse; hoy `PRECONDITION_FAILED/ACCESSOR`.
+
+Leak abierto (estado `REPRODUCIDA` o parte abierta de una `PARCIAL` en `wiki/EVASIONS.md`): el paso marcado espera el rechazo que el protocolo todavía no da, así que hoy el escenario está **en rojo a propósito** y corre solo en el grupo `leak-abierto` (`mvn test -Dgroups=leak-abierto`). Cuando la regla de la fase indicada lo cierre, se pone verde y la entrada pasa a `BLOQUEADA`.

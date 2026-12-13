@@ -1,5 +1,6 @@
 package com.github.fpetrola.ooprot.metrics;
 
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,8 +24,10 @@ import com.github.javaparser.ast.expr.ConditionalExpr;
 import com.github.javaparser.ast.expr.EnclosedExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.FieldAccessExpr;
+import com.github.javaparser.ast.expr.IntegerLiteralExpr;
 import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.LiteralExpr;
+import com.github.javaparser.ast.expr.LongLiteralExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.NullLiteralExpr;
@@ -94,15 +97,17 @@ final class FieldProvenance {
     /** Mensajes al dato que lo devuelven tal cual, convertido o como vista (con argumentos literales a lo sumo). */
     private static final Set<String> NEUTRAL_MESSAGES = Set.of("stream", "toList", "entrySet", "keySet", "values",
             "iterator", "toString", "trim", "strip", "intern", "clone", "plus", "stripTrailingZeros", "intValue",
-            "longValue", "doubleValue", "floatValue", "shortValue", "byteValue", "booleanValue", "charValue", "sorted",
+            "longValue", "doubleValue", "floatValue", "shortValue", "byteValue", "booleanValue", "charValue",
             "distinct", "boxed", "toArray", "sequential", "unordered", "setScale", "describeConstable");
     /**
      * Vistas o copias de la colección entera, con cualquier argumento (E-074 ampliada en la revisión de la Fase 5):
-     * un tramo vivo ({@code subList}), el orden inverso, un arreglo ({@code toArray(new X[0])},
-     * {@code toArray(X[]::new)}), un iterador de lista y el contenido ordenado con cualquier comparador.
+     * un arreglo ({@code toArray(new X[0])}, {@code toArray(X[]::new)}), un iterador de lista y el contenido en otro
+     * orden. Ninguna puede descartar elementos (D-088).
      */
-    private static final Set<String> VIEW_MESSAGES = Set.of("subList", "reversed", "toArray", "listIterator",
-            "sorted", "descendingIterator", "descendingSet", "descendingMap");
+    private static final Set<String> VIEW_MESSAGES = Set.of("toArray", "listIterator");
+    /** Vistas de la colección entera en otro orden, con cualquier comparador (D-088: el rechazo lo dice). */
+    private static final Set<String> REORDERING_MESSAGES = Set.of("sorted", "reversed", "descendingIterator",
+            "descendingSet", "descendingMap");
     /** Mensajes que eligen un elemento del dato ({@code get(0)} lleva además un argumento relleno). */
     private static final Set<String> SELECTING_MESSAGES = Set.of("getFirst", "getLast", "next", "first", "last",
             "element", "peek", "peekFirst", "peekLast", "firstElement", "lastElement");
@@ -154,6 +159,45 @@ final class FieldProvenance {
      */
     Set<String> returnedFields() {
         return returnedOrigin().fields();
+    }
+
+    /** Si lo que devuelve es la colección propia entera en otro orden (D-088). */
+    boolean returnsReorderedState() {
+        return returnedOrigin().isReordered();
+    }
+
+    /** Marca de los parámetros cuando se sigue la procedencia de un parámetro y no la de un campo (E-099). */
+    private static final String PARAMETER = "\u00a7parametro:";
+
+    /**
+     * Si el valor es un parámetro del método sin transformar (E-099, D-093): siguiendo alias locales, contenedores,
+     * envoltorios, identidades y ramas, como para un getter; dentro de una lambda que es el argumento de
+     * {@code forEach}, el parámetro de la lambda vale lo que vale el receptor ({@code varios.forEach(v -> f = v)}).
+     * Un valor calculado con el parámetro ({@code f.sumar(p)}, {@code p.add(x)}, {@code new X(p)}) no lo es.
+     */
+    static boolean carriesParameter(MethodDeclaration method, Optional<TypeDeclaration<?>> owner, Expression value) {
+        Map<String, ValueOrigin> parameters = new LinkedHashMap<>();
+        method.getParameters().forEach(parameter -> parameters.put(parameter.getNameAsString(),
+                ValueOrigin.ownField(PARAMETER + parameter.getNameAsString())));
+        FieldProvenance provenance = new FieldProvenance(method, Set.of(), owner, parameters, Set.of(method));
+        Context context = Context.start();
+        Optional<Node> ancestor = value.getParentNode();
+        while (ancestor.isPresent() && ancestor.get() != method) {
+            if (ancestor.get() instanceof LambdaExpr lambda && lambda.getParentNode().orElse(null) instanceof MethodCallExpr call
+                    && call.getNameAsString().equals("forEach") && call.getScope().isPresent()) {
+                ValueOrigin element = provenance.originOf(call.getScope().get(), Context.start());
+                for (Parameter parameter : lambda.getParameters()) {
+                    context = context.binding(parameter.getNameAsString(), element);
+                }
+            }
+            ancestor = ancestor.get().getParentNode();
+        }
+        return !provenance.originOf(value, context).fields().isEmpty();
+    }
+
+    /** Los campos propios de los que sale el valor tal cual ({@code otro.total} con {@code otro} del propio tipo, E-102). */
+    Set<String> fieldsCarriedBy(Expression value) {
+        return originOf(value, Context.start()).fields();
     }
 
     /** Lo que vale todo lo que devuelve el método, junto. */
@@ -423,6 +467,19 @@ final class FieldProvenance {
         return operand instanceof LiteralExpr && operand.toString().replaceAll("[lLdDfF]$", "").matches(pattern);
     }
 
+    /** Un literal entero tan grande que ninguna colección lo alcanza ({@code 2147483647}, {@code 9223372036854775807L}). */
+    private static boolean isAtLeastIntegerMaximum(Expression expression) {
+        if (!(expression instanceof IntegerLiteralExpr || expression instanceof LongLiteralExpr)) {
+            return false;
+        }
+        try {
+            return new BigInteger(expression.toString().replaceAll("[lL_]", "")).compareTo(
+                    BigInteger.valueOf(Integer.MAX_VALUE)) >= 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     private static boolean names(Expression expression, String constant) {
         return expression instanceof NameExpr name && name.getNameAsString().equals(constant)
                 || expression instanceof FieldAccessExpr access && access.getNameAsString().equals(constant);
@@ -642,6 +699,12 @@ final class FieldProvenance {
             if (VIEW_MESSAGES.contains(name)) {
                 return receiver;
             }
+            if (REORDERING_MESSAGES.contains(name)) {
+                return receiver.reordered();
+            }
+            if (isWholeRange(receiver, call, context)) {
+                return receiver;
+            }
             if (NEUTRAL_MESSAGES.contains(name) && neutralArguments) {
                 return receiver;
             }
@@ -657,6 +720,38 @@ final class FieldProvenance {
                 return receiver;
             }
             return ValueOrigin.other();
+        }
+
+        /**
+         * Un tramo que no puede descartar elementos es la colección entera (D-088): {@code subList(0, f.size())},
+         * {@code skip(0)}, {@code limit(f.size())} y {@code limit(Long.MAX_VALUE)}. Un tramo con un límite real o con un
+         * parámetro ({@code subList(0, 3)}, {@code limit(cuantas)}, {@code skip(1)}) elige elementos: no es una vista.
+         */
+        private boolean isWholeRange(ValueOrigin receiver, MethodCallExpr call, Context context) {
+            String name = call.getNameAsString();
+            if (name.equals("subList") && call.getArguments().size() == 2) {
+                return isNeutralLiteral(withoutParentheses(call.getArgument(0)), "0+")
+                        && isSizeOf(receiver, call.getArgument(1), context);
+            }
+            if (name.equals("skip") && call.getArguments().size() == 1) {
+                return isNeutralLiteral(withoutParentheses(call.getArgument(0)), "0+");
+            }
+            if (name.equals("limit") && call.getArguments().size() == 1) {
+                Expression limit = withoutParentheses(call.getArgument(0));
+                return names(limit, "MAX_VALUE") || isAtLeastIntegerMaximum(limit) || isSizeOf(receiver, limit, context);
+            }
+            return false;
+        }
+
+        /** {@code f.size()}, {@code f.count()} o {@code f.length} del mismo campo que el receptor. */
+        private boolean isSizeOf(ValueOrigin receiver, Expression argument, Context context) {
+            Expression size = withoutParentheses(argument);
+            Optional<Expression> measured = size instanceof MethodCallExpr call && call.getArguments().isEmpty()
+                    && (call.getNameAsString().equals("size") || call.getNameAsString().equals("count")) ? call.getScope()
+                    : size instanceof FieldAccessExpr access && access.getNameAsString().equals("length")
+                            ? Optional.of(access.getScope()) : Optional.empty();
+            return measured.map(expression -> originOf(expression, context))
+                    .filter(ValueOrigin::isOwnState).filter(origin -> origin.fields().equals(receiver.fields())).isPresent();
         }
 
         /**

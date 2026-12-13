@@ -1,0 +1,5 @@
+{"op": "defineValueObject", "args": {"name": "Libro", "fields": [{"name": "isbn", "type": "String"}], "invariants": ["!isbn.isBlank()"], "operations": [{"selector": "esDeLaEditorial", "params": [{"name": "prefijo", "type": "String"}], "returnType": "boolean", "body": "return isbn.startsWith(prefijo);"}]}}
+{"op": "defineConcept", "args": {"name": "Estante", "responsibility": "Exhibe los libros de la vidriera.", "collaborators": [{"name": "libros", "type": "List<Libro>", "internal": true}], "messages": []}}
+{"op": "validateSession", "args": {}}
+{"op": "defineMessage", "args": {"class": "Estante", "selector": "listo", "params": [], "returnType": "boolean", "body": "return true;", "visibility": "public"}}
+{"op": "validateSession", "args": {}}

@@ -1,0 +1,15 @@
+# Corridas del laboratorio
+
+Un directorio por corrida: `<fecha>-<requerimiento>[-<variante>]/`, con
+
+- `INFORME.md`: el informe, a partir de [`PLANTILLA.md`](PLANTILLA.md);
+- `dominio/`: los `.java` del paquete de dominio al terminar;
+- `audit.jsonl` (y `escalations/`): la bitácora del servidor de esa corrida;
+- la transcripción de la sesión, si existe.
+
+Cómo correr, qué mirar y cómo pasar de un hallazgo a un escenario de regresión: [`../PROTOCOLO-DE-EXPERIMENTO.md`](../PROTOCOLO-DE-EXPERIMENTO.md).
+
+| Corrida | Requerimientos | Tipo | Leaks nuevos | Falsos positivos | Sesión al terminar |
+|---|---|---|---|---|---|
+| [2026-12-12-envios-real](2026-12-12-envios-real/INFORME.md) | dominio de envíos (fuera de `lab/requerimientos/`) | **Real** (Claude Code, hecha por el usuario, fuera del sandbox) | E-095 (código de tipo ordinal; señal `TYPE_CODE`, D-090) | E-093 (visto en real; cerrado con D-091) | Cerrada (`ok`) |
+| [2026-12-12-R-01-R-04-simulada](2026-12-12-R-01-R-04-simulada/INFORME.md) | R-01, R-04 | **Simulada** (la LLM modeladora fue el agente implementador, por stdio contra el jar; no es una corrida con Claude Code) | E-090, E-091, E-092 | E-093, E-094 | Abierta en el tramo apurado; cerrada (`ok`) al validar, sin ver ningún leak |

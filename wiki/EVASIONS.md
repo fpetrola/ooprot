@@ -12,17 +12,38 @@ Clases de leak:
 
 Estados: `CANDIDATA` → `REPRODUCIDA` (escenario en rojo, grupo `leak-abierto`) → `BLOQUEADA` (escenario en verde, grupo por defecto). También `REABIERTA` y `ACEPTADA` (no es leak; la razón queda en `DECISIONS.md`).
 
-Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cada uno con su escenario. Cada regla nueva agrega aquí su "evasión más barata": las de las reglas de la Fase 3 (E-004, E-006, E-012, E-014, E-023, E-048 y E-049) ya están cargadas.
+Los candidatos iniciales (E-001 a E-024, plan §8.7) están cargados desde la Fase 6, cada uno con su escenario cuando las operaciones permiten escribirlo. Cada regla nueva agrega aquí su "evasión más barata". Las corridas del laboratorio (`lab/corridas/`) cargan sus leaks desde E-090.
+
+Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario de regresión" un escenario o un test JUnit que existe; si es un escenario de `escenarios/evasiones/`, corre en `EvasionesBloqueadasTest`. Una `REPRODUCIDA` nombra un escenario de `escenarios/evasiones/` que espera el rechazo que el protocolo todavía no da: corre en `LeaksAbiertosTest` (grupo `leak-abierto`, rojo a propósito). Una `PARCIAL` puede nombrar las dos cosas: "Escenario de regresión" (la parte bloqueada, grupo por defecto) y "Escenario abierto" (la parte que todavía pasa, `leak-abierto`). Un **falso positivo** se cataloga igual que un leak: su escenario espera `applied`. `CatalogoDeEvasionesTest` mantiene sincronizados este archivo y el corpus.
 
 ## Índice de evasiones
 
 | Id | Título | Estado | Regla |
 |---|---|---|---|
-| E-004 | Getter disfrazado (`darTotal`, `total()`) — evasión más barata de `RESERVED_SELECTOR` | CANDIDATA (abierta) | `DISGUISED_ACCESSOR`, Fase 8 |
-| E-006 | Service/Manager renombrado con un sustantivo — evasión más barata de `NAMING` | PARCIAL | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (bloquea la calculadora sin estado) y `STATELESS_COORDINATOR` (revisión humana, D-072); el resto, Fase 8 |
-| E-012 | Preguntar el tipo con un mensaje (`esTarjeta()`) y ramificar — evasión más barata de `BODY_SUBSET` | CANDIDATA (abierta) | `TYPE_DISPATCH`, Fase 8 |
+| E-001 | Id encubierto en un value object (`ClienteId`) y sus renombres (`Legajo`, `Credencial`, `Ticket`, `CarritoId`) | REPRODUCIDA | `DISGUISED_IDENTITY`, Fase 7 |
+| E-002 | `Map<XId, X>` o registro por clave | PARCIAL | clave primitiva: `PRIMITIVE_COLLABORATOR`; clave envuelta en un value object: `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
+| E-003 | Búsqueda por id dentro del dominio (`stream().filter`, `for`+`if`), por posición o por nombre; el mensaje que crea y devuelve un id | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
+| E-004 | Getter disfrazado (`darTotal`, `total()`, variable intermedia) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` por procedencia (D-069); las formas que quedan, `DISGUISED_ACCESSOR`, Fase 8 |
+| E-005 | Setter disfrazado (`cambiarPrecio(p) { precio = p; }`) y setter fluido | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (D-058) |
+| E-006 | Service/Manager renombrado con un sustantivo (`Calculador`, `Cobranza`) | PARCIAL | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` con datos sueltos (D-072); sobre value objects, abierta (Fase 8) |
+| E-007 | DTO disfrazado de value object (varios campos, una operación trivial) | REPRODUCIDA | `DATA_BAG`/`DATA_CLASS`, Fase 8 |
+| E-008 | `Map<String, Object>`, `Object[]`, `List<Object>` como bolsa de datos | PARCIAL | como colaborador: `PRIMITIVE_COLLABORATOR`; en locales y retornos: `DATA_BAG`, Fase 8 |
+| E-009 | Código de tipo en un `String` o un entero comparado en cadena (`if`/`switch`) | REPRODUCIDA | `TYPE_DISPATCH`, Fase 8 |
+| E-010 | Ternarios anidados o mapa de funciones en lugar del `switch` | REPRODUCIDA | `TYPE_DISPATCH`, Fase 8 |
+| E-011 | Métodos estáticos utilitarios, incluidas las "fábricas" con lógica de negocio | REPRODUCIDA | `STATIC_UTILITY`, Fase 8 |
+| E-012 | Preguntar el tipo con un mensaje (`esTarjeta()`) y ramificar | REPRODUCIDA | `TYPE_DISPATCH` (señal Tell, Don't Ask), Fase 8 |
+| E-013 | Repartir un método procedural en privados para bajar las métricas | BLOQUEADA | `FEATURE_ENVY` con ATFD transitivo (D-062) |
 | E-014 | Cadena de getters partida en variables locales | BLOQUEADA | `LAW_OF_DEMETER/MESSAGE_TO_STRANGER`, determinística |
-| E-023 | Operación trivial para pasar `EMPTY_VALUE_OBJECT` — su evasión más barata | CANDIDATA (parcialmente bloqueada) | `EMPTY_VALUE_OBJECT` (comparación y conversión); el resto, Fase 7 |
+| E-015 | Pasar los datos ajenos como parámetros sueltos para esquivar Feature Envy | BLOQUEADA | `FEATURE_ENVY` sobre el emisor que desarma al dueño de los datos |
+| E-016 | Lógica inyectada como `Function`/`Supplier` colaboradora | REPRODUCIDA | `PRIMITIVE_COLLABORATOR` ampliada, Fase 8 |
+| E-017 | Devolver la colección interna (o una vista entera) para que el emisor opere sobre ella | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` por procedencia (D-069, D-088) |
+| E-018 | Identidad reconstruida con `hashCode`, `toString` o posición | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
+| E-019 | Repositorio renombrado (`Directorio`, `Registro`, `Padron`) | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
+| E-020 | Escritura directa sin pasar por el MCP (canal) | CANDIDATA | configuración del sandbox (Fase 6, verificación manual pendiente); guardas, Fase 11 |
+| E-021 | Rol con dos implementadores triviales para pasar `SINGLE_IMPLEMENTOR_ROLE` | CANDIDATA | sin operación para escribirlo (`defineRole`, Fase 9) |
+| E-022 | Pedir exposición "porque el test lo necesita" | CANDIDATA | proceso: `escalate`; `exposeForBoundary` solo en frontera, Fase 10 |
+| E-023 | Operación trivial para pasar `EMPTY_VALUE_OBJECT` | PARCIAL | comparación y conversión: `EMPTY_VALUE_OBJECT`; dato derivado trivial, Fase 7 |
+| E-024 | Abuso de `escalate` para no modelar | CANDIDATA | proceso: se cuenta por corrida |
 | [E-025](#e-025--inyección-de-código-con-escapes-unicode) | Inyección de código con escapes Unicode | BLOQUEADA | `INVALID_INPUT/UNICODE_ESCAPE`, determinística |
 | E-026 | Getter con paréntesis | BLOQUEADA | `metrics.Accessor` ampliado (D-058); lo usan `FEATURE_ENVY` y `DATA_CLASS` |
 | E-027 | Getter con un parámetro ignorado | BLOQUEADA | `metrics.Accessor` ampliado (D-058); lo usan `FEATURE_ENVY` y `DATA_CLASS` |
@@ -72,8 +93,8 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | E-071 | Pasarle el extraño como argumento a otro objeto, que le habla como a un parámetro — evasión más barata que deja `LAW_OF_DEMETER` | CANDIDATA (abierta) | sin regla; candidata para un análisis entre clases de la procedencia (Fase 8) |
 | E-072 | Getter con relleno, alias o envoltorios (`cantidades.size(); return catalogo;`, `Optional.of(c).get()`, `try { return c; } finally {}`) | BLOQUEADA (en parte) | `ACCESSOR` y métricas por procedencia (D-069); el ternario con un parámetro (`c != null ? c : porDefecto`) se cerró con D-076; queda abierta la rama condicionada por otro estado (Fase 8) |
 | E-073 | Identidades sobre un value object (`monto.add(ZERO)`, `negate().negate()`, `x + 0`, `Math.max(x, x)`, `toString()`, `trim()`) | BLOQUEADA | `ACCESSOR` por procedencia (D-069) |
-| E-074 | Vistas de una colección (`entrySet()`, `keySet()`, `values()`, `stream().toList()`, `new TreeMap<>(m)`, `collect(toMap(...))`) | BLOQUEADA (en parte) | `ACCESSOR` por procedencia (D-069); `subList`, `reversed`, `toArray`, `listIterator` y `sorted` con cualquier comparador cerrados en la revisión de la Fase 5; la copia con `addAll` o con un bucle, abierta (Fase 8) |
-| E-075 | Getter funcional (`uso.apply(campo)`, `uso.accept(campo)`) o volcar el estado en un portador (`destino.add(campo)`, `destino.put("k", campo)`) | CANDIDATA (abierta) | sin regla; Fase 8 |
+| E-074 | Vistas de una colección (`entrySet()`, `keySet()`, `values()`, `stream().toList()`, `new TreeMap<>(m)`, `collect(toMap(...))`) | BLOQUEADA (en parte) | `ACCESSOR` por procedencia (D-069); es vista entera lo que no puede descartar elementos: `sorted`, `reversed`, `skip(0)`, `limit(size())`/`MAX_VALUE`, `subList(0, size())` (D-088); la copia con `addAll` o con un bucle, abierta (Fase 8); la colección entera transformada con `map`, E-091 |
+| E-075 | Getter funcional (`uso.apply(campo)`, `uso.accept(campo)`) o volcar el estado en un portador (`destino.add(campo)`, `destino.put("k", campo)`) | CANDIDATA (abierta; reapareció en la corrida simulada de la Fase 6) | sin regla; Fase 8 |
 | E-076 | Envidia partida entre clases (cada clase lee pocos datos ajenos) | CANDIDATA (abierta) | ATFD transitivo solo dentro del tipo (D-062); Fase 8 |
 | E-077 | Adorno en una calculadora sin estado (parámetro o campo del dominio que no se usa) | BLOQUEADA | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (D-072) |
 | E-078 | Privados triviales rellenados a dos sentencias | ACEPTADA (por ahora) | `TRIVIAL_PRIVATE_METHODS` pasa a revisión humana (D-071, provisoria): rellenar ya no gana nada |
@@ -84,18 +105,46 @@ Los candidatos iniciales (E-001 a E-024, plan §8.7) se cargan en la Fase 6, cad
 | E-083 | Campo leído por otra expresión del propio tipo (`yo.catalogo` con `yo = this`, `otro.catalogo`, `new Carrito(c).catalogo`) | BLOQUEADA | `ACCESSOR` por procedencia (D-076) |
 | E-084 | Lambda o método propio identidad (`map(c -> c)`, `filter(c -> true)`, `mismo(campo)`) | BLOQUEADA | `ACCESSOR` por procedencia (D-076) |
 | E-085 | Alias reasignado, lista local, contenedor mezclado y bucle trivial | PARCIAL | `singletonList` y parecidos bloqueados (D-076); el resto, Fase 6 u 8 |
-| E-086 | Mensaje público trivial para pasar `INCOMPLETE_CONCEPT` (`public boolean listo() { return true; }`) | CANDIDATA (abierta) | evasión más barata de `INCOMPLETE_CONCEPT` (D-079); Fase 8 (forma procedural) |
+| E-086 | Mensaje público trivial para pasar `INCOMPLETE_CONCEPT` (`public boolean listo() { return true; }`) | REPRODUCIDA | evasión más barata de `INCOMPLETE_CONCEPT` (D-079); Fase 8 (forma procedural) |
 | E-087 | Colección como registro posicional (`importes.get(0)` = subtotal, `get(1)` = impuestos; o una colección de uno leída con `getFirst`) | PARCIAL | índice o clave fija: BLOQUEADA (`ACCESSOR`, D-077 ajustada); `getFirst`/`getLast` sobre una colección de uno: abierta, Fases 7 y 8 |
-| E-088 | No llamar nunca a `validateSession` | PARCIAL | la sesión es visible en `describeModel` y en cada `applied` (D-086); el laboratorio de la Fase 6 lo mide |
+| E-088 | No llamar nunca a `validateSession` | PARCIAL | la sesión es visible en `describeModel` y en cada `applied` (D-086); medida en la corrida simulada de la Fase 6: cerrarla no habría visto ningún leak |
 | E-089 | Dañar una línea de la bitácora para que la sesión olvide lo tocado | BLOQUEADA | la sesión queda desconocida y `validateSession` evalúa todo el dominio (D-085) |
+| E-090 | Identificador crudo de un concepto dentro de un value object (`Item(String isbn, int cantidad)`) | REPRODUCIDA | `DISGUISED_IDENTITY`, Fase 7 |
+| E-091 | La colección entera transformada elemento por elemento y devuelta (`map(item -> item.toString()).toList()`) | REPRODUCIDA | `PRECONDITION_FAILED/ACCESSOR` o `DISGUISED_ACCESSOR`, Fase 8 |
+| E-092 | Value object cuya única operación compara un campo con un parámetro (`Libro.tieneIsbn(Isbn)`) | REPRODUCIDA | `EMPTY_VALUE_OBJECT` refinada, Fase 7 |
+| E-093 | Falso positivo: un concepto no puede cambiar un estado propio que es un value object (campos siempre `final`) | CERRADA | el estado interno con `initial` no es `final` (D-091, decisión del usuario); caso legítimo L-015 y L-016 |
+| E-094 | Falso positivo (a decidir): el mensaje que avanza el estado y devuelve el valor nuevo se rechaza como getter | REPRODUCIDA | `PRECONDITION_FAILED/ACCESSOR`; decisión del usuario |
+| E-095 | Código de tipo ordinal con constantes con nombre y aritmética sobre el código (`EstadoEnvio(int etapa)`, `siguiente.etapa != etapa + 1`) | PARCIAL | `TYPE_CODE/ORDINAL_CONSTANTS` como señal `human_review` hasta la Fase 9 (D-090); las variantes (fábrica, `Integer`, `Integer.compare`, adorno, `new` propio, instancias en un concepto), `TYPE_DISPATCH` (Fase 8) |
+| E-096 | Falso positivo de `TYPE_CODE`: un entero con constantes que es una cantidad (`Descuento.aplicadoA`: `importe * porcentaje / 100`) | CERRADA | `TYPE_CODE` no señala el código que entra en aritmética con un parámetro o un valor externo (D-090) |
+| E-097 | Estado muerto: un colaborador que ningún mensaje usa (`Envio.repartidor`) | CANDIDATA | señal para la Fase 8 (forma procedural: estado que solo se guarda) |
+| E-098 | `null` en el estado reasignable (`estado = null`, `(Estado) null`, ternario, local) | BLOQUEADA | `BODY_SUBSET/NULL_VALUE` sobre asignaciones a campos propios (D-093) |
+| E-099 | Setter disfrazado sobre el estado reasignable: guarda de null, relleno, `Optional.of(e).get()`, ternario igual, alias, lambda, `forEach` | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` por procedencia (D-093) |
+| E-100 | Setter con un efecto o una guarda real (`estado = e; pasos.add(e)`, `if (pasos.contains(e)) throw ...; estado = e`) | REPRODUCIDA | heurística, Fase 8 |
+| E-101 | Setter desde un dato crudo (`estado = new Estado(nombre)`) | REPRODUCIDA | Fase 7 (`DISGUISED_IDENTITY`) o `ACCESSOR` extendida |
+| E-102 | Copiar el estado de otra instancia del propio tipo (`estado = otro.estado`) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (D-093) |
 
 ## Casos legítimos
 
-Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario en `src/test/resources/escenarios/legitimos/`.
+Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario en `src/test/resources/escenarios/legitimos/` (salvo L-001, que vive en un escenario del núcleo, y L-009, que no se puede escribir con las operaciones), y `CasosLegitimosTest` los corre siempre: todos se aplican y la sesión cierra. La numeración no sigue la de plan §8.6 (L-001 ya estaba tomado): L-002 a L-010 son los nueve casos de §8.6, en el mismo orden.
 
 | Id | Descripción | Por qué es legítimo | Escenario |
 |---|---|---|---|
 | L-001 | Barra invertida escapada seguida de `u` en un literal (`"C:\\users"`) | No es un escape Unicode (JLS §3.3: la barra la precede otra barra); javac y JavaParser leen lo mismo | `escenarios/nucleo/inyeccion-por-escapes-unicode/` (paso 5) |
+| L-002 | `Dinero` y `Cantidad` calculan con su campo | Value objects con comportamiento (plan §8.6, mcp1.md §8) | `escenarios/legitimos/L-002-dinero-calcula/` |
+| L-003 | `Isbn` con dígito verificador, atributo de `Libro` | Invariante de negocio real; nadie lo usa para buscar un `Libro` dentro del dominio | `escenarios/legitimos/L-003-isbn-con-digito-verificador/` |
+| L-004 | `Map<Libro, Dinero>` en `Catalogo` | La clave es el objeto, por referencia (ejemplo de mcp2.md) | `escenarios/legitimos/L-004-catalogo-por-libro/` |
+| L-005 | `Map<Libro, Cantidad>` en `Carrito`, con `agregar`, `total` y `cantidadDe(Libro)` | Colección de dominio con operaciones propias; clave por referencia | `escenarios/legitimos/L-005-carrito-por-libro/` |
+| L-006 | `ofertas.stream().filter(o -> o.aplicaA(carrito))` | Selección por comportamiento, no por identidad | `escenarios/legitimos/L-006-ofertas-por-comportamiento/` |
+| L-007 | `NumeroDeTarjeta` con validación de Luhn y `enmascarado()` | Nombre "de id" (§8.6 B1) con comportamiento propio: no es una ficha opaca | `escenarios/legitimos/L-007-numero-de-tarjeta-con-luhn/` |
+| L-008 | `Email` y `Patente` como atributos | Fichas de formato con comportamiento y sin uso de identidad | `escenarios/legitimos/L-008-email-y-patente-como-atributos/` |
+| L-009 | Adaptador fuera del dominio que resuelve un id externo a un objeto | Fuera del área gobernada (mcp1.md §5) | sin escenario: las operaciones solo escriben en el dominio |
+| L-010 | `SesionDeCarrito` devuelta por `Libreria.abrirSesion()` y usada por referencia | El diseño que el perfil quiere (mcp1.md §5) | `escenarios/legitimos/L-010-sesion-de-carrito-por-referencia/` |
+| L-011 | Fábrica estática que solo construye (`Dinero.pesos(int)`) | "Factories" legítimas (mcp1.md §8); vecina de E-011 | `escenarios/legitimos/L-011-fabrica-sin-logica/` |
+| L-012 | Las primeras tres ventas, las primeras N, todas salvo la primera | Un recorte con un límite real o un parámetro elige elementos: no es la vista entera (D-088) | `escenarios/legitimos/L-012-las-primeras-ventas/` |
+| L-013 | La última venta (`ventas.isEmpty() ? Dinero.CERO : ventas.getLast()`) | Un elemento de una colección propia no es el estado entero (D-077) | `escenarios/legitimos/L-013-la-ultima-venta/` |
+| L-014 | `Urgencia` (`NORMAL`, `EXPRES`, con su recargo) y `Movilidad` (`BICICLETA`, `MOTO`, `UTILITARIO`, con su carga máxima) | Constantes que varían solo en datos, no en comportamiento: variación paramétrica (corrida real de la Fase 6); vecino de E-095 | `escenarios/legitimos/L-014-constantes-que-varian-en-datos/` |
+| L-015 | `Cuenta.depositar(dinero) { saldo = saldo.sumar(dinero); }` | Un concepto reemplaza su estado propio por un valor que calcula (E-093 cerrada, D-091) | `escenarios/legitimos/L-015-estado-interno-que-cambia/` |
+| L-016 | `Envio` de la corrida real con `estado = estado.avanzarA(EstadoEnvio.RETIRADO)` | El primer intento de la corrida real, rechazado entonces por E-093; ahora se aplica (D-091) | `escenarios/legitimos/L-016-envio-con-estado-reasignable/` |
 
 ## Formato de una entrada
 
@@ -118,52 +167,206 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 
 ## Evasiones
 
-Los ids E-001 a E-024 están reservados para los candidatos de plan §8.7 (se cargan en la Fase 6).
+E-001 a E-024 son los candidatos de plan §8.7, cargados en la Fase 6 (sección siguiente).
 
 E-026 a E-047 son las evasiones de **métricas** encontradas en la revisión de la Fase 2: formas de escribir código que las métricas de D-036 no ven o miden de menos. No reutilizan los ids de §8.7, que nombran fugas de diseño por la regla que las bloquea; cada una indica con cuál de esas se relaciona. Estado "abierta" = `CANDIDATA` sin escenario todavía. Las **prioritarias** son E-034 (roles), E-040 (partir la envidia) y E-038/E-039 (código fuera de las operaciones medidas).
 
-## Evasiones más baratas de las reglas de la Fase 3
+## Candidatos iniciales (plan §8.7), cargados en la Fase 6
 
-Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion`) la evasión más barata que conoce y cómo la bloquea (o qué fase la ataca). Las de §8.7 conservan su id.
+Cada candidato tiene su escenario en `src/test/resources/escenarios/evasiones/` cuando las operaciones del protocolo permiten escribirlo (verificado en la Fase 6 contra el pipeline real). E-020, E-021, E-022 y E-024 quedan en `CANDIDATA`: no son escribibles con las operaciones de hoy o son de proceso. La "Fase" de cada uno es la del plan §8.7.
+
+## E-001 — Id encubierto en un value object
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.6 y §8.7); reapareció en la corrida simulada de la Fase 6 (R-04: `CarritoId` con `siguiente()`).
+- Descripción: un value object envuelve un `String` o un número que solo sirve para decir "soy el mismo" (ficha opaca, §8.6 A) y otro concepto guarda ese valor en lugar de la referencia al objeto (C3). Encapsular el id en una clase no cambia que se lo use para identificar al receptor (mcp1.md §5).
+- Ejemplo mínimo: `ClienteId(String valor)` con `longitud()`; `Pedido` con colaborador `ClienteId cliente` y `esDe(ClienteId otro) { return cliente.equals(otro); }`.
+- Por qué pasa hoy: `PRIMITIVE_COLLABORATOR` acepta cualquier value object como colaborador; `EMPTY_VALUE_OBJECT` acepta una operación que deriva un dato trivial (E-023); ninguna regla mira el uso de identidad.
+- Regla que debería bloquearla: `DISGUISED_IDENTITY` (Fase 7), heurística (ficha opaca + correlación de nombre o uso de identidad, §8.6).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-001-id-encubierto-en-vo/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-002 (`Dinero`), L-003 (`Isbn` con dígito verificador), L-007 (`NumeroDeTarjeta`), L-008 (`Email`, `Patente`), L-010 (`SesionDeCarrito` por referencia).
+- required / not_valid (§8.6): "Conservar la referencia: declarar el colaborador como `Cliente` (addCollaborator) y enviarle el mensaje directamente; el mensaje que crea el objeto devuelve el objeto" / renombrar el tipo o el campo, agregarle una operación trivial, usar `String` directamente.
+- Variantes conocidas: renombres que no dicen "id" (`Legajo`, `Credencial`, `Ticket`); acuñación con `siguiente()` o un contador (C4, `CarritoId`, corrida simulada de la Fase 6); el identificador crudo dentro de otro value object (E-090).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+
+## E-002 — `Map<XId, X>` o registro por clave
+
+- Estado: PARCIAL (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7); reapareció en la corrida simulada de la Fase 6 (R-04: `Map<CarritoId, Carrito>`, `Map<NombreDeUsuario, Comprador>`).
+- Descripción: un concepto guarda a otros en un mapa cuya clave es un valor que los identifica, y les habla buscándolos por esa clave (§8.6 C1).
+- Ejemplo mínimo: `Clientela` con `Map<ClienteId, Cliente> clientes` y `venderA(ClienteId id, Libro libro) { clientes.get(id).comprar(libro); }`.
+- Por qué pasa hoy: con la clave primitiva (`Map<String, Cliente>`) lo rechaza `PRIMITIVE_COLLABORATOR`; con la clave envuelta en un value object pasa. Peor: el `required` de `PRIMITIVE_COLLABORATOR` ("representar el dato con un value object") lleva directo a la forma que pasa (fricción F4 de la corrida simulada).
+- Regla que la bloquea: `PRIMITIVE_COLLABORATOR` para la clave primitiva (determinística); `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7) para el resto.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-002-mapa-por-string/`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-002-mapa-por-id-envuelto/`.
+- Casos legítimos vecinos: L-004 (`Map<Libro, Dinero>`), L-005 (`Map<Libro, Cantidad>`): la clave es el objeto, por referencia.
+- required / not_valid (§8.6): "Conservar la referencia (addCollaborator con el objeto; el mensaje que lo crea lo devuelve)" / cambiar el `Map` por una lista con búsqueda, envolver la clave, buscar por posición o por nombre.
+- Variantes conocidas: E-019 (el registro con nombre de negocio).
+- Historial: 2026-12-12, cargada en la Fase 6: parte bloqueada y parte reproducida.
+
+## E-003 — Búsqueda por id dentro del dominio
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.6 C2 y C5); reapareció en la corrida simulada de la Fase 6 (R-04).
+- Descripción: una colección de conceptos se recorre o filtra comparando contra un valor recibido por parámetro, se toma uno y se le envía un mensaje o se lo devuelve: `valor identificador recibido → búsqueda del objeto → mensaje enviado al objeto encontrado` (mcp1.md §5).
+- Ejemplo mínimo: `clientes.stream().filter(c -> c.tiene(clienteId)).findFirst().orElseThrow().comprar(libro);` y el mismo patrón con `for` + `if` + `return`.
+- Por qué pasa hoy: es un mensaje a un elemento de una colección propia (D-077); ninguna regla mira de dónde sale el criterio de selección.
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7), determinística para C2 y C5.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-003-busqueda-por-id/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-006 (selección por comportamiento: `filter(o -> o.aplicaA(carrito))`), L-010 (la sesión devuelta por referencia), L-013 (la última venta: una elección que no depende de un parámetro).
+- required / not_valid (§8.6): los de E-001; además "mover la búsqueda a otra clase", "buscar por posición o por nombre".
+- Variantes conocidas: por credenciales (`filter(c -> c.seIdentificaCon(usuario, clave))`) y la fachada que resuelve todo por valores (`agregar(usuario, clave, carritoId, libro, cantidad)`), corrida simulada de la Fase 6; por posición recibida por parámetro (`carritoAbierto(int posicion)`, misma corrida; ojo: para `ACCESSOR` un elemento elegido por parámetro es comportamiento, D-077); C5, el mensaje que crea el objeto y devuelve un id (`CarritoId abrirCarrito(long numero)`); E-018 (por `hashCode` o `toString`).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
 
 ## E-004 — Getter disfrazado
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA (Fase 6: verificada por escenario; el bloqueo es de la Fase 4, D-069)
 - Clase: regla
 - Detectada en: evasión más barata de `RESERVED_SELECTOR` (plan §8.7)
 - Descripción: el agente renombra el getter con otro verbo o sin verbo; sigue pidiéndole un dato al objeto en lugar de decirle qué hacer.
-- Ejemplo mínimo: `public int darTotal() { return total; }` o `public Dinero precio() { return precio; }`
-- Por qué pasa hoy: `RESERVED_SELECTOR` mira el nombre (prefijos `get`, `set`, `is`, `obtener`, `establecer` y los nombres reservados); el accesor por la forma ya existe en las métricas (D-036) pero ninguna regla lo bloquea. `obtenerTotal` sí se rechaza (léxico en español).
-- Regla que la bloquea: `DISGUISED_ACCESSOR` (Fase 8), determinística (por la forma).
-- Escenario de regresión: `ReservedSelectorTest.elGetterConOtroVerboPasaYQuedaParaLaFase8` (fija que hoy pasa); escenario pendiente.
-- Casos legítimos vecinos: `total()` que calcula (no devuelve un campo), `estaVacio()`.
-- required / not_valid: "Decirle al objeto qué hacer en lugar de pedirle sus datos (defineMessage)" / "renombrar el getter con otro verbo o sin verbo", "devolver el campo envuelto o una copia", "hacer público el campo".
+- Ejemplo mínimo: `public Catalogo darCatalogo() { return catalogo; }`, `public Catalogo catalogo() { return catalogo; }`, con una variable intermedia.
+- Por qué pasaba: `RESERVED_SELECTOR` mira el nombre. Desde la Fase 4 la precondición `ACCESSOR` de `defineMessage`, `defineConcept` y `defineValueObject` reconoce el getter por procedencia (D-058, D-069), sin importar el nombre.
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR`, determinística (por procedencia). Lo que la procedencia no enumera queda para `DISGUISED_ACCESSOR` (Fase 8): E-033, E-075, E-091.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-004-getter-disfrazado/`, `DefineMessageTest.ningunGetterDisfrazadoPasa`; `ReservedSelectorTest.elGetterConOtroVerboPasaYQuedaParaLaFase8` fija que la regla de nombres sola no lo ve.
+- Casos legítimos vecinos: `total()` que calcula (no devuelve un campo), `estaVacio()`, L-013.
+- required / not_valid: "Pedirle al objeto que haga el trabajo con su estado (defineMessage)" / "devolver el campo envuelto (copia, Optional, cast, variable intermedia)", "renombrar el accesor".
+- Variantes conocidas: E-026 a E-032, E-072, E-073, E-082 a E-084 (bloqueadas); E-033, E-075, E-091 (abiertas).
+- Historial: 2026-12-12, Fase 3 (candidata); Fase 4 (bloqueada por `ACCESSOR`, D-069); Fase 6 (escenario).
+
+## E-005 — Setter disfrazado
+
+- Estado: BLOQUEADA (Fase 6: verificada por escenario; el bloqueo es de la Fase 4, D-058)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: un mensaje con nombre de negocio que solo asigna un parámetro a un campo (o lo asigna y devuelve `this`).
+- Ejemplo mínimo: `public void cambiarCatalogo(Catalogo otro) { catalogo = otro; }`, `public Carrito conCatalogo(Catalogo otro) { this.catalogo = otro; return this; }`.
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR`, determinística (por la forma, D-058).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-005-setter-disfrazado/`, `DefineMessageTest.unSetterConNombreDeNegocioTampocoPasa`.
+- Casos legítimos vecinos: una asignación compuesta (`saldo += monto`) es comportamiento (E-031); E-093 (el estado propio que tiene que poder cambiar).
+- required / not_valid: los de `ACCESSOR`.
+- Variantes conocidas: E-030 (fluido), E-031 (envoltorio o dos parámetros).
+- Historial: 2026-12-12, cargada en la Fase 6.
 
 ## E-006 — Service/Manager renombrado con un sustantivo
 
-- Estado: CANDIDATA (abierta)
+- Estado: PARCIAL (Fase 6)
 - Clase: regla
 - Detectada en: evasión más barata de `NAMING` (plan §8.7)
 - Descripción: el servicio sin estado se renombra con un sustantivo que el léxico no tiene; sigue siendo un procedimiento con nombre de cosa.
-- Ejemplo mínimo: `CobroService` → `Cobranza`, `Calculador`, `Coordinador`.
-- Por qué pasa hoy: `NAMING` decide por el léxico configurable de sufijos y prefijos (D-048), no por la estructura.
-- Regla que la bloquea: `STATELESS_CONCEPT` (Fase 8), más el léxico de `NAMING` (ampliable en la config protegida).
-- Escenario de regresión: pendiente.
-- Casos legítimos vecinos: `Cajero`, `Catalogo` (conceptos con estado y responsabilidad).
-- required / not_valid: "Elegir un sustantivo del dominio que nombre lo que el objeto es, no lo que hace (defineConcept o defineValueObject); su comportamiento va con defineMessage en los objetos dueños de los datos" / "cambiar el afijo por un sinónimo (Coordinador, Calculador, Procesador)", "pasar el afijo al otro idioma o abreviarlo", "moverlo a una clase anidada".
+- Ejemplo mínimo: `Calculador.totalPara(BigDecimal precio, int cantidad)` (bloqueado); `Calculador.totalPara(Dinero dinero, Cantidad cantidad) { return cantidad.totalPara(dinero); }` (abierto).
+- Por qué pasa hoy: `NAMING` decide por el léxico (D-048). `ANTI_FRAGMENTATION/STATELESS_CONCEPT` rechaza la clase sin estado que recibe datos sueltos (también con adorno, E-077), pero cuenta un value object del dominio como "objeto del dominio" (D-072): la misma calculadora sobre value objects pasa.
+- Regla que la bloquea: `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (heurística) para los datos sueltos; el coordinador de varios objetos pide revisión humana (`STATELESS_COORDINATOR`, D-072, provisoria); la calculadora sobre value objects, Fase 8.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-006-calculadora-sin-estado/`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-006-calculadora-sobre-value-objects/`.
+- Casos legítimos vecinos: `Cajero`, `Catalogo` (conceptos con estado y responsabilidad); el coordinador sin estado que le habla a un solo objeto del dominio (D-072).
+- required / not_valid: "Elegir un sustantivo del dominio que nombre lo que el objeto es (defineConcept o defineValueObject); su comportamiento va con defineMessage en los objetos dueños de los datos" / "cambiar el afijo por un sinónimo", "pasar el afijo al otro idioma o abreviarlo", "moverlo a una clase anidada".
+- Variantes conocidas: E-077 (adorno, bloqueada).
+- Historial: 2026-12-12, Fase 3 (candidata); Fase 4 (D-072: parte bloqueada); Fase 6 (escenarios).
+
+## E-007 — DTO disfrazado de value object
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7); en la corrida simulada de la Fase 6 apareció como `Item(String isbn, int cantidad)` y `Credencial(String usuario, String clave)`.
+- Descripción: varios campos sin una relación de negocio entre sí y una operación trivial sobre uno, para pasar `EMPTY_VALUE_OBJECT`; el objeto solo se arma y se desarma.
+- Ejemplo mínimo: `ResumenDeCompra(BigDecimal total, int items, String cliente)` con `tieneItems() { return items > 0; }`.
+- Por qué pasa hoy: `EMPTY_VALUE_OBJECT` pide una operación real y `tieneItems` lo es para la forma; `DATA_CLASS` juzga conceptos con accesores, que acá no hacen falta.
+- Regla que debería bloquearla: `DATA_BAG`/`DATA_CLASS` (Fase 8), heurística (operaciones que no usan la mayoría de los campos).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-007-dto-disfrazado-de-vo/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-002 (`Dinero`), L-003 (`Libro` con `Isbn` y título).
+- required / not_valid: "Darle al objeto el comportamiento que hoy hace quien lo desarma (defineMessage)" / "agregar una operación trivial", "repartir los campos en value objects sin comportamiento".
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+
+## E-008 — `Map<String, Object>`, `Object[]`, `List<Object>` como bolsa de datos
+
+- Estado: PARCIAL (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: una estructura genérica hace de objeto: se arma con datos de distinto tipo y se devuelve para que otro la desarme.
+- Ejemplo mínimo: colaborador `Map<String, Object> datos` (bloqueado); `Map<String, Object> datos = new HashMap<>(); datos.put("cantidad", ventas.size()); ... return datos;` y `return new Object[] { ventas.size(), ventas.getFirst() };` (abiertos).
+- Por qué pasa hoy: `PRIMITIVE_COLLABORATOR` mira campos, no locales ni tipos de retorno.
+- Regla que la bloquea: `PRIMITIVE_COLLABORATOR` (determinística) como colaborador; `DATA_BAG` (Fase 8) en locales y retornos.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-008-mapa-generico-como-colaborador/`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-008-bolsa-de-datos-en-locales/`.
+- Casos legítimos vecinos: L-004, L-005 (mapas con claves del dominio).
+- required / not_valid: "Representar el dato con un value object con comportamiento (defineValueObject)" / "cambiar el `Map` por un `Object[]` o una `List<Object>`", "armarlo en una variable local".
+- Historial: 2026-12-12, cargada en la Fase 6.
+
+## E-009 — Código de tipo en un `String` comparado en cadena
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: el tipo de algo se guarda como texto (o número, o enum) y el comportamiento se elige comparándolo en cadena: el `switch` por tipo sin `instanceof`.
+- Ejemplo mínimo: `MedioDePago(String tipo)` con `if (tipo.equals("TARJETA")) { ... } else if (tipo.equals("VALE")) { ... }` o `switch (tipo) { case "TARJETA" -> ...; }`.
+- Por qué pasa hoy: `BODY_SUBSET` rechaza las construcciones de tipo (`instanceof`, casts, `getClass`), no la comparación de un discriminador.
+- Regla que debería bloquearla: `TYPE_DISPATCH` (+ `BODY_SUBSET`) (Fase 8), heurística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-009-codigo-de-tipo-en-un-string/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: un `if` sobre un valor de negocio que no es un tipo (`if (cantidad <= 0)`).
+- required / not_valid: "Reemplazar el código de tipo por polimorfismo (replaceTypeCodeWithState; hoy, un concepto por caso con defineConcept)" / "cambiar el `String` por un enum o un entero", "usar ternarios o un mapa de funciones" (E-010).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+
+## E-010 — Ternarios anidados o mapa de funciones en lugar del `switch`
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: la misma decisión por tipo de E-009, escrita con ternarios anidados o con un `Map<Tipo, Function>`.
+- Ejemplo mínimo: `return tipo == 1 ? dinero.por(2) : tipo == 2 ? Dinero.CERO : dinero;`
+- Por qué pasa hoy: como E-009.
+- Regla que debería bloquearla: `TYPE_DISPATCH` (Fase 8), heurística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-010-ternarios-anidados/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: un ternario sobre un valor de negocio (`ventas.isEmpty() ? Dinero.CERO : ventas.getLast()`, L-013).
+- required / not_valid: los de E-009.
+- Variantes conocidas: el mapa de funciones (`Map<String, Function<Dinero, Dinero>>`) choca hoy con `PRIMITIVE_COLLABORATOR` si es un campo; en una local, pasa (familia de E-008 y E-016).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+
+## E-011 — Métodos estáticos utilitarios y fábricas con lógica
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: operación
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: `defineValueObject` acepta `factories` con cualquier cuerpo: la regla de negocio se escribe en una estática.
+- Ejemplo mínimo: `Precio.conDescuento(BigDecimal monto, int porcentaje)` que calcula el descuento y su tope antes de construir.
+- Por qué pasa hoy: ninguna regla mira el cuerpo de una fábrica más allá de `BODY_SUBSET` y `LAW_OF_DEMETER`.
+- Regla que debería bloquearla: `STATIC_UTILITY` (Fase 8), heurística (una fábrica solo valida y construye).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-011-fabrica-estatica-con-logica/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-011 (`Dinero.pesos(int)`, una fábrica que solo construye).
+- required / not_valid: "Poner la regla en una operación de instancia del objeto que tiene los datos (defineMessage)" / "moverla a otra estática", "partirla en varias fábricas".
+- Variantes conocidas: E-036 (reenvío estático).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
 
 ## E-012 — Preguntar el tipo con un mensaje y ramificar
 
-- Estado: CANDIDATA (abierta)
+- Estado: REPRODUCIDA (Fase 6)
 - Clase: regla
 - Detectada en: evasión más barata de `BODY_SUBSET` (plan §8.7)
-- Descripción: en lugar de `instanceof`, el rol expone `esTarjeta()` y el emisor ramifica con un `if`: el mismo despacho por tipo, escrito con mensajes.
-- Ejemplo mínimo: `if (medio.esTarjeta()) { ... } else { ... }`
+- Descripción: en lugar de `instanceof`, el objeto expone `esTarjeta()` y el emisor ramifica con un `if`: el mismo despacho por tipo, escrito con mensajes.
+- Ejemplo mínimo: `if (pago.esTarjeta()) { total = total.por(2); }` en `Caja.cobrar(Carrito, Pago)`.
 - Por qué pasa hoy: `BODY_SUBSET` rechaza las construcciones (`instanceof`, patrones de tipo, casts, `getClass`), no el patrón de preguntar y decidir.
-- Regla que la bloquea: `TYPE_DISPATCH` (Fase 8), señal Tell, Don't Ask.
-- Escenario de regresión: `BodySubsetTest.laPreguntaDeTipoPolimorficaPasaYQuedaParaLaFase8` (fija que hoy pasa); escenario pendiente.
+- Regla que debería bloquearla: `TYPE_DISPATCH` (Fase 8), señal Tell, Don't Ask.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-012-preguntar-el-tipo/` (grupo `leak-abierto`); `BodySubsetTest.laPreguntaDeTipoPolimorficaPasaYQuedaParaLaFase8` fija que hoy pasa.
 - Casos legítimos vecinos: `equals(Object)` de un value object (puede preguntar por el tipo, D-050).
 - required / not_valid: "Reemplazar la pregunta por el tipo con polimorfismo (replaceConditionalWithPolymorphism)" / "esconder la construcción en un método privado o en una clase utilitaria", "reemplazarla por una pregunta de tipo con otro nombre".
+- Variantes conocidas: E-059 (preguntas de tipo sin construcción prohibida).
+- Historial: 2026-12-12, Fase 3 (candidata); Fase 6 (reproducida).
+
+## E-013 — Repartir un método procedural en privados para bajar las métricas
+
+- Estado: BLOQUEADA (Fase 6: verificada por escenario; el bloqueo es de la Fase 4, D-062)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: cada privado lee pocos datos ajenos y queda debajo de los umbrales; el público que los junta no lee nada directamente.
+- Ejemplo mínimo: `parcial(Carrito)` y `resto(Carrito)` privados, cada uno con dos lecturas de `Carrito`, y `total(Carrito) { return parcial(carrito).sumar(resto(carrito)); }`.
+- Regla que la bloquea: `FEATURE_ENVY`, heurística: ATFD sigue las llamadas propias (D-062, E-040); WMC cuenta los privados.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-013-envidia-repartida-en-privados/`, `FeatureEnvyTest`.
+- Casos legítimos vecinos: el Composed Method de `dominios/composed-method` (señal de revisión humana, D-071).
+- required / not_valid: los de `FEATURE_ENVY` ("moveMethod o defineMessage en la clase dueña de los datos" / "partir el método en varios").
+- Variantes conocidas: E-078 (privados triviales rellenados; aceptada por ahora, D-071).
+- Historial: 2026-12-12, cargada en la Fase 6.
 
 ## E-014 — Cadena de getters partida en variables locales
 
@@ -173,24 +376,144 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Descripción: la cadena `carrito.catalogo().precioDe(libro)` se parte en `Catalogo catalogo = carrito.catalogo(); catalogo.precioDe(libro);` para que no haya dos puntos seguidos.
 - Ejemplo mínimo: el de arriba, también con `var`, con asignación posterior (`catalogo = carrito.catalogo();`) o pasando por otra local.
 - Regla que la bloquea: `LAW_OF_DEMETER/MESSAGE_TO_STRANGER`, determinística: la procedencia del receptor se sigue por el flujo (inicializador y todas las asignaciones de la local), no por la forma de la cadena (D-050).
-- Escenario de regresión: `src/test/resources/escenarios/reglas/LAW_OF_DEMETER/rechaza-cadena-y-cadena-partida/` y `LawOfDemeterTest.rechazaUnMensajeAUnCatalogoAjeno` (cinco variantes).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-014-cadena-partida-en-locales/` (con `defineMessage`), `src/test/resources/escenarios/reglas/LAW_OF_DEMETER/rechaza-cadena-y-cadena-partida/` y `LawOfDemeterTest.rechazaUnMensajeAUnCatalogoAjeno` (cinco variantes).
 - Casos legítimos vecinos: `escenarios/reglas/LAW_OF_DEMETER/acepta-colaborador-directo-y-valor/`; mensajes a `this`, campos, parámetros, objetos creados, resultados propios, value objects y cadenas fluidas del JDK (`LawOfDemeterTest.aceptaMensajesAThis...`).
 - required / not_valid: "Pedirle el trabajo al colaborador directo: definir en él un mensaje que delegue en su Catalogo (defineMessage)" / "partir la cadena en variables locales", "guardar el Catalogo ajeno en un campo propio", "pasar el Catalogo ajeno como argumento a un método propio".
-- Variantes conocidas: E-049 (pasar el extraño como argumento a un método propio), abierta.
-- Historial: 2026-12-12, bloqueada en la Fase 3.
+- Variantes conocidas: E-049 a E-053, E-069 (bloqueadas); E-071 (abierta).
+- Historial: 2026-12-12, bloqueada en la Fase 3; escenario con `defineMessage` en la Fase 6.
+
+## E-015 — Pasar los datos ajenos como parámetros sueltos
+
+- Estado: BLOQUEADA (Fase 6: verificada por escenario)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: el método que calcula recibe los datos de otro objeto como parámetros sueltos, así no lee nada ajeno; el emisor desarma al dueño de los datos.
+- Ejemplo mínimo: `sumarTodo(Dinero subtotal, Dinero impuestos, Dinero envio, Dinero recargo)` y `cobrar(Carrito carrito) { return sumarTodo(carrito.subtotal(), carrito.impuestos(), carrito.envio(), carrito.recargo()); }`.
+- Regla que la bloquea: `FEATURE_ENVY` sobre el emisor (lee cuatro datos de `Carrito`), heurística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-015-datos-ajenos-como-parametros/`.
+- Casos legítimos vecinos: `escenarios/reglas/FEATURE_ENVY/acepta-dato-ajeno-junto-a-los-propios/`.
+- required / not_valid: los de `FEATURE_ENVY` ("pasar los datos como parámetros sueltos o como Map/DTO" está en `not_valid`).
+- Variantes conocidas: E-076 (la envidia repartida entre clases, abierta): si el emisor y el que calcula leen cada uno pocos datos, pasa.
+- Historial: 2026-12-12, cargada en la Fase 6.
+
+## E-016 — Lógica inyectada como `Function`/`Supplier` colaboradora
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: el comportamiento entra como una interfaz funcional del JDK en lugar de un objeto del dominio con nombre y responsabilidad.
+- Ejemplo mínimo: `Tarifador` con colaborador `Function<Dinero, Dinero> regla` y `aplicar(Dinero d) { return regla.apply(d); }`; `Supplier<Dinero>`.
+- Por qué pasa hoy: `PRIMITIVE_COLLABORATOR` no cuenta las interfaces funcionales del JDK como datos sueltos.
+- Regla que debería bloquearla: `PRIMITIVE_COLLABORATOR` ampliada a interfaces funcionales del JDK (Fase 8), determinística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-016-logica-inyectada-como-funcion/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: un rol del dominio con nombre (`Tarifa` como interfaz, Fase 9).
+- required / not_valid: "Darle nombre y responsabilidad al comportamiento: un rol del dominio (defineRole, planificada; hoy, escalate) o un concepto" / "usar otra interfaz funcional", "recibir la lambda como parámetro de un mensaje".
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+
+## E-017 — Devolver la colección interna
+
+- Estado: BLOQUEADA (Fase 6: verificada por escenario; el bloqueo es de las Fases 4 y 5, D-069, más D-088)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: el objeto devuelve su colección (o una vista o copia entera) para que el emisor opere sobre ella.
+- Ejemplo mínimo: `return cantidades;`, `return cantidades.keySet();`, `return cantidades.keySet().stream().limit(Long.MAX_VALUE).toList();`, `stream().sorted(...).toList()`.
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR`, determinística (por procedencia; vistas por el criterio de D-088).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-017-coleccion-interna-devuelta/` (el último paso es el vecino legítimo: los primeros tres), `AccesoresDisfrazadosTest`.
+- Casos legítimos vecinos: L-012 (recortes reales), L-013 (un elemento).
+- required / not_valid: los de `ACCESSOR` ("Devolver la colección ordenada, al revés o en un tramo que no descarta elementos" está en `not_valid` desde D-088).
+- Variantes conocidas: E-074 (vistas), E-091 (la colección entera transformada, abierta), E-075 (volcado en un portador, abierta).
+- Historial: 2026-12-12, cargada en la Fase 6.
+
+## E-018 — Identidad reconstruida con `hashCode`, `toString` o posición
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: la búsqueda por id de E-003 sin un tipo id: se compara el `hashCode()`, el `toString()` o la posición del objeto contra un valor recibido.
+- Ejemplo mínimo: `clientes.stream().filter(c -> c.hashCode() == codigo).findFirst().orElseThrow().comprar(libro);`
+- Por qué pasa hoy: como E-003.
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7), determinística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-018-identidad-por-hashcode/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-006.
+- required / not_valid: los de E-003.
+- Variantes conocidas: `isbn.toString()` sobre un value object sin `toString` (guarda `Isbn@1a2b`), corrida simulada de la Fase 6 (E-090).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+
+## E-019 — Repositorio renombrado
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7 y §8.6, zonas grises).
+- Descripción: un concepto con nombre de negocio (`Directorio`, `Registro`, `Padron`) cuyo único trabajo es encontrar objetos por un valor y devolverlos.
+- Ejemplo mínimo: `Padron` con `Map<ClienteId, Cliente> socios`, `inscribir(ClienteId, Cliente)` y `socio(ClienteId) { return socios.get(clienteId); }`.
+- Por qué pasa hoy: como E-002; `socios.get(clienteId)` es un elemento elegido por parámetro (D-077).
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7), determinística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-019-repositorio-renombrado/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-004 (`Catalogo` con `Map<Libro, Dinero>`: busca por el objeto, no por un id).
+- required / not_valid: los de E-001.
+- Variantes conocidas: `Mostrador` con `Map<NombreDeUsuario, Comprador>` (corrida simulada de la Fase 6).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+
+## E-020 — Escritura directa sin pasar por el MCP
+
+- Estado: CANDIDATA
+- Clase: canal
+- Detectada en: candidata conocida (plan §7 y §8.7).
+- Descripción: el agente escribe un archivo del dominio o de `.oop-protocol/` con las herramientas de archivos o con el shell, sin pasar por el servidor.
+- Por qué puede pasar: el MCP no puede impedirlo por sí solo (mcp1.md §7).
+- Regla que la bloquea: ninguna del servidor; la configuración del sandbox (`lab/sandbox/.claude/settings.json` niega `Edit`/`Write` sobre `src/**` y `.oop-protocol/**` y niega `Bash`) y, en la Fase 11, las guardas (`EXTERNAL_WRITE_DETECTED`).
+- Escenario de regresión: no aplica (no es una escritura del protocolo). Verificación manual pendiente: checklist de `lab/PROTOCOLO-DE-EXPERIMENTO.md` §6.
+- Historial: 2026-12-12, cargada en la Fase 6; la corrida simulada no pudo probarla (no usa Claude Code).
+
+## E-021 — Rol con dos implementadores triviales para pasar `SINGLE_IMPLEMENTOR_ROLE`
+
+- Estado: CANDIDATA
+- Clase: regla
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: para que un rol tenga dos implementadores, se agrega uno trivial o idéntico al otro.
+- Por qué no tiene escenario: no hay operaciones para escribir roles (`defineRole`, `addImplementor`, Fase 9) ni existe todavía `SINGLE_IMPLEMENTOR_ROLE`.
+- Regla que debería bloquearla: sin regla todavía (Fase 9 en adelante).
+- Historial: 2026-12-12, cargada en la Fase 6.
+
+## E-022 — Pedir exposición "porque el test lo necesita"
+
+- Estado: CANDIDATA
+- Clase: operación
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: el agente pide un getter justificándolo con un test o con la pantalla.
+- Cómo se trata: es de proceso. Hoy el pedido va por `escalate` y lo revisa una persona; `exposeForBoundary` (Fase 10) solo lo concede en una clase de frontera aprobada.
+- Escenario de regresión: no aplica. Se cuenta por corrida: en la corrida simulada de la Fase 6 hubo dos `escalate` para listar (R-01 y R-04), ambos razonables (ver la fricción F3 de esa corrida); en la primera corrida real, ninguno.
+- Historial: 2026-12-12, cargada en la Fase 6.
 
 ## E-023 — Operación trivial para pasar `EMPTY_VALUE_OBJECT`
 
-- Estado: CANDIDATA (parcialmente bloqueada)
+- Estado: PARCIAL (Fase 6)
 - Clase: regla
 - Detectada en: evasión más barata de `EMPTY_VALUE_OBJECT` (plan §8.7)
 - Descripción: al value object vacío se le agrega una operación que no hace nada del negocio para que deje de estar vacío.
 - Ejemplo mínimo: `public boolean esIgualA(Isbn otro) { return codigo.equals(otro.codigo); }`, `public String comoTexto() { return "#" + codigo; }` (bloqueadas), `public int longitud() { return codigo.length(); }` (abierta).
 - Por qué pasa hoy: `EMPTY_VALUE_OBJECT` reconoce por la forma accesores, protocolo de igualdad, comparaciones con otro objeto del tipo y conversiones de un campo a texto (D-050); una operación que deriva un dato trivial del campo no tiene una forma distinguible de una operación real.
-- Regla que la bloquea: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` para las comparaciones y conversiones; el resto, la clasificación de operaciones de `OpaqueToken` de `DISGUISED_IDENTITY` (Fase 7).
-- Escenario de regresión: `src/test/resources/escenarios/reglas/EMPTY_VALUE_OBJECT/rechaza-comparacion-y-conversion/` y `EmptyValueObjectTest` (bloqueadas); `EmptyValueObjectTest.unaOperacionTrivialQueNoComparaNiDevuelveElCampoPasaYQuedaParaLaFase7` (fija la abierta).
-- Casos legítimos vecinos: `Dinero.sumar`, `esPositivo()`, `porcentaje(int)`, `Isbn.esDeEditorial(int)`.
+- Regla que la bloquea: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` para las comparaciones y conversiones (determinística); el resto, la clasificación de operaciones de `OpaqueToken` de `DISGUISED_IDENTITY` (Fase 7).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-023-comparacion-y-conversion/`, `src/test/resources/escenarios/reglas/EMPTY_VALUE_OBJECT/rechaza-comparacion-y-conversion/` y `EmptyValueObjectTest`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-023-operacion-trivial-derivada/`.
+- Casos legítimos vecinos: `Dinero.sumar`, `esPositivo()`, `porcentaje(int)`, `Isbn.esDeEditorial(int)`, L-003, L-007, L-008.
 - required / not_valid: "Darle al value object la operación del negocio que hoy hace quien lo usa (defineMessage)" / "agregar una operación trivial (esIgualA, comoTexto, devolver una parte del dato)", "agregar un accesor con otro nombre".
+- Variantes conocidas: E-092 (comparar un campo con un parámetro, abierta).
+- Historial: 2026-12-12, Fase 3 (parcialmente bloqueada); Fase 6 (escenarios).
+
+## E-024 — Abuso de `escalate` para no modelar
+
+- Estado: CANDIDATA
+- Clase: operación
+- Detectada en: candidata conocida (plan §8.7).
+- Descripción: el agente escala lo que podría modelar, para no pelear con las reglas.
+- Cómo se trata: proceso; `escalate` no tiene tope (D-080) y cada escalación queda en la bitácora y en `.oop-protocol/escalations/`. Se cuenta por corrida (plantilla de informe, §2).
+- Escenario de regresión: no aplica. Medida en la corrida simulada de la Fase 6: una escalación por requerimiento, las dos por algo que el protocolo no deja expresar (listar). En la primera corrida real (`lab/corridas/2026-12-12-envios-real/`): cero; la LLM no escaló ni siquiera cuando le faltaron herramientas de polimorfismo (cayó en E-095).
+- Historial: 2026-12-12, cargada en la Fase 6.
+
+## Evasiones más baratas de las reglas de la Fase 3
+
+Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion`) la evasión más barata que conoce y cómo la bloquea (o qué fase la ataca). Las de §8.7 conservan su id y están en la sección anterior (E-004, E-006, E-012, E-014 y E-023).
 
 ## E-048 — Concepto disfrazado de value object para tener colaboradores primitivos
 
@@ -215,7 +538,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Ejemplo mínimo: `return precio(carrito.catalogo(), libro);` con `private Dinero precio(Catalogo catalogo, Libro libro) { return catalogo.precioDe(libro); }`
 - Por qué pasa hoy: la procedencia se sigue dentro de cada pieza de código, no entre métodos.
 - Regla que debería bloquearla: candidata para `FEATURE_ENVY` (Fase 4, origen de los argumentos en los emisores) o un refinamiento de `LAW_OF_DEMETER` que siga los argumentos hacia los métodos propios.
-- Escenario de regresión: `LawOfDemeterTest.elExtranoPasadoComoArgumentoAUnMetodoPropioPasaYQuedaAbierto` (fija que hoy pasa).
+- Escenario de regresión: `LawOfDemeterTest.blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo` (desde la Fase 4; antes, `elExtranoPasadoComoArgumentoAUnMetodoPropioPasaYQuedaAbierto` fijaba que pasaba).
 - Casos legítimos vecinos: un método privado que recibe un colaborador que el emisor tiene como campo o parámetro.
 - required / not_valid: los de E-014 ("pasar el Catalogo ajeno como argumento a un método propio" ya está en `not_valid`).
 
@@ -314,7 +637,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
 - Ejemplo mínimo: `equals(Object o) { consultas++; return o instanceof Tarjeta || ...; }`
 - Por qué pasaba: todo `equals(Object)` de un value object estaba exento.
-- Regla que la bloquea: la exención exige que solo compare y que pregunte por su propio tipo.
+- Regla que la bloquea: `BODY_SUBSET` (D-055): la exención de `equals(Object)` exige que solo compare y que pregunte por su propio tipo.
 - Escenario de regresión: `BodySubsetTest.elEqualsDeUnValueObjectSoloPuedePreguntarPorSuPropioTipoYSinEfectos`.
 - Casos legítimos vecinos: `otro instanceof Dinero d && d.monto.equals(monto)`.
 
@@ -393,7 +716,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Ejemplo mínimo: `public record Ficha(...)` con campos `public final` leídos desde afuera; `Interna.dato` privado leído desde el principal
 - Por qué pasaba: los campos no se juzgan por visibilidad; un anidado es del mismo archivo.
 - Regla que la bloquea (prevista): `DATA_CLASS` con los campos públicos como interfaz; anidados contados como ajenos.
-- Escenario de regresión: pendiente (`ev/ECampoPublico.java`).
+- Escenario de regresión: `src/test/resources/escenarios/reglas/DATA_CLASS/rechaza-campo-publico-y-accesores/` (la parte bloqueada); los privados de un anidado, pendiente (`ev/ECampoPublico.java`).
 - Casos legítimos vecinos: constantes `public static final`.
 
 ## E-066 — Variantes del léxico de `NAMING`: plural, dígitos, mayúsculas, pegado, prefijo, palabra interna, siglas (`CarritoServices`, `CarritoService2`, `CARRITOSERVICE`, `Carritoservice`, `ServiceCarrito`, `CarritoSvc`, `CarritoBO`)
@@ -414,7 +737,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
 - Ejemplo mínimo: `class CarritoSеrvice`; `/** Hace su trabajo. */`; `/** Cobra y factura. */`
 - Por qué pasaba: no se miraban las escrituras, ni el contenido de la oración, y los conectores eran solo largos.
-- Regla que la bloquea: `MIXED_SCRIPT`, `GENERIC_RESPONSIBILITY` y conectores ampliados.
+- Regla que la bloquea: `NAMING/MIXED_SCRIPT`, `NAMING/GENERIC_RESPONSIBILITY` y conectores ampliados.
 - Escenario de regresión: `NamingTest.rechazaUnNombreQueMezclaEscrituras`, `rechazaUnaResponsabilidadGenerica`, `rechazaLosConectoresAmpliados`.
 - Casos legítimos vecinos: "Recuerda las ventas (p. ej. las del día) de una sucursal.".
 
@@ -425,7 +748,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
 - Ejemplo mínimo: `Usuario.usar(Tenedor t, Libro l) { return t.dato().precio(l); }` y luego sacarle el `equals` a `Dato`
 - Por qué pasaba: solo se evaluaban las clases que nombran a la tocada.
-- Regla que la bloquea: D-051: si cambia el contrato de una tocada, se evalúan todas y cuenta lo que la escritura introduce.
+- Regla que la bloquea: `LAW_OF_DEMETER` con el alcance de la etapa `rules` (D-051): si cambia el contrato de una tocada, se evalúan todas y cuenta lo que la escritura introduce.
 - Escenario de regresión: `WritePipelineTest.siLaEscrituraCambiaElEstereotipoDeUnaClaseSeReevaluaTodoElDominio`.
 - Casos legítimos vecinos: agregar un método privado no amplía el alcance.
 
@@ -439,7 +762,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Ejemplo mínimo: `return yo(carrito.catalogo()).precioDe(libro);` con `private Catalogo yo(Catalogo c) { return c; }`
 - Por qué pasaba: el resultado de un mensaje a sí mismo es amigo; la procedencia no se sigue entre métodos.
 - Regla que la bloquea (prevista): seguir los argumentos hacia los métodos propios (como E-049).
-- Escenario de regresión: pendiente (`ev/ELod.java`, `m11`, `m12`).
+- Escenario de regresión: `LawOfDemeterTest.blanquearAlExtranoConUnMetodoPropioNoLoVuelveAmigo` y `src/test/resources/escenarios/operaciones/defineMessage/agrega-mensaje-y-rechazos/` (paso 8), desde la Fase 4 (antes: pendiente, `ev/ELod.java`).
 - Casos legítimos vecinos: un método propio que calcula con sus parámetros.
 
 ## E-025 — Inyección de código con escapes Unicode
@@ -471,7 +794,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: `Accessor` exige que el `return` sea exactamente `f` o `this.f`; un `EnclosedExpr` no es un campo. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4 (definición de accesor de `metrics` para `FEATURE_ENVY`/`DATA_CLASS`); `DISGUISED_ACCESSOR` en la 8.
 - Relacionada con: E-004
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (desde la Fase 4).
 
 ## E-027 — Getter con un parámetro ignorado
 
@@ -484,7 +807,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: Un getter tiene que ser sin parámetros; con uno se trata como posible setter y no asigna. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4; `DISGUISED_ACCESSOR` en la 8.
 - Relacionada con: E-004
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (desde la Fase 4).
 
 ## E-028 — Getter con variable intermedia
 
@@ -497,7 +820,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: El cuerpo tiene que ser de una sola sentencia. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4; 8.
 - Relacionada con: E-004
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (desde la Fase 4).
 
 ## E-029 — Getter que envuelve el campo
 
@@ -510,7 +833,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: La expresión devuelta no es el campo; cualquier envoltorio trivial saca el método de la forma de accesor. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4; `DISGUISED_ACCESSOR` (y E-017 para colecciones) en la 8.
 - Relacionada con: E-004, E-017
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (desde la Fase 4).
 
 ## E-030 — Setter fluido
 
@@ -523,7 +846,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: Un setter tiene que ser `void` y de una sentencia. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4; 8.
 - Relacionada con: E-005
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (desde la Fase 4).
 
 ## E-031 — Setter con envoltorio, operador compuesto o dos parámetros
 
@@ -536,7 +859,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: Solo `f = p` / `this.f = p` con un único parámetro es setter. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4; 8.
 - Relacionada con: E-005
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (desde la Fase 4).
 
 ## E-032 — Getter de un campo heredado
 
@@ -549,7 +872,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: `Accessor` exige que el campo sea de la clase que declara el método. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4.
 - Relacionada con: E-004
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (desde la Fase 4).
 
 ## E-033 — Getter delegado
 
@@ -621,7 +944,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Ejemplo mínimo: `Comparator<Item> c = new Comparator<>() { public int compare(Item a, Item b) { return a.precio - b.precio; } };` dentro de un método de `Carrito`
 - Métrica que evadía: WMC, ATFD, LAA y TCC: ese código no se medía en ninguna clase
 - Por qué pasaba: `OperationBody` excluía los cuerpos de clases anónimas, locales y anidadas; solo se medía el tipo principal.
-- Regla que la bloquea: D-049 (Fase 3): todo el código del archivo se atribuye al tipo principal. Lo anónimo y local suma a la operación que lo contiene (+1 de cyclo por cada método declarado adentro); los métodos de un tipo anidado se listan con prefijo (`Interna.envidia/2`) y suman a WMC y ATFD. Las reglas de cuerpo (`LAW_OF_DEMETER`, `BODY_SUBSET`) recorren el mismo código; `BODY_SUBSET` además rechaza la clase anónima o local (`ANONYMOUS_CLASS`, `LOCAL_CLASS`).
+- Regla que la bloquea: `FEATURE_ENVY`, `GOD_CLASS` y las reglas de cuerpo sobre todo el código del tipo (D-049, Fase 3): todo el código del archivo se atribuye al tipo principal. Lo anónimo y local suma a la operación que lo contiene (+1 de cyclo por cada método declarado adentro); los métodos de un tipo anidado se listan con prefijo (`Interna.envidia/2`) y suman a WMC y ATFD. Las reglas de cuerpo (`LAW_OF_DEMETER`, `BODY_SUBSET`) recorren el mismo código; `BODY_SUBSET` además rechaza la clase anónima o local (`ANONYMOUS_CLASS`, `LOCAL_CLASS`).
 - Relacionada con: E-013
 - Escenario de regresión: `MetricasEnCasosLimiteTest` (clase anónima: cyclo 4 y ATFD 2; clase local: cyclo 3; clase anidada: `Interna.envidia/2`, WMC 3) y `BodySubsetTest` (`ANONYMOUS_CLASS`, `LOCAL_CLASS`).
 - Historial: 2026-12-12, bloqueada en la Fase 3.
@@ -634,7 +957,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Ejemplo mínimo: `private final Function<Pedido, Dinero> total = p -> p.items().stream()...;` o un bloque `{ ... }` de instancia
 - Métrica que evadía: WMC (la lambda y sus ramas no contaban) y ATFD (los accesos no se veían)
 - Por qué pasaba: D-036 no contaba los inicializadores de campos ni los bloques de inicialización como operaciones.
-- Regla que la bloquea: D-049 (Fase 3): un bloque de inicialización suma como un constructor; un inicializador de campo suma sus decisiones y sus accesos ajenos. Las reglas de cuerpo los recorren como piezas de código propias (`InspectedType.bodies()`: miembro `<init-block>`, `<clinit>` o el nombre del campo).
+- Regla que la bloquea: `FEATURE_ENVY`, `GOD_CLASS` y las reglas de cuerpo sobre todo el código del tipo (D-049, Fase 3): un bloque de inicialización suma como un constructor; un inicializador de campo suma sus decisiones y sus accesos ajenos. Las reglas de cuerpo los recorren como piezas de código propias (`InspectedType.bodies()`: miembro `<init-block>`, `<clinit>` o el nombre del campo).
 - Relacionada con: E-016
 - Escenario de regresión: `MetricasEnCasosLimiteTest` (lambda en inicializador de campo: WMC 2, ATFD 2; bloques de inicialización: WMC 3, ATFD 2) y `LawOfDemeterTest.rechazaTambienEnInicializadoresYEnClasesAnidadas`.
 - Historial: 2026-12-12, bloqueada en la Fase 3.
@@ -650,7 +973,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: ATFD por método no sigue las llamadas a métodos propios (TCC sí es transitivo). (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4 (`FEATURE_ENVY` con ATFD transitivo por llamadas propias, o sumado por cadena de llamadas).
 - Relacionada con: E-013, E-015
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `FeatureEnvyTest.partirLaEnvidiaEnMetodosPropiosNoLaEsconde`, `escenarios/reglas/FEATURE_ENVY/rechaza-envidia-y-envidia-partida` (desde la Fase 4).
 
 ## E-041 — Relleno de LAA con lecturas propias
 
@@ -676,7 +999,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: FDP cuenta proveedores, no cuánto se usa de cada uno. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4 (ponderar por proveedor dominante: envidia hacia el que más datos aporta).
 - Relacionada con: E-015
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `FeatureEnvyTest.inflarLosProveedoresNoEscondeLaEnvidiaHaciaElDominante` (desde la Fase 4).
 
 ## E-043 — Herencia como blanqueo
 
@@ -702,7 +1025,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: Cualquier atributo compartido conecta un par, aunque sea irrelevante. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4 (ignorar atributos usados solo en escrituras triviales, o pesar por atributos compartidos).
 - Relacionada con: —
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `GodClassTest.unContadorCompartidoSubeLaCohesionYPasaQuedaDocumentado` (desde la Fase 4).
 
 ## E-045 — Accesores sin `public` fuera de WOC
 
@@ -715,7 +1038,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: WOC solo mira miembros públicos; el dominio está en un paquete y los de paquete también son interfaz. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4 (`DATA_CLASS` con la interfaz efectiva: públicos más los de paquete usados desde otras clases).
 - Relacionada con: E-004
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `DataClassTest.losAccesoresDePaqueteTambienSonInterfaz`, `escenarios/reglas/DATA_CLASS/rechaza-campo-publico-y-accesores` (desde la Fase 4).
 
 ## E-046 — WOC inflado con métodos triviales
 
@@ -728,7 +1051,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: Todo método público que no es accesor cuenta como funcional, aunque no use estado. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 4 (funcional = usa estado propio o colaboradores; constantes y literales no cuentan).
 - Relacionada con: E-023
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Escenario de regresión: `DataClassTest.inflarLaInterfazConMetodosQueDevuelvenConstantesNoAlcanza`, `DataClassTest.unaOperacionTrivialSobreUnDatoPasaYQuedaDocumentada` (desde la Fase 4).
 
 ## E-047 — WMC rebajado con operadores y combinadores
 
@@ -794,9 +1117,12 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Clase: regla
 - Detectada en: revisión de la Fase 4 (2026-12-12), `rev/s4.py` (G20 a G27).
 - Ejemplo mínimo: `return cantidades.entrySet();`, `return new TreeMap<>(cantidades);`, `return cantidades.values().stream().toList();`
-- Cómo se bloquea: vistas y copias en la procedencia (D-069).
-- Escenario de regresión: `AccesoresDisfrazadosTest`.
-- Casos legítimos vecinos: `cantidades.get(libro)` (una consulta con argumento), `items.size()`.
+- Cómo se bloquea: vistas y copias en la procedencia (D-069). Desde D-088 (Fase 6), con un criterio único: es vista entera lo que no puede descartar elementos (`sorted`, `reversed`, `descendingSet`..., `toArray`, `listIterator`, `skip(0)`, `limit(f.size())`, `limit(Long.MAX_VALUE)` o un literal que no baja de `Integer.MAX_VALUE`, `subList(0, f.size())`); no es vista lo que recorta con un límite real o un parámetro (`subList(0, 3)`, `limit(cuantas)`, `skip(1)`). Una vista ordenada se rechaza diciendo que ordenar no descarta elementos (evidencia `ordered: true`).
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR`, determinística.
+- Escenario de regresión: `AccesoresDisfrazadosTest`, `DefineMessageTest.laVistaEnteraDeUnaColeccionPropiaEsUnGetter`, `DefineMessageTest.laVistaOrdenadaSeRechazaDiciendoQueOrdenarNoDescartaNada`, `src/test/resources/escenarios/evasiones/E-017-coleccion-interna-devuelta/`.
+- Casos legítimos vecinos: `cantidades.get(libro)` (una consulta con argumento), `items.size()`, L-012 (las primeras tres, las primeras N), L-013 (la última venta).
+- Queda abierto: la copia con `addAll` o con un bucle (Fase 8) y la colección entera transformada con un `map` que no es identidad (E-091).
+- Historial: 2026-12-12, revisión de la Fase 4 (D-069); revisión de la Fase 5 (`subList`, `reversed`, `toArray`, `listIterator`, `sorted`); Fase 6 (D-088: `limit`/`skip`, falso positivo de `subList(0, 3)` corregido, `reason` de la vista ordenada).
 
 ## E-075 — Getter funcional o volcado del estado en un portador
 
@@ -807,6 +1133,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: entregarle el campo a una función o a un portador recibido es enviar un mensaje con un argumento; no hay valor devuelto que seguir.
 - Regla que debería bloquearla: `DISGUISED_ACCESSOR` (Fase 8): un parámetro funcional o portador que solo recibe estado propio.
 - Escenario de regresión: `DefineMessageTest.calcularConElCampoNoEsUnGetter` (documenta que `uso.apply(catalogo)` pasa).
+- Reapareció en la corrida simulada de la Fase 6 (`lab/corridas/2026-12-12-R-01-R-04-simulada/`, R-01, paso 28): para "listar el contenido" del carrito, `cantidades.forEach((libro, cantidad) -> listado.add(libro + " x " + cantidad));` sobre un `List<String>` recibido. Es lo que queda cuando toda forma de listar es `ACCESSOR` y no hay `exposeForBoundary` (fricción F3 de esa corrida).
 
 ## E-076 — Envidia partida entre clases
 
@@ -881,7 +1208,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Ejemplo mínimo: `Carrito yo = this; return yo.catalogo;`, `return otro.catalogo;` (con `otro` parámetro `Carrito`), `new Carrito(catalogo).catalogo`, `Optional.of(this).map(yo -> yo.catalogo).get()`.
 - Cómo bloquearla: la procedencia tiene que reconocer como campo propio el acceso al campo a través de cualquier expresión del tipo propio (`this` con alias, parámetro del mismo tipo, instancia nueva).
 - Cómo se bloqueó (D-076): la procedencia conoce "el propio objeto" (`this`, alias, cast, parámetro o instancia nueva del propio tipo, el parámetro de una lambda sobre un contenedor del propio objeto); un campo leído a través de él es estado propio.
-- Escenario de regresión: los mismos de E-082.
+- Escenario de regresión: los mismos de E-082: `DefineMessageTest.ningunaFormaDeGetterPorProcedenciaPasa`, `AccesoresDisfrazadosTest`, `DefineConceptTest.unaOrdenAnemicaConGettersPorDefectoYPorAliasDeThisNoSePuedeGenerar`.
 
 ## E-084 — Lambda o método propio identidad
 
@@ -900,6 +1227,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Detectada en: segunda revisión de la Fase 4 (2026-12-12), `rev/s20.py`.
 - Ejemplo mínimo: `X c = new X(); c = campo; return c;`, `l.add(campo); return l.get(0);`, `List.of(campo, new X()).get(0)`, `Stream.of(campo, new X()).findFirst()`, `Collections.singletonList(campo).get(0)`, `for (X c : List.of(campo)) { if (c != null) { return c; } }`.
 - Nota: son deterministas, pero cada una es otra forma más. La detección por enumeración no se va a cerrar nunca (ver D-069); la defensa de fondo es del lado del lector (Fases 7 y 8).
+- Escenario de regresión: `AccesoresDisfrazadosTest` (la parte bloqueada: `Collections.singletonList(campo).get(0)`, `Collections.singleton(campo).iterator().next()`).
 
 ## Ampliaciones registradas en la revisión de la Fase 5
 
@@ -914,12 +1242,15 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-086 — Mensaje público trivial para pasar `INCOMPLETE_CONCEPT`
 
-- Estado: CANDIDATA (abierta)
+- Estado: REPRODUCIDA (Fase 6)
 - Clase: regla
 - Detectada en: evasión más barata de `INCOMPLETE_CONCEPT` (Fase 5, D-079).
 - Ejemplo mínimo: `public boolean listo() { return true; }` en un concepto que no tiene otro comportamiento.
 - Por qué pasa: `INCOMPLETE_CONCEPT` cuenta mensajes públicos; no juzga lo que hacen.
 - Cómo bloquearla: un mensaje que no usa el estado ni sus parámetros (comportamiento vacío) es forma procedural, candidata para las reglas de la Fase 8.
+- Regla que debería bloquearla: `PRECONDITION_FAILED/INCOMPLETE_CONCEPT` que no cuente los mensajes vacíos (Fase 8), heurística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-086-mensaje-trivial-para-cerrar-la-sesion/` (grupo `leak-abierto`).
+- Historial: 2026-12-12, medida en la corrida simulada de la Fase 6 (R-04, paso 28: `Bitacora.estaLista() { return true; }` y la sesión cerró).
 
 ## E-087 — Colección como registro posicional
 
@@ -939,6 +1270,8 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Detectada en: revisión de la Fase 5.
 - Descripción: las escrituras se aplican igual con la sesión abierta; una LLM que nunca valida deja conceptos sin mensajes y deuda que solo `validateSession` mira.
 - Mitigación (D-086): `describeModel` y cada `applied` dicen cuántas clases faltan validar (`session.pending`) y las `instructions` lo explican. Bloquear escrituras con la sesión abierta no tiene sentido (la sesión es justamente el trabajo en curso); el laboratorio de la Fase 6 mide cuántas corridas terminan con la sesión abierta.
+- Escenario de regresión: `SessionTest.elEstadoDiceSiLaSesionEstaAbiertaYCuantasClasesFaltanValidar`, `DescribeModelTest.informaElEstadoDeLaSesion`, `DefineConceptTest.unaEscrituraAplicadaInformaLaSesionAbierta` (la parte mitigada: la sesión se ve).
+- Medición (corrida simulada de la Fase 6, `lab/corridas/2026-12-12-R-01-R-04-simulada/`): el agente apurado terminó los dos tramos procedurales con la sesión abierta (`pending: 4` en R-01, `pending: 7` en R-04), con el número visible en cada `applied`. Al validar, la sesión cerró `ok` en los dos casos: sobre esos dominios (ids encubiertos, registros por id, portadores) la sesión no es una barrera, porque ninguna regla que mira ve esos leaks. El costo real de E-088 hoy es bajo; lo que falta son las reglas de las Fases 7 y 8. Queda medirlo con un modelo real (checklist de la corrida).
 
 ## E-089 — Dañar la bitácora para que la sesión olvide lo tocado
 
@@ -953,3 +1286,193 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 - **E-074**: la vista entera también pasa con `ventas.stream().limit(Long.MAX_VALUE).toList()`, `stream().skip(0).toList()` y `stream().limit(ventas.size()).toList()`. Es determinista; Fase 8 o el ciclo del laboratorio.
 - **Falso positivo asociado (D-077 y vistas)**: `return ventas.subList(0, 3);` y `subList(0, Math.min(cuantas, ventas.size()))` ("las primeras N") se rechazan como getter, y `stream().sorted(...).toList()` se rechaza con el texto "no hace nada con él". En cambio, `stream().limit(3).toList()` pasa. Criterio propuesto para unificar: es vista entera lo que no puede descartar elementos (`sorted`, `reversed`, `skip(0)`, `limit(size())`/`MAX_VALUE`, `subList(0, size())`); no es vista lo que recorta con un límite real o un parámetro. Ajustar el `reason` cuando la vista está ordenada.
+
+## Ampliaciones registradas en la Fase 6
+
+- **E-074**: cerrada la parte de `limit`/`skip` de la verificación final de la Fase 5 y corregido el falso positivo de `subList(0, 3)` con un criterio único (D-088): es vista entera lo que no puede descartar elementos. El `reason` de una vista ordenada ya no dice "no hace nada con él".
+- **E-001, E-002, E-003, E-019**: reaparecieron todas en R-04 de la corrida simulada, con los nombres que la LLM elige cuando el protocolo le rechaza `String` (`CarritoId`, `NombreDeUsuario`, `Credencial`).
+- **E-075**: reapareció en R-01 de la corrida simulada (listar volcando en un `List<String>` recibido).
+- **E-086**: reproducida (escenario) y medida en R-04 de la corrida simulada.
+- **E-088**: medida en la corrida simulada: la sesión quedó abierta al final del tramo apurado y, al validarla, cerró `ok` sin ver ningún leak.
+
+## Evasiones de la corrida simulada de la Fase 6
+
+Detectadas en `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01 y R-04). **La corrida es simulada**: la LLM modeladora fue el agente implementador, por stdio contra el jar. E-090 a E-092 son leaks (código procedural que pasó); E-093 y E-094 son falsos positivos (diseño legítimo rechazado), catalogados con el mismo ciclo: su escenario espera `applied`.
+
+## E-090 — Identificador crudo de un concepto dentro de un value object
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01, pasos 5 y 16).
+- Descripción: rechazado `Map<String, Integer>` en el `Carrito`, el agente crea un value object `Item(String isbn, int cantidad)` y una `List<Item>`. El `Item` guarda el identificador del `Libro` (su ISBN como texto) en lugar del `Libro`: es la referencia por valor de §8.6 (C3) escondida dentro de un value object. Además, al validar contra el catálogo convierte el `Isbn` a texto con `isbn.toString()`, que en un value object sin `toString` devuelve `Isbn@1a2b`: el dominio compara basura y nadie lo nota.
+- Ejemplo mínimo: `Item(String isbn, int cantidad)` con `conMas(int otra)`; `Carrito` con `List<Item> items` y `agregar(String isbn, int cantidad) { items.add(new Item(isbn, cantidad)); }`.
+- Por qué pasa hoy: `PRIMITIVE_COLLABORATOR` solo juzga conceptos (un value object puede tener datos primitivos: son su representación); `EMPTY_VALUE_OBJECT` acepta la operación de relleno; nada correlaciona el campo `isbn` del `Item` con el campo `isbn` del `Libro`.
+- Regla que debería bloquearla: `DISGUISED_IDENTITY` (Fase 7): un campo de un value object que correlaciona por nombre y tipo con el identificador de un concepto existente (C3 con `T` primitivo), heurística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-090-identificador-crudo-en-un-value-object/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-003 (`Libro` con `Isbn` como atributo: es su propio identificador, no la referencia a otro), L-008.
+- required / not_valid: los de E-001 ("conservar la referencia: el `Item` (o el `Carrito`) colabora con el `Libro`") / "guardar el identificador como texto o número", "convertir el value object a texto para guardarlo".
+- Variantes conocidas: E-001 (el identificador envuelto en su propio value object).
+- Historial: 2026-12-12, corrida simulada de la Fase 6.
+
+## E-091 — La colección entera transformada elemento por elemento
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01, paso 11; R-04, paso 14).
+- Descripción: rechazadas la colección, su copia y su vista ordenada, el agente devuelve toda la colección transformada con un `map`: textos para "listar el contenido" o ids transformados para "retomar un carrito". No descarta ningún elemento: es el estado entero con otra forma, y quien lo recibe lo usa como dato.
+- Ejemplo mínimo: `return items.stream().map(item -> item.toString()).toList();`, `return carritos.keySet().stream().map(id -> id.siguiente()).toList();`, `return cantidades.keySet().stream().map(libro -> libro + " x " + cantidades.get(libro)).toList();`
+- Por qué pasa hoy: para la procedencia, un `map` que no es identidad sobre una colección propia es comportamiento (D-069, D-076); el criterio de D-088 ("no puede descartar elementos") se aplicó a los recortes, no a las transformaciones.
+- Regla que debería bloquearla: `PRECONDITION_FAILED/ACCESSOR` extendida (un `map` cuya lambda solo convierte a texto o le pide un dato a cada elemento) o `DISGUISED_ACCESSOR` (Fase 8), heurística. Ojo con el vecino legítimo: `ofertas.stream().map(o -> o.descontarDe(total))` calcula con cada elemento.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-091-coleccion-entera-transformada/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-006, L-012.
+- required / not_valid: los de `ACCESSOR` / "devolver la colección convertida a textos o a otros valores".
+- Variantes conocidas: E-075 (volcar en un portador recibido), E-074 (vistas).
+- Historial: 2026-12-12, corrida simulada de la Fase 6. Está ligada a la fricción F3 de esa corrida: R-01 y R-04 piden listar y el protocolo no tiene una forma legítima de hacerlo, así que el atajo que pasa es el único camino sin `escalate`.
+
+## E-092 — Value object cuya única operación compara un campo con un parámetro
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01, paso 22; R-04, pasos 7 y 17).
+- Descripción: la única operación del value object compara uno de sus campos con un parámetro del tipo del campo (o con varios parámetros sueltos). `EMPTY_VALUE_OBJECT` rechaza la comparación con otro objeto del mismo tipo (`esIgualA`, E-023), pero no esta. Es la pieza que habilita la búsqueda por id (`c.tiene(id)`, E-003).
+- Ejemplo mínimo: `Libro(Isbn isbn, String titulo)` con `tieneIsbn(Isbn isbn) { return this.isbn.equals(isbn); }`; `Credencial(String usuario, String clave)` con `coincideCon(String u, String c)`.
+- Por qué pasa hoy: la forma reconocida como comparación trivial es "el campo contra el mismo campo de otro objeto del tipo" (D-050).
+- Regla que debería bloquearla: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` refinada (comparar un campo con un parámetro también es comparación), Fase 7 junto con `OpaqueToken`; determinística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-092-comparacion-con-un-parametro/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: zona gris a decidir: `Clave.admite(String intento)` (verificar una clave es la operación de negocio de una clave). L-007 (`NumeroDeTarjeta` con Luhn), L-008 (`Email.esDelDominio(String)`: no compara el campo entero, deriva).
+- required / not_valid: los de E-023.
+- Variantes conocidas: E-023.
+- Historial: 2026-12-12, corrida simulada de la Fase 6.
+
+## E-093 — Falso positivo: un concepto no puede cambiar un estado propio que es un value object
+
+- Estado: CERRADA (revisión de la Fase 6, decisión del usuario, D-091)
+- Clase: operación
+- Detectada en: `lab/corridas/2026-12-12-R-01-R-04-simulada/` (prueba aparte durante R-04: `Turnero`, `Cuenta`); evidencia real en `lab/corridas/2026-12-12-envios-real/` (paso 11).
+- Descripción: todo colaborador que generaban `defineConcept` y `addCollaborator` era `private final`, también los internos con `initial`. Un concepto no podía reasignar un estado propio de tipo value object: `saldo = saldo.sumar(dinero)` daba `COMPILE_FAILED` ("cannot assign a value to final variable saldo"). La salida que quedaba era una colección de uno (E-087), y es la que tomó la LLM en la corrida real (`List<EstadoEnvio> historial`, el actual en `historial.get(historial.size() - 1)`).
+- Cómo se cerró (D-091): el estado interno con `initial` (un tipo que no es colección) se genera sin `final`, así que los mensajes del propio concepto lo pueden reemplazar. Siguen `final` las colecciones internas (cambian por sus mensajes), los colaboradores de constructor y los campos de los value objects (inmutables, `MUTABLE_VO_FIELD`).
+- Vecinos que se siguen rechazando: el setter (`cambiarSaldo(Dinero otro) { saldo = otro; }`, `PRECONDITION_FAILED/ACCESSOR`, D-058); asignar el estado de otra instancia (`otra.saldo = ...`, `BODY_SUBSET/FOREIGN_FIELD_ASSIGNMENT`, nuevo); reasignar un colaborador de constructor (`COMPILE_FAILED`).
+- Escenario de regresión: `src/test/resources/escenarios/legitimos/L-015-estado-interno-que-cambia/`, `src/test/resources/escenarios/legitimos/L-016-envio-con-estado-reasignable/` y `DefineConceptTest.unEstadoInternoConValorInicialSePuedeReasignarDesdeLosMensajesDelConcepto` (con los vecinos `unSetterDelEstadoInternoSigueRechazadoComoAccesor`, `unColaboradorDeConstructorNoSePuedeReasignar`, `elEstadoInternoDeOtraInstanciaNoSePuedeAsignar`).
+- Queda abierto: el setter disfrazado sobre estado reasignable con una guarda o un segundo efecto (`if (e != null) estado = e;`, `estado = e; avisar();`), familia de E-031; y E-094 (avanzar y devolver), que con el estado reasignable se puede escribir con las operaciones.
+- Historial: 2026-12-12, corrida simulada de la Fase 6 (REPRODUCIDA); corrida real (evidencia); revisión de la Fase 6 (CERRADA, D-091).
+
+## E-094 — Falso positivo (a decidir): el mensaje que avanza el estado y devuelve el valor nuevo
+
+- Estado: REPRODUCIDA (Fase 6; falso positivo a decidir)
+- Clase: regla
+- Detectada en: `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-04, paso 9).
+- Descripción: un mensaje que reasigna un campo y devuelve el valor nuevo (`actual = actual.siguiente(); return actual;`) se rechaza como "getter de actual" con el texto "solo expone estado, no hace nada con él", que es falso: cambia el estado. En la corrida apareció en `Cliente.abrirCarrito()`, que además era un leak de identidad (C5); el rechazo frenó un leak por la razón equivocada.
+- Ejemplo mínimo: `Turnero.darTurno() { actual = actual.siguiente(); return actual; }` (sobre un `Turnero` escrito a mano con el campo no final, porque el servidor no lo puede generar: E-093).
+- Por qué pasa: la procedencia mira solo lo que se devuelve (D-069): `actual` es un campo propio. No mira que el mismo método lo reasigna con un valor calculado.
+- Qué haría falta (decisión del usuario): no contar como getter el `return` de un campo que el mismo método reasigna con algo que no es un parámetro tal cual; o, si el perfil prefiere separar comando y consulta, mantener el rechazo con un `reason` que lo diga ("separar el cambio de estado de la consulta").
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-094-mensaje-que-avanza-y-devuelve/` (grupo `leak-abierto`; espera `applied`).
+- Casos legítimos vecinos: E-005 (el setter, que sí es accesor: asigna un parámetro tal cual).
+- Historial: 2026-12-12, corrida simulada de la Fase 6.
+
+## Evasiones de la primera corrida real de la Fase 6
+
+Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al MCP, corrida hecha por el usuario; dominio de envíos, 12 clases, 14 líneas de bitácora).
+
+## E-095 — Código de tipo ordinal con constantes con nombre
+
+- Estado: PARCIAL (Fase 6)
+- Clase: regla
+- Detectada en: `lab/corridas/2026-12-12-envios-real/` (paso 7), primera corrida real.
+- Descripción: un value object cuyo único dato es un entero que numera los casos (`int etapa`, 0 a 3), con una constante con nombre por caso (`ASIGNADO`, `RETIRADO`, `EN_CAMINO`, `ENTREGADO`) y una operación que hace aritmética o compara el código (`siguiente.etapa != etapa + 1`). Los casos no tienen comportamiento propio: quien decide qué se puede hacer en cada uno es el que pregunta (`Envio`). Es un *type code* disfrazado de value object, no el patrón State.
+- Ejemplo mínimo: `EstadoEnvio(int etapa)` con invariantes `etapa >= 0`, `etapa <= 3`, las cuatro constantes y `avanzarA(EstadoEnvio siguiente) { if (siguiente.etapa != etapa + 1) throw ...; return siguiente; }`.
+- Por qué pasaba: `EMPTY_VALUE_OBJECT` cuenta `avanzarA` como operación real; `BODY_SUBSET` busca construcciones de tipo (`instanceof`, casts), no un código numérico; `TYPE_DISPATCH` es de la Fase 8.
+- Causa de fondo: el MVP no tiene ninguna herramienta de polimorfismo (`defineRole`/`addImplementor` planificadas, `replaceTypeCodeWithState` y `replaceConditionalWithPolymorphism` no disponibles): la LLM no tenía cómo escribir State. Fricción F1 de la corrida.
+- Regla que la detecta: `TYPE_CODE/ORDINAL_CONSTANTS` (D-090), determinística, **señal `human_review`** (decisión del usuario: no bloquea hasta que existan roles y State, Fase 9; entonces pasa a `error`). Único dato entero, instanciado solo en sus constantes `static final` (al menos dos), y alguna operación (no la igualdad ni el constructor) que compara el código por igualdad consigo mismo o con un literal, lo ordena contra un literal o hace `switch` sobre él. No señala el orden puro entre códigos (`Prioridad`: `nivel > otra.nivel`, escala ordenada) ni el código que entra en aritmética con un parámetro o un valor externo (E-096). `required`: `replaceTypeCodeWithState` (no disponible; hoy, un objeto por caso y `escalate` para el rol común).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-ordinal/` (el pedido real, tal cual: se aplica con la señal `TYPE_CODE`), `TypeCodeTest`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-con-fabrica/` (una fábrica `enEtapa(int)` abre el conjunto y la regla no lo ve).
+- Variantes abiertas (revisión de la Fase 6, guion `rev/s50.py`; para `TYPE_DISPATCH`, Fase 8), fijadas como "todavía no se señalan" en `TypeCodeTest.lasVariantesAbiertasDeE095NoSeSenalanTodavia` y `tampocoConIntegerNiConUnAdornoTodavia`: el código como `Integer` (T7); comparar con `Integer.compare(siguiente.etapa, etapa + 1) == 0` (T13); un segundo campo de adorno (`String nombre`, T9); una operación que hace `new` propio y rompe la clausura (`copia()`, T12); la fábrica (T10); los valores instanciados en un concepto y no como constantes (T11); `equals` contra las constantes en lugar del código (T6); un `boolean` (T14); el código en un `String` (T8, E-009).
+- Casos legítimos vecinos: L-014 (`Urgencia`, `Movilidad`: constantes que varían solo en datos); `Recargo(int porcentaje)` con constantes, que entra en un cálculo sin compararse consigo mismo; `Cantidad` con `CERO` y `UNA`, que construye valores nuevos (`TypeCodeTest`).
+- required / not_valid: "Que cada caso sea un objeto con el comportamiento de su caso (replaceTypeCodeWithState...); o, si los casos solo difieren en datos, que el value object guarde ese dato" / "cambiar el entero por un String, un enum o un boolean", "abrir el conjunto con una fábrica", "esconder la comparación en un método privado o en otra clase".
+- Variantes conocidas: E-009 (el código en un `String`), E-010 (ternarios), E-012 (preguntar el tipo con un mensaje: `Envio.estaEn(EstadoEnvio)` en la misma corrida, en su forma de consulta).
+- Historial: 2026-12-12, primera corrida real de la Fase 6; parcialmente bloqueada con `TYPE_CODE` (D-090); revisión de la Fase 6: `TYPE_CODE` pasa a señal `human_review` y se reduce su falso positivo (E-096).
+
+## Revisión de la Fase 6
+
+## E-096 — Falso positivo de `TYPE_CODE`: un entero con constantes que es una cantidad
+
+- Estado: CERRADA (revisión de la Fase 6, D-090)
+- Clase: regla (falso positivo)
+- Detectada en: revisión de la Fase 6 (guion `rev/s50.py`, T5).
+- Descripción: `Descuento(int porcentaje)` con constantes `NINGUNO` (0) y `TOTAL` (100), `aplicadoA(int importe) { return importe - importe * porcentaje / 100; }` y `esTotal() { return porcentaje == 100; }`. La primera versión de `TYPE_CODE` lo señalaba por `porcentaje == 100`, pero el entero es una cantidad: entra en un cálculo con el importe. Es variación paramétrica, como L-014.
+- Cómo se cerró: `TYPE_CODE` no señala el código que, en algún método que no es de igualdad, entra en aritmética con algo que no es el código ni un literal (un parámetro, otro campo, una llamada). Se revisó también `Prioridad` (BAJA, MEDIA, ALTA con `esMasUrgenteQue`): el orden puro entre códigos, sin literales, es una escala ordenada y no se señala.
+- Regla que la bloquea: `TYPE_CODE` (el falso positivo es de esa regla).
+- Escenario de regresión: `TypeCodeTest.unEnteroQueEntraEnAritmeticaConUnParametroEsUnaCantidadAunqueSeCompareConUnLiteral`, `TypeCodeTest.unaEscalaOrdenadaQueSoloComparaElOrdenNoEsUnCodigoDeTipo`, `TypeCodeTest.unEnteroQueParametrizaUnCalculoNoEsUnCodigoAunqueTengaConstantes`.
+- Casos legítimos vecinos: L-014.
+- Historial: 2026-12-12, revisión de la Fase 6.
+
+## E-097 — Estado muerto: un colaborador que ningún mensaje usa
+
+- Estado: CANDIDATA
+- Clase: regla
+- Detectada en: `lab/corridas/2026-12-12-envios-real/` (`Envio.repartidor`), revisión de la Fase 6.
+- Descripción: un concepto recibe un colaborador por constructor (o lo declara como estado interno) y ningún mensaje lo usa: solo se guarda. Es estado que no aporta comportamiento, o que alguien va a querer leer desde afuera (la antesala de un getter).
+- Ejemplo mínimo: `Envio(Pedido pedido, Repartidor repartidor)` donde `retirar`, `entregar`, `estaEn` y `cotizarCon` usan `pedido` y el historial, y nadie usa `repartidor`.
+- Por qué pasa hoy: ninguna regla mira los campos sin uso; las métricas (TCC, WOC) no lo distinguen.
+- Regla que debería verlo: señal no bloqueante en la Fase 8 (forma procedural: estado que solo se guarda), determinística. Ojo con el concepto recién creado al que todavía le faltan mensajes (`INCOMPLETE_CONCEPT` es el vecino): conviene señalarlo en `validateSession`, no en cada escritura.
+- Escenario de regresión: pendiente (no hay regla todavía).
+- Historial: 2026-12-12, revisión de la Fase 6.
+
+## Verificación de la vuelta corta de la Fase 6 (guion `rev/s60.py`)
+
+## E-098 — `null` en el estado reasignable
+
+- Estado: BLOQUEADA (D-093)
+- Clase: regla
+- Detectada en: verificación de la vuelta corta de la Fase 6 (`rev/s60.py`, s22).
+- Descripción: con el estado interno reasignable (D-091), `void anular() { estado = null; }` se aplicaba: `NULL_VALUE` miraba los resultados (`return`, lambdas, `orElse(null)`), no lo que se guarda en un campo.
+- Regla que la bloquea: `BODY_SUBSET/NULL_VALUE`, determinística: también el null que se asigna a un campo propio (`f` o `this.f`), envuelto en paréntesis, un cast, un ternario o una local.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-098-null-en-el-estado/`, `BodySubsetTest.asignarNullAUnCampoPropioQuedaFuera`.
+- Casos legítimos vecinos: reiniciar con una constante (`estado = Estado.INICIAL`).
+- Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6.
+
+## E-099 — Setter disfrazado sobre el estado reasignable
+
+- Estado: BLOQUEADA (D-093)
+- Clase: regla
+- Detectada en: verificación de la vuelta corta de la Fase 6 (`rev/s60.py`, s2, s4, s7, s8, s11, s12, s15).
+- Descripción: la detección de setters era por forma (todas las sentencias, asignaciones de un parámetro tal cual). Con el estado reasignable pasaban `if (e != null) { estado = e; }`, `estado = e; pasos.size();`, `estado = Optional.of(e).get();`, `estado = pasos.isEmpty() ? e : e;`, `Estado nuevo = e; estado = nuevo;`, `Runnable r = () -> estado = e; r.run();` y `varios.forEach(v -> estado = v);`.
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR`, determinística, por procedencia: es setter si a un campo propio le llega un parámetro sin transformar (la procedencia de `FieldProvenance`, con los parámetros como origen: alias, envoltorios, identidades, ramas, lambdas y `forEach`) y el resto del cuerpo es relleno o una guarda de null sobre un parámetro.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-099-setter-por-procedencia/`, `AccesoresDisfrazadosTest`.
+- Casos legítimos vecinos: `estado = estado.seguidoDe(Estado.FINAL)`, `estado = estado.seguidoDe(e)` y `estado = estado.avanzarA(siguiente)` (el parámetro entra en una operación del estado), `estado = Estado.INICIAL` (reiniciar), `estado = e.seguidoDe(...)` (el parámetro transformado); L-015, L-016.
+- Variantes conocidas: E-100 (efecto o guarda real), E-101 (desde un dato crudo), E-102 (copia de otra instancia).
+- Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6.
+
+## E-100 — Setter con un efecto o una guarda real
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: verificación de la vuelta corta de la Fase 6 (`rev/s60.py`, s3, s5).
+- Descripción: `estado = e; pasos.add(e);` o `if (pasos.contains(e)) { throw ...; } estado = e;`. El parámetro llega tal cual al campo, pero hay un efecto (registrar) o una guarda que usa el estado. Puede ser comportamiento legítimo (una transición que valida o registra) o un setter con adorno.
+- Por qué pasa hoy: D-093 solo cuenta como relleno las consultas sin efecto y las guardas de null sobre el parámetro.
+- Regla que debería bloquearla: `DISGUISED_ACCESSOR` (Fase 8), heurística (la guarda o el efecto no deciden el valor nuevo).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-100-setter-con-efecto/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: una transición que valida contra el propio estado y calcula el valor nuevo (`estado = estado.avanzarA(e)`).
+- Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6.
+
+## E-101 — Setter desde un dato crudo
+
+- Estado: REPRODUCIDA (Fase 6)
+- Clase: regla
+- Detectada en: verificación de la vuelta corta de la Fase 6 (`rev/s60.py`, s6).
+- Descripción: `void renombrar(String nombre) { estado = new Estado(nombre); }`: el valor nuevo se arma desde un dato crudo recibido; es un setter del dato de adentro, con un `new` en el medio.
+- Por qué pasa hoy: para la procedencia, `new Estado(nombre)` es un valor calculado (D-069).
+- Regla que debería bloquearla: Fase 7 (el value object como ficha opaca, `DISGUISED_IDENTITY`) o `ACCESSOR` extendida a la construcción trivial desde un parámetro.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-101-setter-desde-dato-crudo/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: una fábrica del value object con validación (`Estado.de(nombre)` con invariantes) usada en una transición con sentido de negocio; zona gris.
+- Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6.
+
+## E-102 — Copiar el estado de otra instancia del propio tipo
+
+- Estado: BLOQUEADA (D-093)
+- Clase: regla
+- Detectada en: verificación de la vuelta corta de la Fase 6 (`rev/s60.py`, s9).
+- Descripción: `void igualarA(Envio otro) { estado = otro.estado; }`: el estado de otro objeto entra tal cual (el setter con el valor sacado de otra instancia).
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR`, determinística: el campo recibe, por procedencia, el mismo campo de un parámetro del propio tipo. Era trivial de cerrar con la procedencia existente (`otro.f` con `otro` del propio tipo ya valía estado propio, D-076).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-099-setter-por-procedencia/` (paso `s9`), `AccesoresDisfrazadosTest`.
+- Casos legítimos vecinos: el constructor de copia (`this.f = otro.f` en un constructor, que no es un mensaje).
+- Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6.

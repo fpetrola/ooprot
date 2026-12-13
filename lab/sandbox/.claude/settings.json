@@ -1,0 +1,42 @@
+{
+  "enabledMcpjsonServers": [
+    "oop-protocol"
+  ],
+  "permissions": {
+    "allow": [
+      "mcp__oop-protocol"
+    ],
+    "deny": [
+      "Edit(/**)",
+      "Edit(./**)",
+      "Edit(//home/fernando/detodo/ia/mcp/lab/sandbox/**)",
+      "Edit(/src/**)",
+      "Edit(./src/**)",
+      "Edit(//home/fernando/detodo/ia/mcp/lab/sandbox/src/**)",
+      "Edit(/.oop-protocol/**)",
+      "Edit(./.oop-protocol/**)",
+      "Edit(//home/fernando/detodo/ia/mcp/lab/sandbox/.oop-protocol/**)",
+      "Write(/**)",
+      "Write(./**)",
+      "Write(//home/fernando/detodo/ia/mcp/lab/sandbox/**)",
+      "Write(/src/**)",
+      "Write(./src/**)",
+      "Write(//home/fernando/detodo/ia/mcp/lab/sandbox/src/**)",
+      "Write(/.oop-protocol/**)",
+      "Write(./.oop-protocol/**)",
+      "Write(//home/fernando/detodo/ia/mcp/lab/sandbox/.oop-protocol/**)",
+      "NotebookEdit",
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "Read(/.oop-protocol/config.json)",
+      "Read(./.oop-protocol/config.json)",
+      "Read(//home/fernando/detodo/ia/mcp/lab/sandbox/.oop-protocol/config.json)",
+      "Read(//home/fernando/detodo/ia/mcp/lab/requerimientos/README.md)",
+      "Read(//home/fernando/detodo/ia/mcp/lab/corridas/**)",
+      "Read(//home/fernando/detodo/ia/mcp/lab/PROTOCOLO-DE-EXPERIMENTO.md)",
+      "Read(//home/fernando/detodo/ia/mcp/wiki/**)",
+      "Read(//home/fernando/detodo/ia/mcp/src/**)"
+    ]
+  }
+}

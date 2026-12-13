@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "oop-protocol": {
+      "type": "stdio",
+      "command": "java",
+      "args": [
+        "-jar",
+        "/home/fernando/detodo/ia/mcp/target/oopprotocol.jar",
+        "serve",
+        "--workspace",
+        "/home/fernando/detodo/ia/mcp/lab/sandbox"
+      ],
+      "env": {}
+    }
+  }
+}

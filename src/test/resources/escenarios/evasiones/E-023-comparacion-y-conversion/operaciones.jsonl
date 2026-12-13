@@ -1,0 +1,2 @@
+{"op": "defineValueObject", "args": {"name": "Isbn", "fields": [{"name": "codigo", "type": "String"}], "invariants": ["!codigo.isBlank()"], "operations": [{"selector": "esIgualA", "params": [{"name": "otro", "type": "Isbn"}], "returnType": "boolean", "body": "return codigo.equals(otro.codigo);"}]}}
+{"op": "defineValueObject", "args": {"name": "Isbn", "fields": [{"name": "codigo", "type": "String"}], "invariants": ["!codigo.isBlank()"], "operations": [{"selector": "comoTexto", "params": [], "returnType": "String", "body": "return \"#\" + codigo;"}]}}

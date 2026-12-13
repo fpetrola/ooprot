@@ -366,6 +366,63 @@ class DefineConceptTest {
         assertThat(inicialArbitrario.campos()).containsEntry("rule", "INVALID_INPUT");
     }
 
+    // --- E-093 (decisión del usuario, D-091): el estado interno de un concepto puede cambiar ---
+
+    @SafeVarargs
+    private static Map<String, Object> cajaQue(Map<String, Object>... mensajes) {
+        return Map.of("name", "Caja", "responsibility", "Acumula lo cobrado en el día.",
+                "collaborators", List.of(Map.of("name", "libro", "type", "Libro"),
+                        Map.of("name", "cobrado", "type", "Dinero", "internal", true, "initial", "Dinero.CERO")),
+                "messages", List.of(mensajes));
+    }
+
+    private static Map<String, Object> mensaje(String selector, List<Object> params, String body) {
+        return Map.of("selector", selector, "params", params, "returnType", "void", "body", body);
+    }
+
+    @Test
+    void unEstadoInternoConValorInicialSePuedeReasignarDesdeLosMensajesDelConcepto() {
+        Respuesta respuesta = escritor.ejecutar(new DefineConcept(), cajaQue(
+                mensaje("cobrar", List.of(Map.of("name", "importe", "type", "Dinero")), "cobrado = cobrado.sumar(importe);")));
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "applied");
+        assertThat(escritor.fuente("Caja")).contains("private Dinero cobrado = Dinero.CERO;", "private final Libro libro;");
+    }
+
+    @Test
+    void unaColeccionInternaSigueSiendoFinal() {
+        escritor.ejecutar(new DefineConcept(), catalogo());
+
+        assertThat(escritor.fuente("Catalogo")).contains("private final Map<Libro, Dinero> precios = new HashMap<>();");
+    }
+
+    @Test
+    void unSetterDelEstadoInternoSigueRechazadoComoAccesor() {
+        Respuesta respuesta = escritor.ejecutar(new DefineConcept(), cajaQue(
+                mensaje("cambiarCobrado", List.of(Map.of("name", "otro", "type", "Dinero")), "cobrado = otro;")));
+
+        assertThat(respuesta.campos()).containsEntry("rule", "PRECONDITION_FAILED");
+        assertThat(respuesta.lista("violations").getFirst()).containsEntry("subcode", "ACCESSOR");
+    }
+
+    @Test
+    void unColaboradorDeConstructorNoSePuedeReasignar() {
+        Respuesta respuesta = escritor.ejecutar(new DefineConcept(), cajaQue(
+                mensaje("olvidar", List.of(), "libro = this.libro;")));
+
+        assertThat(respuesta.campos()).containsEntry("rule", "COMPILE_FAILED");
+        assertThat((String) respuesta.campos().get("reason")).contains("final variable libro");
+    }
+
+    @Test
+    void elEstadoInternoDeOtraInstanciaNoSePuedeAsignar() {
+        Respuesta respuesta = escritor.ejecutar(new DefineConcept(), cajaQue(
+                mensaje("vaciar", List.of(Map.of("name", "otra", "type", "Caja")), "otra.cobrado = Dinero.CERO;")));
+
+        assertThat(respuesta.campos()).containsEntry("rule", "BODY_SUBSET");
+        assertThat(respuesta.lista("violations").getFirst()).containsEntry("subcode", "FOREIGN_FIELD_ASSIGNMENT");
+    }
+
     @Test
     void unConceptoQueYaExisteEsClassExists() {
         Map<String, Object> pedido = new HashMap<>(catalogo());

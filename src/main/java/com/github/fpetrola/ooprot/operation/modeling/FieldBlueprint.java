@@ -18,11 +18,16 @@ import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
 
 /**
- * Un campo {@code private final} que pidió el agente: un campo de un value object, o un colaborador de un
+ * Un campo privado que pidió el agente: un campo de un value object, o un colaborador de un
  * concepto. Un colaborador {@code internal} es estado propio: no entra por el constructor; si es una
  * colección se inicializa vacía ({@code Map} → {@code new HashMap<>()}); si es otro tipo necesita
  * {@code initial}: una constante ({@code Tipo.CONSTANTE}) o una creación con literales
  * ({@code new Tipo(0)}).
+ *
+ * <p>Todos son {@code final} salvo el estado interno con {@code initial} (E-093, D-091): es el estado propio que
+ * los mensajes del concepto reemplazan por un valor nuevo ({@code estado = estado.siguiente()}). Las colecciones
+ * internas cambian por sus mensajes y siguen {@code final}; los colaboradores de constructor y los campos de un
+ * value object, también.
  */
 final class FieldBlueprint {
 
@@ -51,18 +56,21 @@ final class FieldBlueprint {
     private final ParsedType type;
     private final boolean internal;
     private final Optional<Expression> initializer;
+    private final boolean reassignable;
 
-    private FieldBlueprint(VariableName name, ParsedType type, boolean internal, Optional<Expression> initializer) {
+    private FieldBlueprint(VariableName name, ParsedType type, boolean internal, Optional<Expression> initializer,
+            boolean reassignable) {
         this.name = name;
         this.type = type;
         this.internal = internal;
         this.initializer = initializer;
+        this.reassignable = reassignable;
     }
 
     /** Un campo de value object: entra por el constructor. */
     static FieldBlueprint field(OperationRequest request, SnippetParser parser) {
         return new FieldBlueprint(parser.variableName(request.pathOf("name"), request.requiredText("name")),
-                parser.type(request.pathOf("type"), request.requiredText("type")), false, Optional.empty());
+                parser.type(request.pathOf("type"), request.requiredText("type")), false, Optional.empty(), false);
     }
 
     /** Un colaborador de concepto, dado como objeto {@code {name, type, internal?, initial?}}. */
@@ -83,10 +91,11 @@ final class FieldBlueprint {
                     "initial solo junto con internal: true").exception();
         }
         if (!internal) {
-            return new FieldBlueprint(name, type, false, Optional.empty());
+            return new FieldBlueprint(name, type, false, Optional.empty(), false);
         }
         String raw = type.typeName().toString().replaceAll("<.*", "");
-        Optional<Expression> initializer = initial.map(expression -> constantOrLiteralCreation(request, expression))
+        Optional<Expression> initializer = initial.map(expression -> isBasicType(raw) && expression.copy().isLiteralExpr()
+                        ? expression.copy() : constantOrLiteralCreation(request, expression))
                 .or(() -> Optional.ofNullable(EMPTY_COLLECTIONS.get(raw)).filter(concrete -> !concrete.isEmpty())
                         .map(concrete -> new GeneratedCode("new " + concrete + "<>()").expression()));
         if (initializer.isEmpty()) {
@@ -94,7 +103,21 @@ final class FieldBlueprint {
                     "un valor inicial (Tipo.CONSTANTE o new Tipo(literales)) para el estado interno de tipo " + type.typeName())
                     .exception();
         }
-        return new FieldBlueprint(name, type, true, initializer);
+        return new FieldBlueprint(name, type, true, initializer, initial.isPresent());
+    }
+
+    /** Primitivos, sus envoltorios y String (lo que PRIMITIVE_COLLABORATOR rechaza en un concepto, P-13). */
+    private static final java.util.Set<String> BASIC_TYPES = java.util.Set.of("boolean", "byte", "short", "int", "long",
+            "char", "float", "double", "Boolean", "Byte", "Short", "Integer", "Long", "Character", "Float", "Double",
+            "String", "java.lang.String");
+
+    /**
+     * Un estado interno de un tipo básico con un literal ({@code boolean activo = false}) se genera igual, para que lo
+     * juzgue {@code PRIMITIVE_COLLABORATOR}, que explica el rechazo y sugiere un value object (revisión de la Fase 6,
+     * P-13: hoy los datos sueltos en un concepto se rechazan; pregunta abierta para el usuario).
+     */
+    private static boolean isBasicType(String raw) {
+        return BASIC_TYPES.contains(raw);
     }
 
     private static Expression constantOrLiteralCreation(OperationRequest request, ParsedExpression initial) {
@@ -123,8 +146,11 @@ final class FieldBlueprint {
         variable.setName(name.toString());
         this.type.installAsTypeOf(variable);
         initializer.ifPresent(value -> variable.setInitializer(value.clone()));
-        type.addMember(new FieldDeclaration(new com.github.javaparser.ast.NodeList<>(Modifier.privateModifier(),
-                Modifier.finalModifier()), variable));
+        com.github.javaparser.ast.NodeList<Modifier> modifiers = new com.github.javaparser.ast.NodeList<>(Modifier.privateModifier());
+        if (!reassignable) {
+            modifiers.add(Modifier.finalModifier());
+        }
+        type.addMember(new FieldDeclaration(modifiers, variable));
     }
 
     Parameter asParameter() {

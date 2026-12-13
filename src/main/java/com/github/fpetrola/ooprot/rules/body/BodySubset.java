@@ -26,6 +26,7 @@ import com.github.javaparser.ast.visitor.GenericVisitorWithDefaults;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
+import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.CastExpr;
 import com.github.javaparser.ast.expr.ClassExpr;
 import com.github.javaparser.ast.expr.Expression;
@@ -34,12 +35,15 @@ import com.github.javaparser.ast.expr.InstanceOfExpr;
 import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.MethodReferenceExpr;
+import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.PatternExpr;
 import com.github.javaparser.ast.expr.RecordPatternExpr;
 import com.github.javaparser.ast.expr.ThisExpr;
 import com.github.javaparser.ast.expr.TypeExpr;
 import com.github.javaparser.ast.expr.TypePatternExpr;
+import com.github.javaparser.ast.expr.UnaryExpr;
+import com.github.javaparser.resolution.declarations.ResolvedValueDeclaration;
 import com.github.javaparser.ast.stmt.LocalClassDeclarationStmt;
 import com.github.javaparser.ast.stmt.LocalRecordDeclarationStmt;
 import com.github.javaparser.ast.stmt.ReturnStmt;
@@ -70,9 +74,12 @@ import com.github.javaparser.resolution.types.ResolvedType;
  * <li>las clases anónimas y locales (también records, interfaces y enums locales);</li>
  * <li>el {@code null} como valor ({@code NULL_VALUE}): resultado de un método o de una lambda, también
  *     entre paréntesis, en un ternario, por una local que lo guarda o con {@code orElse(null)}, se
- *     devuelva o no (E-057; antes {@code NULL_RETURN}, D-067);</li>
+ *     devuelva o no (E-057; antes {@code NULL_RETURN}, D-067), y también el que se guarda en un campo propio
+ *     ({@code estado = null}, envuelto o por una local, E-098);</li>
  * <li>las llamadas estáticas fuera del dominio que no están en la lista blanca configurable;</li>
- * <li>un segundo tipo de primer nivel en el archivo (las reglas y las métricas miden uno por archivo, D-049).</li>
+ * <li>un segundo tipo de primer nivel en el archivo (las reglas y las métricas miden uno por archivo, D-049);</li>
+ * <li>asignar (o incrementar) un campo de instancia de otro objeto ({@code otra.cobrado = ...}), aunque sea de la misma
+ *     clase ({@code FOREIGN_FIELD_ASSIGNMENT}, D-091): el estado de un objeto lo cambian sus propios mensajes.</li>
  * </ul>
  * El {@code equals(Object)} de un value object que solo compara puede preguntar por su propio tipo
  * (E-058). Los casts entre primitivos no son preguntas de tipo. Determinística.
@@ -90,6 +97,8 @@ public final class BodySubset implements BodyRule, ClassRule {
 
     private static final String POLYMORPHISM = "Reemplazar la pregunta por el tipo con polimorfismo: un mensaje que cada"
             + " tipo responde a su manera (defineMessage en el rol y en cada implementación).";
+    private static final Set<UnaryExpr.Operator> INCREMENTS = Set.of(UnaryExpr.Operator.PREFIX_INCREMENT,
+            UnaryExpr.Operator.PREFIX_DECREMENT, UnaryExpr.Operator.POSTFIX_INCREMENT, UnaryExpr.Operator.POSTFIX_DECREMENT);
     private static final Set<String> MONITOR_CALLS = Set.of("wait", "notify", "notifyAll");
     private static final Set<String> PARALLEL_CALLS = Set.of("parallelStream", "parallel");
     private static final Set<String> ENUM_CONTAINERS = Set.of("java.util.EnumMap", "java.util.EnumSet");
@@ -267,6 +276,63 @@ public final class BodySubset implements BodyRule, ClassRule {
         @Override
         public Optional<Violation> visit(MethodReferenceExpr reference, CodeBody body) {
             return reference(body, reference);
+        }
+
+        @Override
+        public Optional<Violation> visit(AssignExpr assignment, CodeBody body) {
+            if (isOwnField(assignment.getTarget()) && new NullResult(assignment.getValue()).mayBeNull()) {
+                return Optional.of(nullValue(body, assignment));
+            }
+            return foreignFieldAssignment(body, assignment, assignment.getTarget());
+        }
+
+        @Override
+        public Optional<Violation> visit(UnaryExpr unary, CodeBody body) {
+            return INCREMENTS.contains(unary.getOperator()) ? foreignFieldAssignment(body, unary, unary.getExpression())
+                    : Optional.empty();
+        }
+    }
+
+    /** {@code otro.campo = ...} o {@code otro.campo++} sobre un campo de instancia de un objeto que no es {@code this}. */
+    private Optional<Violation> foreignFieldAssignment(CodeBody body, Node node, Expression target) {
+        if (!(target instanceof FieldAccessExpr access) || access.getScope() instanceof ThisExpr || isStaticField(access)) {
+            return Optional.empty();
+        }
+        return Optional.of(body.violationAt(DESCRIPTION, node, "El código asigna el campo '" + access.getNameAsString()
+                        + "' de otro objeto (" + access.getScope() + "): el estado de un objeto solo lo cambian sus propios"
+                        + " mensajes.")
+                .withSubcode("FOREIGN_FIELD_ASSIGNMENT")
+                .withEvidence(Map.of("construct", "FOREIGN_FIELD_ASSIGNMENT"))
+                .requiring("Pedirle al otro objeto que cambie su estado con un mensaje propio (defineMessage en su clase).")
+                .notValid("asignarlo con un método privado o una lambda", "hacer público el campo")
+                .suggesting("defineMessage", body.toString(), "El objeto dueño del campo lo cambia con su propio mensaje."));
+    }
+
+    /**
+     * {@code f} o {@code this.f} con {@code f} un campo (E-098, D-093): el estado propio reasignable tampoco guarda
+     * null. Lo decide el symbol solver; si no puede, un nombre que no es local ni parámetro.
+     */
+    private static boolean isOwnField(Expression target) {
+        if (target instanceof FieldAccessExpr access) {
+            return access.getScope() instanceof ThisExpr;
+        }
+        if (!(target instanceof NameExpr name)) {
+            return false;
+        }
+        try {
+            ResolvedValueDeclaration resolved = name.resolve();
+            return resolved.isField();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean isStaticField(FieldAccessExpr access) {
+        try {
+            ResolvedValueDeclaration resolved = access.resolve();
+            return resolved.isField() && resolved.asField().isStatic();
+        } catch (RuntimeException e) {
+            return isNameChain(access.getScope()) && Character.isUpperCase(access.getScope().toString().charAt(0));
         }
     }
 

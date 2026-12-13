@@ -17,7 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Un escenario de regresión (plan, §8.4): un directorio con {@code dominio/} (fuentes iniciales del
  * paquete de dominio, puede faltar), {@code operaciones.jsonl} (un pedido por línea:
  * {@code {"op": ..., "args": {...}}}) y {@code esperado.jsonl} (por línea: {@code {"status": ...,
- * "rule": ...}}; {@code rule} es opcional). No se comparan textos de {@code reason}. Opcionalmente,
+ * "rule": ..., "signal": ...}}; {@code rule} y {@code signal} son opcionales: {@code signal} es la regla de una
+ * señal no bloqueante que tiene que venir en {@code signals[]}). No se comparan textos de {@code reason}. Opcionalmente,
  * {@code esperado/} tiene los fuentes del paquete de dominio tal como deben quedar al final.
  */
 final class Escenario {
@@ -110,6 +111,11 @@ final class Escenario {
         /** La regla esperada, o nulo si el escenario no la fija. */
         String reglaEsperada() {
             return esperado.has("rule") ? esperado.path("rule").asString() : null;
+        }
+
+        /** La regla de una señal que tiene que venir en {@code signals[]} (D-090), o nulo si el escenario no la fija. */
+        String senalEsperada() {
+            return esperado.has("signal") ? esperado.path("signal").asString() : null;
         }
     }
 }

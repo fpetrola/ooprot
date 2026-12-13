@@ -1,0 +1,5 @@
+{
+  "domainPackage": "com.empresa.proyecto.domain",
+  "sourceDirectory": "src/main/java",
+  "languageLevel": 25
+}

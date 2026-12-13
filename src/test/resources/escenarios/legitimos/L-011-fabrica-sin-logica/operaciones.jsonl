@@ -1,0 +1,2 @@
+{"op": "defineValueObject", "args": {"name": "Dinero", "fields": [{"name": "monto", "type": "BigDecimal"}], "invariants": ["monto.signum() >= 0"], "operations": [{"selector": "sumar", "params": [{"name": "otro", "type": "Dinero"}], "returnType": "Dinero", "body": "return new Dinero(monto.add(otro.monto));"}], "factories": [{"selector": "pesos", "params": [{"name": "pesos", "type": "int"}], "body": "return new Dinero(BigDecimal.valueOf(pesos));"}]}}
+{"op": "validateSession", "args": {}}

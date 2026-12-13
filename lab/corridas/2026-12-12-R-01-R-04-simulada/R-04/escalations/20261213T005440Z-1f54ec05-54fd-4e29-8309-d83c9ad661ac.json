@@ -1,0 +1,7 @@
+{
+  "opId" : "1f54ec05-54fd-4e29-8309-d83c9ad661ac",
+  "at" : "2026-12-13T00:54:40.974030077Z",
+  "status" : "pending",
+  "reason" : "R-04 pide retomar cualquiera de los carritos abiertos; sin listarlos, el cliente no puede elegir.",
+  "proposedChange" : "Permitir Comprador.carritosAbiertos() como vista inmodificable para la pantalla de elección (frontera)."
+}

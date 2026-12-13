@@ -1,31 +1,40 @@
 package com.github.fpetrola.ooprot.escenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.github.fpetrola.ooprot.compile.InMemoryCompiler;
 import com.github.fpetrola.ooprot.config.RuleSettings;
+import com.github.fpetrola.ooprot.operation.JournaledOperation;
 import com.github.fpetrola.ooprot.operation.Operation;
 import com.github.fpetrola.ooprot.operation.OperationCatalog;
 import com.github.fpetrola.ooprot.operation.OperationDescriber;
 import com.github.fpetrola.ooprot.operation.OperationRequest;
 import com.github.fpetrola.ooprot.operation.ParameterSpec;
+import com.github.fpetrola.ooprot.outcome.Applied;
 import com.github.fpetrola.ooprot.outcome.Ok;
+import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
+import com.github.fpetrola.ooprot.outcome.Timings;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.outcome.Outcome;
 import com.github.fpetrola.ooprot.pipeline.CrearClaseDePrueba;
 import com.github.fpetrola.ooprot.pipeline.PipelinedOperation;
 import com.github.fpetrola.ooprot.pipeline.WritePipeline;
 import com.github.fpetrola.ooprot.rules.Profile;
+import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
 class ScenarioRunnerTest {
@@ -48,6 +57,23 @@ class ScenarioRunnerTest {
         Files.writeString(escenario.resolve("dominio/Libro.java"), LIBRO);
         Files.writeString(escenario.resolve("operaciones.jsonl"), "{\"op\": \"crearClaseDePrueba\", \"args\": {\"name\": \"Editorial\"}}\n");
         Files.writeString(escenario.resolve("esperado.jsonl"), "{\"status\": \"applied\"}\n");
+    }
+
+    /**
+     * Plan, Fase 6, test 1: la bitácora de una corrida del laboratorio se convierte en un escenario que el runner rejuega
+     * con el mismo resultado en cada paso (aplicados, rechazos con su regla, escalaciones y cierres de sesión).
+     */
+    @Test
+    void rejuegaUnEscenarioArmadoDesdeLaBitacoraDeUnaCorrida(@TempDir Path desdeLaBitacora) {
+        BitacoraComoEscenario.escribir(Path.of("lab/corridas/2026-12-12-R-01-R-04-simulada/R-01/audit.jsonl"), desdeLaBitacora);
+        RuleSet reglas = Profile.DOMAIN.rulesWith(RuleSettings.defaults());
+        ScenarioRunner deProduccion = new ScenarioRunner(OperationCatalog.production(reglas,
+                new WritePipeline(new InMemoryCompiler(), reglas)));
+
+        Escenario escenario = new Escenario(desdeLaBitacora);
+
+        assertThat(escenario.pasos()).hasSize(26);
+        assertThat(deProduccion.ejecutar(escenario, proyecto)).isEmpty();
     }
 
     @Test
@@ -94,6 +120,85 @@ class ScenarioRunnerTest {
 
         assertThat(runner.ejecutar(new Escenario(escenario), proyecto)).singleElement()
                 .satisfies(diferencia -> assertThat(diferencia).contains("bitácora"));
+    }
+
+    /**
+     * Una operación de control ({@code validateSession}, {@code escalate}) responde {@code ok} y deja su línea en la
+     * bitácora (D-082): no es una consulta.
+     */
+    @Test
+    void unaOperacionDeControlQueRespondeOkPuedeEscribirEnLaBitacora() throws IOException {
+        ScenarioRunner conControl = new ScenarioRunner(new OperationCatalog(List.of(new ControlQueRespondeOk())));
+        Files.writeString(escenario.resolve("operaciones.jsonl"), "{\"op\": \"controlQueRespondeOk\"}\n");
+        Files.writeString(escenario.resolve("esperado.jsonl"), "{\"status\": \"ok\"}\n");
+
+        assertThat(conControl.ejecutar(new Escenario(escenario), proyecto)).isEmpty();
+        assertThat(proyecto.resolve(".oop-protocol/audit.jsonl")).isNotEmptyFile();
+    }
+
+    /** Una operación de control mínima: responde ok y la bitácora la escribe {@link JournaledOperation}. */
+    private static final class ControlQueRespondeOk extends JournaledOperation {
+
+        private static final OperationId NOMBRE = new OperationId("controlQueRespondeOk");
+
+        ControlQueRespondeOk() {
+            super(NOMBRE, "Responde ok.", ParameterSpec.none(), Clock.systemUTC());
+        }
+
+        @Override
+        protected Outcome perform(Workspace workspace, OperationRequest request, Execution execution) {
+            return new Ok(NOMBRE, Map.of());
+        }
+    }
+
+    /** Fase 6, arrastre 4: un leak abierto que deja de reproducirse (el escenario pasa) es una falla en el build. */
+    @Test
+    void unLeakAbiertoQueYaNoSeReproduceFalla() {
+        List<DynamicTest> tests = runner.testsQueSiguenEnRojoEn(List.of(escenario)).toList();
+
+        assertThat(tests).singleElement().satisfies(test -> assertThatThrownBy(() -> test.getExecutable().execute())
+                .isInstanceOf(AssertionError.class).hasMessageContaining("ya no reproduce"));
+    }
+
+    @Test
+    void unLeakAbiertoQueSigueEnRojoPasa() throws Throwable {
+        Files.writeString(escenario.resolve("esperado.jsonl"), "{\"status\": \"rejected\", \"rule\": \"NAMING\"}\n");
+
+        runner.testsQueSiguenEnRojoEn(List.of(escenario)).toList().getFirst().getExecutable().execute();
+    }
+
+    /** D-090: un paso puede esperar una señal ({@code "signal": REGLA}) en {@code signals[]} de un applied. */
+    @Test
+    void unPasoPuedeExigirUnaSenalNoBloqueante() throws IOException {
+        ScenarioRunner conSenal = new ScenarioRunner(new OperationCatalog(List.of(new AplicaConSenal())));
+        Files.writeString(escenario.resolve("operaciones.jsonl"), "{\"op\": \"aplicaConSenal\"}\n{\"op\": \"aplicaConSenal\"}\n");
+        Files.writeString(escenario.resolve("esperado.jsonl"),
+                "{\"status\": \"applied\", \"signal\": \"TYPE_CODE\"}\n{\"status\": \"applied\", \"signal\": \"NAMING\"}\n");
+
+        assertThat(conSenal.ejecutar(new Escenario(escenario), proyecto)).singleElement()
+                .satisfies(diferencia -> assertThat(diferencia).contains("paso 2", "señal NAMING"));
+    }
+
+    /** Se aplica sin escribir y deja una señal de revisión humana de TYPE_CODE. */
+    private static final class AplicaConSenal implements Operation {
+
+        private static final OperationId NOMBRE = new OperationId("aplicaConSenal");
+
+        @Override
+        public boolean answersTo(OperationId name) {
+            return NOMBRE.equals(name);
+        }
+
+        @Override
+        public <T> T describeOn(OperationDescriber<T> describer) {
+            return describer.describe(NOMBRE, "Se aplica con una señal.", ParameterSpec.none());
+        }
+
+        @Override
+        public Outcome execute(Workspace workspace, OperationRequest request) {
+            return new Applied(NOMBRE, List.of(), Map.of(), Map.of(), Timings.none(),
+                    List.of(Rejection.of(new RuleId("TYPE_CODE"), "Es un código de tipo.")));
+        }
     }
 
     /** Responde ok pero escribe en la bitácora: lo que una consulta nunca debe hacer. */

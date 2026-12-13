@@ -12,6 +12,15 @@ import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
+import com.github.javaparser.ast.body.VariableDeclarator;
+import com.github.javaparser.ast.expr.BinaryExpr;
+import com.github.javaparser.ast.expr.LambdaExpr;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.VariableDeclarationExpr;
+import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.stmt.EmptyStmt;
+import com.github.javaparser.ast.stmt.IfStmt;
+import com.github.javaparser.ast.stmt.ThrowStmt;
 import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.NameExpr;
@@ -27,9 +36,10 @@ import com.github.javaparser.ast.stmt.Statement;
  * <li><b>getter</b>: de instancia, no {@code void}; todo lo que devuelve sale del estado propio (o es un
  *     relleno neutro), siguiendo alias locales, contenedores, vistas, envoltorios e identidades
  *     ({@link FieldProvenance}); las otras sentencias no importan;</li>
- * <li><b>setter</b>: de instancia, con parámetros; su cuerpo son solo asignaciones simples ({@code =}) de un
- *     parámetro (quizá entre paréntesis, con cast o en {@code Objects.requireNonNull}) a un campo, y a lo sumo
- *     un {@code return this;} final (setter fluido).</li>
+ * <li><b>setter</b>: de instancia, con parámetros; a un campo le llega un parámetro sin transformar (por
+ *     procedencia: alias, envoltorios, identidades, ramas iguales, lambdas, {@code forEach}) o el mismo campo de otra
+ *     instancia del propio tipo, y el resto del cuerpo es relleno o una guarda de null sobre un parámetro, con a lo
+ *     sumo un {@code return this;} final (setter fluido; E-099, E-102, D-093).</li>
  * </ul>
  * El campo es de instancia (o componente de record) de la clase que declara el método o de uno de sus
  * ancestros. Una asignación compuesta ({@code saldo += monto}) cambia el estado con lo que había: es
@@ -79,6 +89,15 @@ public final class Accessor {
         return Optional.of(kind + " de " + String.join(", ", attributes));
     }
 
+    /**
+     * Si es un getter que devuelve la colección propia entera en otro orden ({@code sorted}, {@code reversed}): para que
+     * el rechazo diga que ordenar no descarta elementos, en lugar de "no hace nada con él" (D-088).
+     */
+    public boolean exposesReorderedState() {
+        return isAccessor() && !method.getType().isVoidType()
+                && new FieldProvenance(method, instanceFields(), owner).returnsReorderedState();
+    }
+
     /** Los campos de los que sale lo que devuelve, por procedencia y no por forma (D-069). */
     private Set<String> returned(NodeList<Statement> statements, Set<String> fields) {
         return new FieldProvenance(method, fields, owner).returnedFields();
@@ -88,30 +107,136 @@ public final class Accessor {
         return statement.toReturnStmt().flatMap(ReturnStmt::getExpression);
     }
 
+    /**
+     * Los campos de un setter (E-099, D-093): a un campo propio le llega un parámetro sin transformar (por procedencia,
+     * {@link FieldProvenance#carriesParameter}) o el mismo campo de otra instancia del propio tipo (E-102), y el resto
+     * del cuerpo es relleno ({@code items.size();}, alias locales, la lambda que hace la asignación y su
+     * {@code run()}/{@code forEach}) o una guarda de null sobre un parámetro ({@code if (e != null) {...}},
+     * {@code if (e == null) return;}, {@code Objects.requireNonNull(e);}). Un efecto o una guarda real
+     * ({@code items.add(e)}, {@code if (items.contains(e)) throw ...}) lo vuelve comportamiento (E-100, Fase 8).
+     */
     private Set<String> assigned(NodeList<Statement> statements, Set<String> fields) {
-        if (method.getParameters().isEmpty()) {
+        if (method.getParameters().isEmpty() || method.getBody().isEmpty()) {
             return Set.of();
         }
-        List<Statement> assignments = statements;
+        List<Statement> body = statements;
         if (endsReturningThis(statements)) {
-            assignments = statements.subList(0, statements.size() - 1);
+            body = statements.subList(0, statements.size() - 1);
         } else if (!method.getType().isVoidType()) {
             return Set.of();
         }
+        Set<AssignExpr> setting = new HashSet<>();
         Set<String> attributes = new LinkedHashSet<>();
-        for (Statement statement : assignments) {
-            Optional<String> field = statement.toExpressionStmt().map(ExpressionStmt::getExpression)
-                    .flatMap(Expression::toAssignExpr)
-                    .filter(assignment -> assignment.getOperator() == AssignExpr.Operator.ASSIGN)
-                    .filter(assignment -> new TrivialWrapper(assignment.getValue()).name().filter(this::isParameter).isPresent())
-                    .flatMap(assignment -> fieldTarget(assignment))
-                    .filter(fields::contains);
-            if (field.isEmpty()) {
-                return Set.of();
+        for (AssignExpr assignment : method.getBody().get().findAll(AssignExpr.class,
+                candidate -> candidate.getOperator() == AssignExpr.Operator.ASSIGN)) {
+            Optional<String> field = fieldTarget(assignment).filter(fields::contains);
+            if (field.isPresent() && (FieldProvenance.carriesParameter(method, owner, assignment.getValue())
+                    || copiesAnotherInstance(assignment.getValue(), field.get(), fields))) {
+                setting.add(assignment);
+                attributes.add(field.get());
             }
-            attributes.add(field.get());
+        }
+        if (attributes.isEmpty() || !body.stream().allMatch(statement -> isFillerAround(statement, setting))) {
+            return Set.of();
         }
         return attributes;
+    }
+
+    /** {@code f = otro.f} con {@code otro} un parámetro del propio tipo (E-102). */
+    private boolean copiesAnotherInstance(Expression value, String field, Set<String> fields) {
+        boolean mentionsOwnTypeParameter = value.findAll(NameExpr.class).stream().anyMatch(name -> method.getParameters()
+                .stream().anyMatch(parameter -> parameter.getNameAsString().equals(name.getNameAsString())
+                        && owner.filter(type -> parameter.getType().asString().equals(type.getNameAsString())).isPresent()));
+        return mentionsOwnTypeParameter && new FieldProvenance(method, fields, owner).fieldsCarriedBy(value).contains(field);
+    }
+
+    private static final Set<String> FILLER_CALLS = Set.of("size", "isEmpty", "contains", "containsKey", "containsValue",
+            "get", "hashCode", "toString", "equals", "length", "isPresent", "count");
+    private static final Set<String> LAMBDA_CALLS = Set.of("run", "accept", "apply", "get", "call", "test");
+
+    /** Si la sentencia es una de las asignaciones del setter, relleno o una guarda de null sobre un parámetro. */
+    private boolean isFillerAround(Statement statement, Set<AssignExpr> setting) {
+        return switch (statement) {
+            case EmptyStmt ignored -> true;
+            case BlockStmt block -> block.getStatements().stream().allMatch(inner -> isFillerAround(inner, setting));
+            case ExpressionStmt expression -> isFillerExpression(expression.getExpression(), setting);
+            case IfStmt guard -> isNullGuard(guard, setting);
+            default -> false;
+        };
+    }
+
+    private boolean isFillerExpression(Expression expression, Set<AssignExpr> setting) {
+        return switch (expression) {
+            case AssignExpr assignment -> setting.contains(assignment) || isLocal(assignment.getTarget());
+            case VariableDeclarationExpr declaration -> declaration.getVariables().stream()
+                    .allMatch(variable -> variable.getInitializer().map(initial -> isFillerValue(initial, setting)).orElse(true));
+            case MethodCallExpr call -> isFillerCall(call, setting);
+            default -> false;
+        };
+    }
+
+    /** Un valor sin efectos: no llama a nada salvo consultas o envoltorios; una lambda que solo hace el setter. */
+    private boolean isFillerValue(Expression value, Set<AssignExpr> setting) {
+        if (value instanceof LambdaExpr lambda) {
+            return onlySets(lambda, setting);
+        }
+        return value.findAll(MethodCallExpr.class).stream().allMatch(call -> FILLER_CALLS.contains(call.getNameAsString())
+                || Set.of("of", "ofNullable", "requireNonNull", "orElseThrow", "copyOf", "valueOf").contains(call.getNameAsString()));
+    }
+
+    private boolean isFillerCall(MethodCallExpr call, Set<AssignExpr> setting) {
+        if (call.getNameAsString().equals("forEach") && call.getArguments().size() == 1
+                && call.getArgument(0) instanceof LambdaExpr lambda) {
+            return onlySets(lambda, setting);
+        }
+        if (call.getNameAsString().equals("requireNonNull") && call.getArguments().size() >= 1
+                && call.getArgument(0) instanceof NameExpr name && isParameter(name.getNameAsString())) {
+            return true;
+        }
+        if (LAMBDA_CALLS.contains(call.getNameAsString()) && call.getScope().filter(NameExpr.class::isInstance).isPresent()) {
+            String local = call.getScope().get().asNameExpr().getNameAsString();
+            Optional<VariableDeclarator> declared = method.findAll(VariableDeclarator.class,
+                    variable -> variable.getNameAsString().equals(local)).stream().findFirst();
+            if (declared.flatMap(VariableDeclarator::getInitializer).filter(LambdaExpr.class::isInstance).isPresent()) {
+                return onlySets((LambdaExpr) declared.get().getInitializer().get(), setting);
+            }
+        }
+        return FILLER_CALLS.contains(call.getNameAsString()) && call.getArguments().stream()
+                .allMatch(argument -> argument.findAll(MethodCallExpr.class).isEmpty());
+    }
+
+    private boolean onlySets(LambdaExpr lambda, Set<AssignExpr> setting) {
+        Statement body = lambda.getBody();
+        return body instanceof ExpressionStmt expression && expression.getExpression() instanceof AssignExpr assignment
+                ? setting.contains(assignment) : isFillerAround(body, setting) && !body.findAll(AssignExpr.class).isEmpty();
+    }
+
+    /** {@code if (p != null) { setter }} sin else, o {@code if (p == null) return;/throw ...;} (p un parámetro). */
+    private boolean isNullGuard(IfStmt guard, Set<AssignExpr> setting) {
+        if (!(guard.getCondition() instanceof BinaryExpr comparison) || guard.getElseStmt().isPresent()) {
+            return false;
+        }
+        boolean onParameter = isParameterName(comparison.getLeft()) && comparison.getRight().isNullLiteralExpr()
+                || isParameterName(comparison.getRight()) && comparison.getLeft().isNullLiteralExpr();
+        if (!onParameter) {
+            return false;
+        }
+        if (comparison.getOperator() == BinaryExpr.Operator.NOT_EQUALS) {
+            return isFillerAround(guard.getThenStmt(), setting);
+        }
+        Statement then = guard.getThenStmt() instanceof BlockStmt block && block.getStatements().size() == 1
+                ? block.getStatement(0) : guard.getThenStmt();
+        return comparison.getOperator() == BinaryExpr.Operator.EQUALS
+                && (then instanceof ThrowStmt || then instanceof ReturnStmt returned && returned.getExpression().isEmpty());
+    }
+
+    private boolean isParameterName(Expression expression) {
+        return expression instanceof NameExpr name && isParameter(name.getNameAsString());
+    }
+
+    private boolean isLocal(Expression target) {
+        return target instanceof NameExpr name && !method.findAll(VariableDeclarator.class,
+                variable -> variable.getNameAsString().equals(name.getNameAsString())).isEmpty();
     }
 
     private static boolean endsReturningThis(NodeList<Statement> statements) {
@@ -125,7 +250,13 @@ public final class Accessor {
         if (target.isFieldAccessExpr() && target.asFieldAccessExpr().getScope() instanceof ThisExpr) {
             return Optional.of(target.asFieldAccessExpr().getNameAsString());
         }
-        return target.toNameExpr().map(NameExpr::getNameAsString).filter(name -> !isParameter(name));
+        return target.toNameExpr().filter(name -> !isLocal(name)).map(NameExpr::getNameAsString)
+                .filter(name -> !isParameter(name) && !isLambdaParameter(target, name));
+    }
+
+    private static boolean isLambdaParameter(Expression target, String name) {
+        return target.findAncestor(LambdaExpr.class).stream().flatMap(lambda -> lambda.getParameters().stream())
+                .anyMatch(parameter -> parameter.getNameAsString().equals(name));
     }
 
     private boolean isParameter(String name) {

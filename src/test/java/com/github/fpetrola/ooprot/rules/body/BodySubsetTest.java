@@ -419,6 +419,59 @@ class BodySubsetTest {
         assertThat(violaciones(cajeroCon("return medio.pagar(monto).equals(monto) ? monto : monto;"))).isEmpty();
     }
 
+    // --- D-091: con el estado interno reasignable, asignar el de otro objeto es lo que queda fuera ---
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "otro.cobrado = monto; return monto;",
+        "otro.veces++; return monto;",
+        "otro.veces += 1; return monto;"
+    })
+    void asignarElCampoDeOtroObjetoQuedaFuera(String cuerpo) {
+        List<Violation> violaciones = violaciones(cajeroConEstado(cuerpo));
+
+        assertThat(codigos(violaciones)).containsExactly("BODY_SUBSET/FOREIGN_FIELD_ASSIGNMENT");
+        assertThat(DominioDePrueba.guia(violaciones.getFirst())).contains("de otro objeto", "defineMessage");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "this.cobrado = monto; return monto;",
+        "cobrado = cobrado.sumar(monto); veces++; return monto;",
+        "this.veces += otro.veces; return monto;"
+    })
+    void asignarElEstadoPropioNoQuedaFuera(String cuerpo) {
+        assertThat(violaciones(cajeroConEstado(cuerpo))).isEmpty();
+    }
+
+    /** E-098 (revisión de la Fase 6, guion s60): con el estado reasignable, null tampoco entra en un campo propio. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "cobrado = null; return monto;",
+        "this.cobrado = null; return monto;",
+        "cobrado = (Dinero) null; return monto;",
+        "cobrado = (null); return monto;",
+        "cobrado = monto.equals(cobrado) ? null : monto; return monto;",
+        "Dinero nada = null; cobrado = nada; return monto;"
+    })
+    void asignarNullAUnCampoPropioQuedaFuera(String cuerpo) {
+        assertThat(codigos(violaciones(cajeroConEstado(cuerpo)))).contains("BODY_SUBSET/NULL_VALUE");
+    }
+
+    private static String cajeroConEstado(String cuerpo) {
+        return """
+                /** Cobra. */
+                public class Cajero {
+                    private Dinero cobrado = new Dinero(0);
+                    private int veces = 0;
+
+                    public Dinero cobrar(Cajero otro, Dinero monto) {
+                        %s
+                    }
+                }
+                """.formatted(cuerpo);
+    }
+
     private static String cajeroCon(String cuerpo) {
         return """
                 /** Cobra. */
