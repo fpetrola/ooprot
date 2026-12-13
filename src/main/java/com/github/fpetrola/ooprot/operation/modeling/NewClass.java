@@ -18,9 +18,10 @@ import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 /**
  * La clase nueva que crea {@code defineConcept} o {@code defineValueObject}: su nombre y, si lo pidió, un
  * subpaquete del dominio. Verifica que el nombre esté libre ({@code CLASS_EXISTS}) y que el paquete sea
- * del dominio ({@code PACKAGE_OUTSIDE_DOMAIN}); crea la clase {@code public final}.
+ * del dominio ({@code PACKAGE_OUTSIDE_DOMAIN}); crea la clase {@code public final}, o la interfaz pública de un rol
+ * ({@code defineRole}, Fase 9).
  */
-final class NewClass {
+public final class NewClass {
 
     private final ClassName name;
     private final Optional<PackageName> packageName;
@@ -30,16 +31,16 @@ final class NewClass {
         this.packageName = packageName;
     }
 
-    static NewClass from(OperationRequest request, SnippetParser parser) {
+    public static NewClass from(OperationRequest request, SnippetParser parser) {
         return new NewClass(parser.className("name", request.requiredText("name")),
                 request.text("package").map(text -> parser.packageName("package", text)));
     }
 
-    ClassName name() {
+    public ClassName name() {
         return name;
     }
 
-    Optional<Rejection> verify(DomainSnapshot snapshot) {
+    public Optional<Rejection> verify(DomainSnapshot snapshot) {
         if (snapshot.contains(name)) {
             return Optional.of(Rejection.of(RuleId.PRECONDITION_FAILED, "La clase " + name + " ya existe en el dominio.")
                     .withSubcode("CLASS_EXISTS")
@@ -63,6 +64,16 @@ final class NewClass {
         };
         return packageName.map(requested -> snapshot.newClass(requested, name, finalClass))
                 .orElseGet(() -> snapshot.newClass(name, finalClass));
+    }
+
+    /** Crea la interfaz pública de un rol con la forma que le dé {@code shape} (Fase 9). */
+    public ChangeSet createRole(DomainSnapshot snapshot, Consumer<ClassOrInterfaceDeclaration> shape) {
+        Consumer<ClassOrInterfaceDeclaration> role = declaration -> {
+            declaration.setInterface(true);
+            shape.accept(declaration);
+        };
+        return packageName.map(requested -> snapshot.newClass(requested, name, role))
+                .orElseGet(() -> snapshot.newClass(name, role));
     }
 
     /** Un borrador de la clase, solo para juzgar sus mensajes antes de crearla. */

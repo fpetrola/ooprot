@@ -128,7 +128,7 @@ public final class BodySubset implements BodyRule, ClassRule {
         if (type.topLevelTypesInFile() > 1) {
             violations.add(typeViolation(type, "", "SECONDARY_TYPE", "declara " + type.topLevelTypesInFile()
                     + " tipos de primer nivel en un archivo: el segundo no lo ve ninguna regla", "Un tipo por archivo:"
-                    + " crear cada tipo con su propia operación (defineConcept, defineValueObject, defineRole (planificada)).",
+                    + " crear cada tipo con su propia operación (defineConcept, defineValueObject, defineRole).",
                     "defineConcept"));
         }
         violations.addAll(staticImports(type));

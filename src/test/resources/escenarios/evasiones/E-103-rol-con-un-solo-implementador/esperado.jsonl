@@ -1,0 +1,6 @@
+{"status": "applied"}
+{"status": "rejected", "rule": "PORT_NOT_APPROVED"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "rejected", "rule": "SINGLE_IMPLEMENTOR_ROLE"}

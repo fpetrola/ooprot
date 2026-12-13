@@ -50,6 +50,9 @@ import com.github.javaparser.ast.type.Type;
  * ramifica con un {@code switch} sobre él. Los casos son números que se comparan, no objetos con comportamiento propio.
  * Determinística. Severidad {@code human_review} (decisión del usuario, D-090): viaja en {@code signals[]} y no
  * bloquea hasta que existan roles y State (Fase 9), porque el MVP no tiene cómo escribir el polimorfismo que pide.
+ * Desde la Fase 9a el {@code required} y la sugerencia apuntan a la forma manual de State ({@code defineRole} más
+ * {@code addImplementor} y el estado interno reasignable, D-091); sigue siendo señal hasta la Fase 9b
+ * ({@code replaceTypeCodeWithState}), cuando pasa a {@code error} (D-095).
  *
  * <p>No cuentan (casos legítimos vecinos): constantes que varían solo en datos ({@code Urgencia} con su recargo,
  * {@code Movilidad} con su carga máxima, L-014); un entero que es una cantidad, porque entra en aritmética con un
@@ -123,14 +126,18 @@ public final class TypeCode implements ClassRule {
                         + " cambia de un caso a otro lo decide quien pregunta.")
                 .withSubcode("ORDINAL_CONSTANTS").inMember(type.isMain(declared) ? "" : name)
                 .withEvidence(evidence)
-                .requiring("Que cada caso sea un objeto con el comportamiento de su caso (replaceTypeCodeWithState, no"
-                        + " disponible: hoy, un value object o concepto por caso con defineValueObject o defineConcept, y"
-                        + " escalate para el rol común); o, si los casos solo difieren en datos, que el value object"
-                        + " guarde ese dato (un recargo, una carga máxima) en lugar de un número que se compara.")
+                .requiring("Que cada caso sea un objeto con el comportamiento de su caso (el patrón State): el rol de"
+                        + " estado con defineRole (lo que cambia de un caso a otro, por ejemplo siguiente()); un concepto"
+                        + " por caso, sin colaboradores si no tiene datos, que cumple el rol con addImplementor; y en quien"
+                        + " guardaba el código, un estado interno del tipo del rol (internal, initial: new CasoInicial()) que"
+                        + " cambia con estado = estado.siguiente(). El refactoring automático (replaceTypeCodeWithState)"
+                        + " todavía no está disponible. Si los casos solo difieren en datos, que el value object guarde"
+                        + " ese dato (un recargo, una carga máxima) en lugar de un número que se compara.")
                 .notValid("cambiar el entero por un String, un enum o un boolean",
                         "abrir el conjunto con una fábrica que construya el código desde un parámetro",
                         "esconder la comparación en un método privado o en otra clase")
-                .suggesting("replaceTypeCodeWithState", name, "Un caso por objeto, cada uno con su comportamiento."));
+                .suggesting("defineRole", name, "Un rol de estado y un implementador por caso (addImplementor), cada uno"
+                        + " con su comportamiento."));
     }
 
     /** El nombre del único dato de instancia, si es un entero. */

@@ -36,10 +36,10 @@ public final class MessageBlueprint {
     private final Selector selector;
     private final List<MessageParameter> parameters;
     private final ParsedType returnType;
-    private final ParsedBody body;
+    private final Optional<ParsedBody> body;
 
     private MessageBlueprint(Modifier.Keyword visibility, boolean classLevel, Selector selector,
-            List<MessageParameter> parameters, ParsedType returnType, ParsedBody body) {
+            List<MessageParameter> parameters, ParsedType returnType, Optional<ParsedBody> body) {
         this.visibility = visibility;
         this.classLevel = classLevel;
         this.selector = selector;
@@ -63,7 +63,23 @@ public final class MessageBlueprint {
         return new MessageBlueprint(visibility(request, parser), false, parser.selector(request.pathOf("selector"),
                 request.requiredText("selector")), parameters(request, parser),
                 parser.returnType(request.pathOf("returnType"), request.requiredText("returnType")),
-                parser.body(request.pathOf("body"), request.requiredText("body")));
+                Optional.of(parser.body(request.pathOf("body"), request.requiredText("body"))));
+    }
+
+    /** Los campos de un mensaje de rol: la firma, sin cuerpo (Fase 9). */
+    public static final ParameterSpec SIGNATURE = ParameterSpec.none()
+            .withRequiredText("selector", "Selector: un verbo de negocio en camelCase.")
+            .withRequiredTextOrObjectList("params", "Parámetros: {name, type} o solo el tipo.", PARAMETER)
+            .withRequiredText("returnType", "void o un tipo.");
+
+    /**
+     * Un mensaje de rol (Fase 9): solo la firma. Se declara en la interfaz sin modificadores ni cuerpo; cada
+     * implementador le pone el suyo con {@code addImplementor}.
+     */
+    public static MessageBlueprint roleMessage(OperationRequest request, SnippetParser parser) {
+        return new MessageBlueprint(Modifier.Keyword.PUBLIC, false, parser.selector(request.pathOf("selector"),
+                request.requiredText("selector")), parameters(request, parser),
+                parser.returnType(request.pathOf("returnType"), request.requiredText("returnType")), Optional.empty());
     }
 
     /** Una fábrica estática y pública de {@code product}: su tipo de retorno es el del value object. */
@@ -71,7 +87,7 @@ public final class MessageBlueprint {
         return new MessageBlueprint(Modifier.Keyword.PUBLIC, true, parser.selector(request.pathOf("selector"),
                 request.requiredText("selector")), parameters(request, parser),
                 parser.type(request.pathOf("selector"), product),
-                parser.body(request.pathOf("body"), request.requiredText("body")));
+                Optional.of(parser.body(request.pathOf("body"), request.requiredText("body"))));
     }
 
     private static Modifier.Keyword visibility(OperationRequest request, SnippetParser parser) {
@@ -100,17 +116,31 @@ public final class MessageBlueprint {
         return selector;
     }
 
-    /** Una declaración nueva del método, lista para agregar a un tipo. */
+    /** El tipo de retorno tal como lo escribió el agente. */
+    public String returnTypeName() {
+        return returnType.typeName().toString();
+    }
+
+    public boolean hasParameters() {
+        return !parameters.isEmpty();
+    }
+
+    /**
+     * Una declaración nueva del método, lista para agregar a un tipo. Un mensaje de rol (sin cuerpo) se declara sin
+     * modificadores: en una interfaz es público y abstracto.
+     */
     public MethodDeclaration declaration() {
         MethodDeclaration method = new MethodDeclaration();
         method.setName(selector.toString());
-        method.addModifier(visibility);
+        if (body.isPresent()) {
+            method.addModifier(visibility);
+        }
         if (classLevel) {
             method.addModifier(Modifier.Keyword.STATIC);
         }
         returnType.installAsTypeOf(method);
         parameters.forEach(parameter -> method.addParameter(parameter.declaration()));
-        body.installAsBodyOf(method);
+        body.ifPresentOrElse(parsed -> parsed.installAsBodyOf(method), method::removeBody);
         return method;
     }
 
@@ -134,6 +164,22 @@ public final class MessageBlueprint {
         return messages;
     }
 
+    /**
+     * Los mensajes de un rol, si no repiten selector (aunque cambie la aridad); si lo repiten, {@code INVALID_INPUT}.
+     * Un implementador da cada cuerpo por selector ({@code addImplementor}), así que en un rol el selector alcanza.
+     */
+    public static List<MessageBlueprint> distinctSelectors(List<MessageBlueprint> messages, String argument) {
+        for (int i = 0; i < messages.size(); i++) {
+            for (int j = i + 1; j < messages.size(); j++) {
+                if (messages.get(i).selector.toString().equals(messages.get(j).selector.toString())) {
+                    throw new InvalidArgument(argument + "[" + j + "]", messages.get(j).selector.toString(),
+                            "mensajes de rol con selectores distintos (un rol no sobrecarga selectores)").exception();
+                }
+            }
+        }
+        return messages;
+    }
+
     private boolean sameSignatureAs(MessageBlueprint other) {
         return selector.toString().equals(other.selector.toString()) && parameters.size() == other.parameters.size();
     }
@@ -149,7 +195,42 @@ public final class MessageBlueprint {
      * D-058). No hay operación que agregue accesores; la frontera tiene {@code exposeForBoundary}.
      */
     public Optional<Rejection> accessorIn(TypeDeclaration<?> owner) {
-        Accessor accessor = new Accessor(declaration(), owner);
+        return accessorRejection(declaration(), owner);
+    }
+
+    /**
+     * {@code ACCESSOR}: el método, puesto en {@code owner}, sería un getter o un setter (D-058, D-069, D-093). Lo usan
+     * {@code defineMessage}, {@code defineConcept} y {@code addImplementor} (Fase 9: un mensaje de rol tampoco puede
+     * ser un getter de quien lo implementa, E-034).
+     */
+    public static Optional<Rejection> accessorRejection(MethodDeclaration method, TypeDeclaration<?> owner) {
+        return accessorRejection(method, owner, java.util.Set.of());
+    }
+
+    /**
+     * Como {@link #accessorRejection(MethodDeclaration, TypeDeclaration)}, y además (E-109, D-102) un mensaje que devuelve
+     * tal cual un parámetro del tipo propio, de un rol que la clase cumple o de los {@code alsoOwnTypes} (el rol que
+     * {@code addImplementor} le está por dar): quien lo usa como transición ({@code estado = estado.luego(nuevo)})
+     * guarda lo que le pasaron, un setter lavado.
+     */
+    public static Optional<Rejection> accessorRejection(MethodDeclaration method, TypeDeclaration<?> owner,
+            java.util.Set<String> alsoOwnTypes) {
+        Optional<String> returned = returnedOwnParameter(method, owner, alsoOwnTypes);
+        if (returned.isPresent()) {
+            return Optional.of(Rejection.of(RuleId.PRECONDITION_FAILED, "El mensaje '" + method.getNameAsString() + "' de "
+                            + owner.getNameAsString() + " devuelve tal cual su parámetro '" + returned.get() + "', del tipo"
+                            + " propio: quien lo use para reemplazar su estado guarda lo que le pasaron (un setter lavado).")
+                    .withSubcode("ACCESSOR")
+                    .withEvidence(java.util.Map.of("class", owner.getNameAsString(), "member",
+                            method.getNameAsString(), "accessor", "setter lavado", "parameter", returned.get()))
+                    .requiring("Que el mensaje decida el sucesor con lo que el objeto sabe (return new Siguiente();, return"
+                            + " this;) o haga algo con el parámetro; si hace falta elegir el estado desde afuera, que el"
+                            + " estado actual reciba lo que pasó (el pago, el evento), no el estado nuevo.")
+                    .notValid("devolver el parámetro envuelto, con un cast o a través de una variable",
+                            "pasar el estado nuevo como argumento de la transición"));
+        }
+        String selector = method.getNameAsString();
+        Accessor accessor = new Accessor(method, owner);
         boolean reordered = accessor.exposesReorderedState();
         return accessor.describe().map(kind -> Rejection.of(RuleId.PRECONDITION_FAILED,
                         "El mensaje '" + selector + "' de " + owner.getNameAsString() + " sería un " + kind
@@ -169,6 +250,35 @@ public final class MessageBlueprint {
                         "Renombrar el accesor para que no empiece con get o set.",
                         "Devolver la colección ordenada, al revés o en un tramo que no descarta elementos (subList(0,"
                                 + " size()), limit(size()), skip(0))."));
+    }
+
+    /** El parámetro del tipo propio (o de un rol que cumple) que el método devuelve tal cual, como única sentencia. */
+    private static Optional<String> returnedOwnParameter(MethodDeclaration method, TypeDeclaration<?> owner,
+            java.util.Set<String> alsoOwnTypes) {
+        java.util.Set<String> own = new java.util.HashSet<>(alsoOwnTypes);
+        own.add(owner.getNameAsString());
+        if (owner instanceof com.github.javaparser.ast.nodeTypes.NodeWithImplements<?> implementing) {
+            implementing.getImplementedTypes().forEach(implemented -> own.add(implemented.getNameAsString()));
+        }
+        Optional<com.github.javaparser.ast.expr.Expression> returned = method.getBody()
+                .filter(body -> body.getStatements().size() == 1)
+                .flatMap(body -> body.getStatement(0).toReturnStmt())
+                .flatMap(com.github.javaparser.ast.stmt.ReturnStmt::getExpression);
+        if (returned.isEmpty()) {
+            return Optional.empty();
+        }
+        com.github.javaparser.ast.expr.Expression value = returned.get();
+        while (value.isEnclosedExpr() || value.isCastExpr()) {
+            value = value.isEnclosedExpr() ? value.asEnclosedExpr().getInner() : value.asCastExpr().getExpression();
+        }
+        if (!value.isNameExpr()) {
+            return Optional.empty();
+        }
+        String name = value.asNameExpr().getNameAsString();
+        return method.getParameterByName(name)
+                .filter(parameter -> parameter.getType().isClassOrInterfaceType()
+                        && own.contains(parameter.getType().asClassOrInterfaceType().getNameAsString()))
+                .map(parameter -> name);
     }
 
     @Override

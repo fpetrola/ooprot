@@ -17,10 +17,10 @@ public final class ReplaceConditionalWithPolymorphism extends UnavailableOperati
                         .withRequiredText("method", "Selector del método con el condicional, o selector/aridad.")
                         .withRequiredText("discriminator", "Campo o parámetro por el que se decide el caso.")
                         .withOptionalText("roleName", "Nombre simple del rol nuevo."),
-                "Un concepto por caso con defineConcept, cada uno con su versión del mensaje que varía (defineMessage);"
-                        + " el rol común y el reemplazo del condicional llegan con defineRole (planificada), addImplementor"
-                        + " (planificada), generalizeCollaborator (planificada) y removeMethod (planificada). Mientras tanto,"
-                        + " escalate.",
+                "El rol común con defineRole (el mensaje que varía); un concepto por caso con defineConcept, que cumple"
+                        + " el rol con addImplementor y su versión del mensaje; el colaborador que decidía por tipo pasa al rol"
+                        + " con generalizeCollaborator, y el método con el condicional, ya sin emisores, se quita con"
+                        + " removeMethod. Reescribir un método que tiene emisores requiere escalate.",
                 List.of(ArgumentCheck.classNames("class", "roleName"), ArgumentCheck.selectors("method"),
                         ArgumentCheck.variables("discriminator")));
     }

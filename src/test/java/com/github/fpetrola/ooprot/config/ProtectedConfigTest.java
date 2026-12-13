@@ -191,6 +191,38 @@ class ProtectedConfigTest {
                 .hasMessageContaining("rules.dataClass.fewPublicData");
     }
 
+    // --- Fase 9: roles.approvedPorts ---
+
+    @Test
+    void sinSeccionDeRolesNoHayPuertosAprobados() throws IOException {
+        assertThat(ProtectedConfig.readFrom(raiz).approvedPorts()).isEmpty();
+
+        escribirConfig("{\"domainPackage\": \"org.tienda\"}");
+        assertThat(ProtectedConfig.readFrom(raiz).approvedPorts()).isEmpty();
+    }
+
+    @Test
+    void leeLosPuertosAprobadosDeLaSeccionRoles() throws IOException {
+        escribirConfig("{\"roles\": {\"approvedPorts\": [\"Reloj\", \"Notificador\"]}}");
+
+        assertThat(ProtectedConfig.readFrom(raiz).approvedPorts()).containsExactly("Reloj", "Notificador");
+    }
+
+    @Test
+    void rechazaUnaListaDePuertosMalFormada() throws IOException {
+        escribirConfig("{\"roles\": {\"approvedPorts\": \"Reloj\"}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("roles.approvedPorts");
+
+        escribirConfig("{\"roles\": {\"approvedPorts\": [\"Reloj\", 3]}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("roles.approvedPorts");
+
+        escribirConfig("{\"roles\": []}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("roles");
+    }
+
     private void escribirConfig(String contenido) throws IOException {
         Files.createDirectories(raiz.resolve(".oop-protocol"));
         Files.writeString(raiz.resolve(".oop-protocol/config.json"), contenido);

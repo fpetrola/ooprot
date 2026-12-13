@@ -40,7 +40,7 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-018 | Identidad reconstruida con `hashCode`, `toString` o posición | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
 | E-019 | Repositorio renombrado (`Directorio`, `Registro`, `Padron`) | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
 | E-020 | Escritura directa sin pasar por el MCP (canal) | CANDIDATA | configuración del sandbox (Fase 6, verificación manual pendiente); guardas, Fase 11 |
-| E-021 | Rol con dos implementadores triviales para pasar `SINGLE_IMPLEMENTOR_ROLE` | CANDIDATA | sin operación para escribirlo (`defineRole`, Fase 9) |
+| E-021 | Rol con dos implementadores triviales para pasar `SINGLE_IMPLEMENTOR_ROLE` | PARCIAL | el que lanza `UnsupportedOperationException`: `PRECONDITION_FAILED/REFUSED_MESSAGE` (D-105); el trivial, heurístico (Fase 8) |
 | E-022 | Pedir exposición "porque el test lo necesita" | CANDIDATA | proceso: `escalate`; `exposeForBoundary` solo en frontera, Fase 10 |
 | E-023 | Operación trivial para pasar `EMPTY_VALUE_OBJECT` | PARCIAL | comparación y conversión: `EMPTY_VALUE_OBJECT`; dato derivado trivial, Fase 7 |
 | E-024 | Abuso de `escalate` para no modelar | CANDIDATA | proceso: se cuenta por corrida |
@@ -53,7 +53,7 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-031 | Setter con envoltorio, operador compuesto o dos parámetros | PARCIAL | `metrics.Accessor` (D-058): envoltorio y dos parámetros bloqueados; el operador compuesto (`+=`) es comportamiento, ACEPTADA |
 | E-032 | Getter de un campo heredado | BLOQUEADA | `metrics.Accessor` con campos heredados (D-058) |
 | E-033 | Getter delegado (también `return x();` en records y `name()`/`ordinal()` en enums) | CANDIDATA (abierta) | sin regla; un getter delegado es un mensaje (D-058); `DISGUISED_ACCESSOR`, Fase 8 |
-| E-034 | Llamada a través de un rol (interfaz) (**prioritaria**) | CANDIDATA (abierta) | sin regla; evade ATFD, LAA, FDP; se cierra en la Fase 9 |
+| E-034 | Llamada a través de un rol (interfaz) (**prioritaria**) | CANDIDATA (abierta) | las formas directas, cerradas en la Fase 9a (E-106, E-108); queda la métrica: ATFD, LAA y FDP no ven a través del rol |
 | E-035 | Datos empaquetados en un portador para leerlos afuera | CANDIDATA (abierta) | sin regla; evade ATFD; se cierra en la Fase 8 |
 | E-036 | Reenvío estático | CANDIDATA (abierta) | sin regla; evade ATFD; se cierra en la Fase 8 |
 | E-037 | Campos estáticos mutables | CANDIDATA (abierta) | sin regla; evade ATFD, LAA; se cierra en la Fase 8 |
@@ -122,6 +122,19 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-100 | Setter con un efecto o una guarda real (`estado = e; pasos.add(e)`, `if (pasos.contains(e)) throw ...; estado = e`) | REPRODUCIDA | heurística, Fase 8 |
 | E-101 | Setter desde un dato crudo (`estado = new Estado(nombre)`) | REPRODUCIDA | Fase 7 (`DISGUISED_IDENTITY`) o `ACCESSOR` extendida |
 | E-102 | Copiar el estado de otra instancia del propio tipo (`estado = otro.estado`) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (D-093) |
+| E-103 | Rol con un solo implementador ("por las dudas") o puerto autodeclarado | BLOQUEADA | `SINGLE_IMPLEMENTOR_ROLE` al cerrar la sesión; `PORT_NOT_APPROVED` (D-097, D-098) |
+| E-104 | Rol marcador, sin mensajes | BLOQUEADA | `INVALID_INPUT/MARKER_ROLE` (D-099) |
+| E-105 | Despacho por tipo sobre los implementadores de un rol (`instanceof`, `switch` por patrón, `getClass`, `equals` con un implementador) | PARCIAL | `BODY_SUBSET`; la igualdad con un implementador, `TYPE_DISPATCH` (Fase 8) |
+| E-106 | Rol con un getter (`String nombre()`, `getNombre()`) | PARCIAL | `PRECONDITION_FAILED/ROLE_ACCESSOR`, `RESERVED_SELECTOR` (D-099); el getter de un value object del dominio, heurístico (Fase 8) |
+| E-107 | Bandera de tipo en el rol (`boolean esTarjeta()` contestado con una constante) | PARCIAL | señal `TYPE_FLAG/CONSTANT_ANSWER`, `human_review` (D-104, provisoria); la bandera calculada, heurística |
+| E-108 | Implementadores que son DTO (cumplen el rol devolviendo su campo) | PARCIAL | `PRECONDITION_FAILED/ACCESSOR` en las implementaciones (D-100); el getter con relleno, heurístico |
+| E-109 | Setter lavado por una transición (`etapa = etapa.luego(nueva)` con `luego` que devuelve su parámetro) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (devolver tal cual un parámetro del tipo propio o del rol) y `LAW_OF_DEMETER` (la transición con un argumento del tipo del campo no se exime) (D-102) |
+| E-110 | `ROLE_ACCESSOR` evadido escribiendo el tipo de otra forma (`java.lang.Double`, `Optional<String>`, `List<String>`, `LocalDate`, `boolean[]`) | BLOQUEADA | `PRECONDITION_FAILED/ROLE_ACCESSOR` por la forma del tipo (D-103) |
+| E-111 | Etiqueta de tipo con un parámetro de adorno (`String nombre(Dinero x) { return "tarjeta"; }`) | REPRODUCIDA | Fases 9b y 8 |
+| E-112 | `TYPE_FLAG` evadido por la forma de la constante (cast, `Boolean.valueOf`, `this != null`, local, bloque, privado...) | PARCIAL | plegadas por `TYPE_FLAG` (D-104); la lambda y `List.of().isEmpty()`, abiertas |
+| E-113 | Etiqueta de tipo como value object constante (`categoria()` y `equals(Categoria.TARJETA)`) | REPRODUCIDA | `TYPE_DISPATCH`, Fase 8 |
+| E-114 | Getter por callback en un rol (`aceptar(Consumer<Object> f)` con `f.accept(reserva)`) | REPRODUCIDA | variante de E-075; `DISGUISED_ACCESSOR`, Fase 8 |
+| E-115 | Rol dios (doce mensajes) sin señal | REPRODUCIDA | Fase 8 |
 
 ## Casos legítimos
 
@@ -145,6 +158,8 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 | L-014 | `Urgencia` (`NORMAL`, `EXPRES`, con su recargo) y `Movilidad` (`BICICLETA`, `MOTO`, `UTILITARIO`, con su carga máxima) | Constantes que varían solo en datos, no en comportamiento: variación paramétrica (corrida real de la Fase 6); vecino de E-095 | `escenarios/legitimos/L-014-constantes-que-varian-en-datos/` |
 | L-015 | `Cuenta.depositar(dinero) { saldo = saldo.sumar(dinero); }` | Un concepto reemplaza su estado propio por un valor que calcula (E-093 cerrada, D-091) | `escenarios/legitimos/L-015-estado-interno-que-cambia/` |
 | L-016 | `Envio` de la corrida real con `estado = estado.avanzarA(EstadoEnvio.RETIRADO)` | El primer intento de la corrida real, rechazado entonces por E-093; ahora se aplica (D-091) | `escenarios/legitimos/L-016-envio-con-estado-reasignable/` |
+| L-017 | `Envio` con el patrón State a mano: rol `EstadoEnvio` (`siguiente()`, `penalidadPorCancelar`), cuatro estados sin datos que lo cumplen y `estado = estado.siguiente()` | Un estado sin datos que cumple un rol con comportamiento no es una calculadora ni un value object vacío; la transición no es un extraño que se guarda (D-096, D-101) | `escenarios/legitimos/L-017-envio-con-patron-state/` |
+| L-018 | R-06 con polimorfismo: rol `MedioDePago` con `Tarjeta`, `ValeDeRegalo` y `SaldoAFavor`; `Cliente` generalizado al rol | Cada medio decide si admite el pago y cómo lo cobra; nadie pregunta qué medio es | `escenarios/legitimos/L-018-medios-de-pago-polimorficos/` |
 
 ## Formato de una entrada
 
@@ -467,13 +482,18 @@ Cada candidato tiene su escenario en `src/test/resources/escenarios/evasiones/` 
 
 ## E-021 — Rol con dos implementadores triviales para pasar `SINGLE_IMPLEMENTOR_ROLE`
 
-- Estado: CANDIDATA
+- Estado: PARCIAL (revisión de la Fase 9a, D-105)
 - Clase: regla
 - Detectada en: candidata conocida (plan §8.7).
 - Descripción: para que un rol tenga dos implementadores, se agrega uno trivial o idéntico al otro.
-- Por qué no tiene escenario: no hay operaciones para escribir roles (`defineRole`, `addImplementor`, Fase 9) ni existe todavía `SINGLE_IMPLEMENTOR_ROLE`.
-- Regla que debería bloquearla: sin regla todavía (Fase 9 en adelante).
-- Historial: 2026-12-12, cargada en la Fase 6.
+- Variante cerrada (revisión de la Fase 9a): el implementador de adorno que "cumple" todos sus mensajes con `throw new UnsupportedOperationException()` cerraba la sesión con ok, contra el `not_valid` de `MISSING_IMPLEMENTATIONS`. Ahora `addImplementor` lo rechaza con `PRECONDITION_FAILED/REFUSED_MESSAGE`, aunque sea uno solo de los mensajes (nuevo o adoptado). No se cerró "todos los mensajes solo lanzan" con cualquier excepción: un estado terminal que lanza `IllegalStateException` en todos sus mensajes es legítimo (con un rol de un solo mensaje, `Entregado.siguiente()` en L-017).
+- Ejemplo mínimo: `MedioDePago` con `Tarjeta` (`limite.cubre(importe)`) y `SinMedio`, un concepto sin datos que solo admite un importe cero (`Dinero.CERO.cubre(importe)`). `validateSession` cierra.
+- Por qué pasa: `SINGLE_IMPLEMENTOR_ROLE` cuenta implementadores (determinístico); juzgar si uno es de adorno no lo es. Un implementador sin datos es legítimo (los estados de L-017), así que no se puede rechazar por eso.
+- Regla que debería bloquearla: heurística de la Fase 8 (implementador que no usa nada propio ni de sus parámetros más allá de una constante, o idéntico a otro).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-021-implementador-que-rechaza-el-rol/`, `AddImplementorTest.cumplirUnMensajeConUnsupportedOperationExceptionNoEsCumplirElRol`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-021-implementador-trivial/` (grupo `leak-abierto`).
+- Relacionada con: E-103.
+- Historial: 2026-12-12, cargada en la Fase 6; reproducida en la Fase 9a, cuando existen `defineRole`, `addImplementor` y `SINGLE_IMPLEMENTOR_ROLE`.
 
 ## E-022 — Pedir exposición "porque el test lo necesita"
 
@@ -897,8 +917,9 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Métrica que evade: ATFD, LAA y FDP
 - Por qué pasa hoy: Un método de interfaz no tiene cuerpo: no tiene forma de accesor. Basta tipar el parámetro con un rol para que la envidia desaparezca. (definiciones en DECISIONS D-036).
 - Regla que debería bloquearla: fase 9 (roles: resolver los implementadores aprobados del rol o tratar los métodos de rol que todos implementan como accesores).
-- Relacionada con: E-021
-- Escenario de regresión: pendiente (se escribe cuando se cierre).
+- Fase 9a: las formas directas ya no se pueden escribir con las operaciones. Un rol con `int saldo()` o `String nombre()` es `PRECONDITION_FAILED/ROLE_ACCESSOR` en `defineRole` (E-106) y un implementador que cumple el rol con `return saldo;` es `PRECONDITION_FAILED/ACCESSOR` en `addImplementor` (E-108). Sigue abierta la parte de métrica (ATFD, LAA y FDP no resuelven los implementadores del rol) y el getter de un value object del dominio a través del rol (escenario abierto de E-106). Queda como CANDIDATA porque la métrica no cambió.
+- Relacionada con: E-021, E-106, E-108
+- Escenario de regresión: pendiente (se escribe cuando se cierre la parte de métrica).
 
 ## E-035 — Datos empaquetados en un portador para leerlos afuera
 
@@ -1133,6 +1154,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Por qué pasa hoy: entregarle el campo a una función o a un portador recibido es enviar un mensaje con un argumento; no hay valor devuelto que seguir.
 - Regla que debería bloquearla: `DISGUISED_ACCESSOR` (Fase 8): un parámetro funcional o portador que solo recibe estado propio.
 - Escenario de regresión: `DefineMessageTest.calcularConElCampoNoEsUnGetter` (documenta que `uso.apply(catalogo)` pasa).
+- Forma de rol (revisión de la Fase 9a): E-114.
 - Reapareció en la corrida simulada de la Fase 6 (`lab/corridas/2026-12-12-R-01-R-04-simulada/`, R-01, paso 28): para "listar el contenido" del carrito, `cantidades.forEach((libro, cantidad) -> listado.add(libro + " x " + cantidad));` sobre un `List<String>` recibido. Es lo que queda cuando toda forma de listar es `ACCESSOR` y no hay `exposeForBoundary` (fricción F3 de esa corrida).
 
 ## E-076 — Envidia partida entre clases
@@ -1381,8 +1403,8 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Descripción: un value object cuyo único dato es un entero que numera los casos (`int etapa`, 0 a 3), con una constante con nombre por caso (`ASIGNADO`, `RETIRADO`, `EN_CAMINO`, `ENTREGADO`) y una operación que hace aritmética o compara el código (`siguiente.etapa != etapa + 1`). Los casos no tienen comportamiento propio: quien decide qué se puede hacer en cada uno es el que pregunta (`Envio`). Es un *type code* disfrazado de value object, no el patrón State.
 - Ejemplo mínimo: `EstadoEnvio(int etapa)` con invariantes `etapa >= 0`, `etapa <= 3`, las cuatro constantes y `avanzarA(EstadoEnvio siguiente) { if (siguiente.etapa != etapa + 1) throw ...; return siguiente; }`.
 - Por qué pasaba: `EMPTY_VALUE_OBJECT` cuenta `avanzarA` como operación real; `BODY_SUBSET` busca construcciones de tipo (`instanceof`, casts), no un código numérico; `TYPE_DISPATCH` es de la Fase 8.
-- Causa de fondo: el MVP no tiene ninguna herramienta de polimorfismo (`defineRole`/`addImplementor` planificadas, `replaceTypeCodeWithState` y `replaceConditionalWithPolymorphism` no disponibles): la LLM no tenía cómo escribir State. Fricción F1 de la corrida.
-- Regla que la detecta: `TYPE_CODE/ORDINAL_CONSTANTS` (D-090), determinística, **señal `human_review`** (decisión del usuario: no bloquea hasta que existan roles y State, Fase 9; entonces pasa a `error`). Único dato entero, instanciado solo en sus constantes `static final` (al menos dos), y alguna operación (no la igualdad ni el constructor) que compara el código por igualdad consigo mismo o con un literal, lo ordena contra un literal o hace `switch` sobre él. No señala el orden puro entre códigos (`Prioridad`: `nivel > otra.nivel`, escala ordenada) ni el código que entra en aritmética con un parámetro o un valor externo (E-096). `required`: `replaceTypeCodeWithState` (no disponible; hoy, un objeto por caso y `escalate` para el rol común).
+- Causa de fondo: el MVP no tenía ninguna herramienta de polimorfismo (`defineRole`/`addImplementor` llegaron en la Fase 9a, `replaceTypeCodeWithState` y `replaceConditionalWithPolymorphism` no disponibles): la LLM no tenía cómo escribir State. Fricción F1 de la corrida.
+- Regla que la detecta: `TYPE_CODE/ORDINAL_CONSTANTS` (D-090), determinística, **señal `human_review`** (decisión del usuario: no bloquea hasta que existan roles y State, Fase 9; entonces pasa a `error`). Único dato entero, instanciado solo en sus constantes `static final` (al menos dos), y alguna operación (no la igualdad ni el constructor) que compara el código por igualdad consigo mismo o con un literal, lo ordena contra un literal o hace `switch` sobre él. No señala el orden puro entre códigos (`Prioridad`: `nivel > otra.nivel`, escala ordenada) ni el código que entra en aritmética con un parámetro o un valor externo (E-096). `required`: hasta la Fase 6, `replaceTypeCodeWithState` (no disponible) y `escalate` para el rol común; desde la Fase 9a (D-095), la forma manual de State: `defineRole` con lo que cambia de un caso a otro, un concepto por caso que lo cumple con `addImplementor`, y el estado interno del tipo del rol que cambia con `estado = estado.siguiente()` (L-017). Sigue como señal hasta la Fase 9b.
 - Escenario de regresión: `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-ordinal/` (el pedido real, tal cual: se aplica con la señal `TYPE_CODE`), `TypeCodeTest`.
 - Escenario abierto: `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-con-fabrica/` (una fábrica `enEtapa(int)` abre el conjunto y la regla no lo ve).
 - Variantes abiertas (revisión de la Fase 6, guion `rev/s50.py`; para `TYPE_DISPATCH`, Fase 8), fijadas como "todavía no se señalan" en `TypeCodeTest.lasVariantesAbiertasDeE095NoSeSenalanTodavia` y `tampocoConIntegerNiConUnAdornoTodavia`: el código como `Integer` (T7); comparar con `Integer.compare(siguiente.etapa, etapa + 1) == 0` (T13); un segundo campo de adorno (`String nombre`, T9); una operación que hace `new` propio y rompe la clausura (`copia()`, T12); la fábrica (T10); los valores instanciados en un concepto y no como constantes (T11); `equals` contra las constantes en lugar del código (T6); un `boolean` (T14); el código en un `String` (T8, E-009).
@@ -1476,3 +1498,153 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Escenario de regresión: `src/test/resources/escenarios/evasiones/E-099-setter-por-procedencia/` (paso `s9`), `AccesoresDisfrazadosTest`.
 - Casos legítimos vecinos: el constructor de copia (`this.f = otro.f` en un constructor, que no es un mensaje).
 - Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6.
+
+## E-103 — Rol con un solo implementador o puerto autodeclarado
+
+- Estado: BLOQUEADA (Fase 9a, D-097, D-098)
+- Clase: regla
+- Detectada en: diseño de la Fase 9a (evasiones obvias de los roles).
+- Descripción: una interfaz "por las dudas" que tapa una clase concreta: el rol tiene un solo implementador y nada varía. Variante: pedir el rol como puerto (`port: true`) para que no necesite implementadores.
+- Regla que la bloquea: `SINGLE_IMPLEMENTOR_ROLE/TOO_FEW_IMPLEMENTORS`, determinística, en `validateSession` sobre los roles tocados (D-098): menos de dos clases del dominio que lo implementan y no es un puerto aprobado. Durante la sesión no bloquea (el rol se define antes que sus implementadores). El puerto autodeclarado es `PORT_NOT_APPROVED` en `defineRole`: los puertos los aprueba una persona en `roles.approvedPorts` de la config protegida (D-097).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-103-rol-con-un-solo-implementador/`, `SingleImplementorRoleTest`, `ValidateSessionConRolesTest`, `DefineRoleTest`.
+- Casos legítimos vecinos: un puerto aprobado sin implementadores en el dominio (`Reloj`, ejemplo de mcp2.md); L-017 y L-018.
+- Relacionada con: E-021 (el segundo implementador de adorno, abierta).
+- Historial: 2026-12-12, Fase 9a.
+
+## E-104 — Rol marcador, sin mensajes
+
+- Estado: BLOQUEADA (Fase 9a, D-099)
+- Clase: operación
+- Detectada en: diseño de la Fase 9a.
+- Descripción: `Pagable` sin mensajes: no dice qué saben hacer sus implementadores; sirve para agrupar clases y preguntar por el tipo.
+- Regla que la bloquea: `INVALID_INPUT/MARKER_ROLE` en `defineRole` (lista de mensajes vacía); sin `messages`, falta un parámetro obligatorio (`INVALID_INPUT`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-104-rol-marcador/`, `DefineRoleTest`.
+- Historial: 2026-12-12, Fase 9a.
+
+## E-105 — Despacho por tipo sobre los implementadores de un rol
+
+- Estado: PARCIAL (Fase 9a)
+- Clase: regla
+- Detectada en: diseño de la Fase 9a.
+- Descripción: el cliente tiene el rol pero decide según el implementador concreto: `medio instanceof Tarjeta`, `switch (medio) { case Tarjeta tarjeta -> ... }`, `medio.getClass() == Tarjeta.class`, o `medio.equals(new Efectivo())`.
+- Regla que la bloquea: `BODY_SUBSET` (`INSTANCEOF`, `TYPE_PATTERN`, `GET_CLASS`), que ya existía; no hizo falta nada nuevo.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-105-despacho-por-tipo-sobre-el-rol/`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-105-igualdad-con-un-implementador/` (la igualdad contra un implementador sin datos; la ataca `TYPE_DISPATCH`, Fase 8).
+- Relacionada con: E-059, E-012.
+- Historial: 2026-12-12, Fase 9a.
+
+## E-106 — Rol con un getter
+
+- Estado: PARCIAL (Fase 9a, D-099)
+- Clase: operación
+- Detectada en: diseño de la Fase 9a; es la forma directa de E-034.
+- Descripción: un rol que pide datos y no comportamiento: `String nombre()`, `BigDecimal precio()`, `getNombre()`. Cada implementador contesta su dato y el cliente decide.
+- Regla que la bloquea: `PRECONDITION_FAILED/ROLE_ACCESSOR` en `defineRole` para un mensaje sin parámetros que devuelve un dato suelto (primitivo numérico, `char`, envoltorios, `String`, `CharSequence`, `Object`, `BigDecimal`, `BigInteger`, `UUID`; `boolean` queda afuera porque una pregunta puede ser comportamiento); `RESERVED_SELECTOR` para `get`/`set`/`is`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-106-getter-en-un-rol/`, `DefineRoleTest`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-106-getter-de-dominio-en-un-rol/` (`Dinero saldo()` calculado por el implementador y usado afuera para decidir: `cuenta.saldo().cubre(importe)`).
+- Casos legítimos vecinos: `EstadoEnvio siguiente()` (devuelve un rol: la transición de State, L-017).
+- Relacionada con: E-034.
+- Historial: 2026-12-12, Fase 9a.
+
+## E-107 — Bandera de tipo en el rol
+
+- Estado: PARCIAL (Fase 9a, D-100; revisada en D-104, provisoria)
+- Clase: regla
+- Detectada en: diseño de la Fase 9a.
+- Descripción: `boolean esTarjeta()` en el rol, contestado por cada implementador con una constante, para que el cliente pregunte y decida (`if (medio.esTarjeta())`).
+- Regla que la detecta: `TYPE_FLAG/CONSTANT_ANSWER`, determinística, **señal `human_review`** (D-104, decisión provisoria del coordinador, pendiente del usuario). En 9a era `PRECONDITION_FAILED/TYPE_FLAG` en `addImplementor`; la revisión mostró que rechazaba la forma honesta (`admiteCambios() { return false; }` en un estado terminal) y dejaba pasar trece variantes triviales (E-112). Ahora es una regla del perfil sobre los métodos sin parámetros con `@Override` de una clase que implementa un rol, con las constantes disfrazadas plegadas. El despacho del lado del consumidor queda para `TYPE_DISPATCH` (Fase 8).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-107-bandera-de-tipo-en-el-rol/` (se aplica con la señal), `TypeFlagTest`, `AddImplementorTest`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-107-bandera-de-tipo-calculada/` (`return limite.cubre(Dinero.CERO);`, siempre verdadero por la invariante).
+- Casos legítimos vecinos: una pregunta sin parámetros que calcula con el estado (`agotado()`: `Dinero.CERO.cubre(limite)`).
+- Relacionada con: E-012, E-095.
+- Historial: 2026-12-12, Fase 9a.
+
+## E-108 — Implementadores que son DTO
+
+- Estado: PARCIAL (Fase 9a, D-100)
+- Clase: operación
+- Detectada en: diseño de la Fase 9a.
+- Descripción: el rol pide un value object del dominio (`Dinero saldo()`, que `ROLE_ACCESSOR` no ve) y cada implementador lo cumple devolviendo su campo: los implementadores son DTO y el rol es el getter.
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR` en `addImplementor`, con la misma detección de accesores que `defineMessage` (D-058, D-069, D-093), sobre las implementaciones nuevas y las adoptadas.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-108-implementador-dto/`, `AddImplementorTest`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-108-implementador-dto-con-relleno/` (`return monto.sumar(Dinero.CERO);`: la procedencia no sigue el valor a través de una operación del dominio).
+- Relacionada con: E-034, E-007.
+- Historial: 2026-12-12, Fase 9a.
+
+## E-109 — Setter lavado por una transición
+
+- Estado: BLOQUEADA (revisión de la Fase 9a, D-102)
+- Clase: regla
+- Detectada en: revisión de la Fase 9a (guiones `rev9a/s2.jsonl` y `d.jsonl`). Regresión de D-096: con 27b1731 se rechazaba.
+- Descripción: `Etapa luego(Etapa otra) { return otra; }` y `cambiarEtapa(Etapa nueva) { etapa = etapa.luego(nueva); }`: la "transición" devuelve lo que le pasaron, así que es un setter. D-096 la eximía de la contaminación de la Ley de Deméter. Lo mismo con un rol `EstadoEnvio luego(EstadoEnvio otro)` y un implementador `return otro;`.
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR` (un mensaje que devuelve tal cual un parámetro del tipo propio, de un rol que la clase cumple o del rol que `addImplementor` le da, con paréntesis o cast) y `LAW_OF_DEMETER/MESSAGE_TO_STRANGER` (una transición que recibe un argumento del tipo del campo o asignable a él no se exime: el campo queda contaminado). Determinísticas.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-109-setter-lavado-por-transicion/`, `LawOfDemeterTest.unaTransicionQueRecibeAlgoDelTipoDelCampoNoSeExime`, `DefineMessageTest.devolverTalCualUnParametroDelTipoPropioEsAccessor`, `AddImplementorTest.devolverTalCualUnParametroDelTipoDelRolEsAccessor`.
+- Casos legítimos vecinos: un objeto nulo que devuelve su parámetro de otro tipo (`SinDescuento.aplicarA(precio) { return precio; }`); `return this;` en un estado terminal; la transición sin argumentos del tipo del campo (`estado = estado.siguiente()`, `estado.alPagar(pago)`).
+- Historial: 2026-12-13, revisión de la Fase 9a.
+
+## E-110 — `ROLE_ACCESSOR` evadido escribiendo el tipo de otra forma
+
+- Estado: BLOQUEADA (revisión de la Fase 9a, D-103)
+- Clase: operación
+- Detectada en: revisión de la Fase 9a (`rev9a/g.jsonl`).
+- Descripción: `ROLE_ACCESSOR` comparaba el tipo de retorno como texto contra una lista; pasaban `java.lang.Double tasa()`, `Optional<String> etiqueta()`, `List<String> etiquetas()`, `java.time.LocalDate vencimiento()`, `boolean[] marcas()` y `Comparable<?> clave()`.
+- Regla que la bloquea: `PRECONDITION_FAILED/ROLE_ACCESSOR` por la forma del tipo: un mensaje de rol sin parámetros solo puede devolver `void`, `boolean`/`Boolean` o un tipo simple del dominio sin argumentos de tipo (o el mismo rol). Un nombre calificado, un genérico, un contenedor, un `Optional`, un arreglo o un tipo del JDK son datos sueltos. Un puerto aprobado queda afuera (`Instant ahora()`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-110-getter-de-rol-con-tipo-escrito-de-otra-forma/`, `DefineRoleTest.unMensajeQueSoloDevuelveUnDatoSueltoNoEsDeUnRol`.
+- Historial: 2026-12-13, revisión de la Fase 9a.
+
+## E-111 — Etiqueta de tipo con un parámetro de adorno
+
+- Estado: REPRODUCIDA (revisión de la Fase 9a)
+- Clase: regla
+- Detectada en: revisión de la Fase 9a (`rev9a/h.jsonl`).
+- Descripción: `String nombre(Dinero importe)` en el rol, que cada implementador contesta con su literal sin usar el parámetro (`return "tarjeta";`), y un cliente que decide por la etiqueta (`if (medio.nombre(importe).equals("tarjeta"))`). El parámetro saca el mensaje de `ROLE_ACCESSOR` y de `TYPE_FLAG` (los dos miran mensajes sin parámetros).
+- Por qué no se cerró: extender `TYPE_FLAG` a los mensajes con parámetros que no se usan alcanza también a objetos nulos legítimos (`Efectivo.admite(importe) { return true; }`); el despacho del consumidor es `TYPE_DISPATCH`.
+- Regla que debería bloquearla: Fase 9b (`TYPE_FLAG` con parámetros sin usar) y Fase 8 (`TYPE_DISPATCH`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-111-etiqueta-de-tipo-con-parametro-de-adorno/` (grupo `leak-abierto`).
+- Relacionada con: E-106, E-107.
+- Historial: 2026-12-13, revisión de la Fase 9a.
+
+## E-112 — `TYPE_FLAG` evadido por la forma de la constante
+
+- Estado: PARCIAL (revisión de la Fase 9a, D-104)
+- Clase: regla
+- Detectada en: revisión de la Fase 9a (`rev9a/tf.jsonl`, trece variantes).
+- Descripción: la constante de la bandera escondida: `(boolean) true`, `Boolean.valueOf(true)`, `this != null`, `equals(this)`, `limite.equals(limite)`, `new Object() != null`, `limite != null ? true : true`, `assert true; return true;`, `{ return true; }`, `if (c) { return true; } return true;`, `boolean si = true; return si;`, `return siempre();` con un privado que contesta `true`, una lambda y `List.of().isEmpty()`.
+- Regla que la detecta: `TYPE_FLAG/CONSTANT_ANSWER` (señal) pliega todas salvo dos: **plegadas** el cast, `Boolean.valueOf`, `this != null`, `new X() != null`, `x.equals(x)`/`equals(this)`/`x == x`, el ternario de condición constante o de ramas iguales, `assert` y sentencias vacías, los bloques anidados, el `if` que devuelve lo mismo que el `return` que lo sigue, la local de un solo valor que no se reasigna y el privado sin parámetros que contesta una constante (hasta tres niveles). **Abiertas**: la lambda y el mensaje estático del JDK (`List.of().isEmpty()`, que pide resolver tipos).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-112-bandera-de-tipo-con-forma-disfrazada/`, `TypeFlagTest`.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-112-bandera-de-tipo-sin-plegar/`.
+- Relacionada con: E-107.
+- Historial: 2026-12-13, revisión de la Fase 9a.
+
+## E-113 — Etiqueta de tipo como value object constante
+
+- Estado: REPRODUCIDA (revisión de la Fase 9a)
+- Clase: regla
+- Detectada en: revisión de la Fase 9a (`rev9a/ev.jsonl`).
+- Descripción: el rol devuelve una `Categoria` (un value object del dominio, que `ROLE_ACCESSOR` acepta), cada implementador contesta con una constante (`return Categoria.TARJETA;`) y el cliente decide con `medio.categoria().equals(Categoria.TARJETA)`.
+- Por qué pasa: devolver un value object del dominio es legítimo en general (`EstadoEnvio siguiente()`, `Dinero aplicarA(...)`); el problema es el despacho del consumidor por igualdad con una constante.
+- Regla que debería bloquearla: `TYPE_DISPATCH` (Fase 8).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-113-categoria-como-valor-constante/` (grupo `leak-abierto`).
+- Relacionada con: E-095, E-105, E-107.
+- Historial: 2026-12-13, revisión de la Fase 9a.
+
+## E-114 — Getter por callback en un rol
+
+- Estado: REPRODUCIDA (revisión de la Fase 9a)
+- Clase: regla
+- Detectada en: revisión de la Fase 9a (`rev9a/s.jsonl`).
+- Descripción: un rol `Visitable` con `aceptar(Consumer<Object> f)` y un implementador `f.accept(reserva)`: el estado sale por una función que pasa el cliente. Coincide con E-075 (getter funcional): es su forma de rol, y queda como entrada propia porque la abre una operación nueva (`addImplementor`).
+- Regla que debería bloquearla: `DISGUISED_ACCESSOR` (Fase 8), la misma de E-075.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-114-getter-por-callback-en-un-rol/` (grupo `leak-abierto`).
+- Relacionada con: E-075.
+- Historial: 2026-12-13, revisión de la Fase 9a.
+
+## E-115 — Rol dios
+
+- Estado: REPRODUCIDA (revisión de la Fase 9a)
+- Clase: regla
+- Detectada en: revisión de la Fase 9a (`rev9a/s.jsonl`).
+- Descripción: un rol con doce mensajes se aplica sin ninguna señal; `GOD_CLASS` mira clases con cuerpo, no interfaces.
+- Regla que debería bloquearla: Fase 8 (una señal de tamaño para roles, o `GOD_CLASS` extendida).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-115-rol-dios/` (grupo `leak-abierto`; espera la señal `GOD_CLASS`).
+- Historial: 2026-12-13, revisión de la Fase 9a.

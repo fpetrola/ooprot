@@ -1,0 +1,4 @@
+{"status": "applied"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "RESERVED_SELECTOR"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}

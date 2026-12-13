@@ -17,6 +17,7 @@ import com.github.fpetrola.ooprot.outcome.Outcome;
 import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.rules.RuleVerdict;
 import com.github.fpetrola.ooprot.rules.session.IncompleteConcept;
+import com.github.fpetrola.ooprot.rules.session.SingleImplementorRole;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
@@ -28,6 +29,9 @@ import com.github.fpetrola.ooprot.workspace.Workspace;
  * abierta; si no, {@code ok} con {@code touched}, {@code session: "closed"} y las señales que no bloquean. El
  * código ya compiló al escribirse: un símbolo que el analizador no resuelve es {@code UNRESOLVED_TYPE/ANALYZER_LIMIT}
  * (D-042). El cierre queda en la bitácora; de ahí lo toma la sesión, también al reiniciar.
+ *
+ * <p>Desde la Fase 9 evalúa también {@code SINGLE_IMPLEMENTOR_ROLE} sobre los roles tocados: un rol con menos de dos
+ * implementadores en el dominio que no es un puerto aprobado ({@code roles.approvedPorts}) no deja cerrar la sesión.
  *
  * <p>Si la sesión es desconocida (una línea ilegible en la bitácora, D-085), evalúa todo el dominio; el cierre
  * lleva {@code scope: "domain"} y es el punto de corte desde el que la sesión vuelve a conocerse.
@@ -41,8 +45,9 @@ public final class ValidateSession extends JournaledOperation {
 
     public ValidateSession(RuleSet rules) {
         super(NAME, "Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin comportamiento"
-                + " (PRECONDITION_FAILED/INCOMPLETE_CONCEPT) o clases que no cumplen las reglas; responde ok con touched"
-                + " y session: closed.", ParameterSpec.none(), Clock.systemUTC());
+                + " (PRECONDITION_FAILED/INCOMPLETE_CONCEPT), roles con menos de 2 implementadores que no son puertos"
+                + " aprobados (SINGLE_IMPLEMENTOR_ROLE) o clases que no cumplen las reglas; responde ok con touched y"
+                + " session: closed.", ParameterSpec.none(), Clock.systemUTC());
         this.rules = rules;
     }
 
@@ -54,7 +59,9 @@ public final class ValidateSession extends JournaledOperation {
         List<String> touched = wholeDomain ? everything(snapshot, session) : session.touched();
         RuleVerdict verdict = RuleVerdict.combining(snapshot.inspectQualified(touched, sessionRules::evaluate).values())
                 .plus(RuleVerdict.combining(snapshot.inspectQualified(touched, rules::evaluate).values()))
-                .plus(snapshot.inspectModel(rules::evaluateModel).aboutAny(touched));
+                .plus(snapshot.inspectModel(rules::evaluateModel).aboutAny(touched))
+                .plus(snapshot.inspectModel(new RuleSet(List.of(), List.of(),
+                        List.of(new SingleImplementorRole(snapshot.approvedPorts())))::evaluateModel).aboutAny(touched));
         verdict.enforceAfterCompiling();
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("touched", touched);

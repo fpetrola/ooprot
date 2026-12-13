@@ -107,6 +107,28 @@ class AntiFragmentationTest {
     }
 
     /**
+     * Revisión de la Fase 9a: un campo que solo se usa en una referencia a método ({@code medio::recargo}) es estado
+     * usado; el concepto no es una calculadora.
+     */
+    @Test
+    void unCampoUsadoEnUnaReferenciaAMetodoEsEstado() {
+        assertThat(violacionesDe("Cobrador", """
+                /** Cobra con su medio. */
+                public class Cobrador {
+                    private final Medio medio;
+
+                    public Cobrador(Medio medio) {
+                        this.medio = medio;
+                    }
+
+                    public int cobrar(java.util.List<Integer> montos) {
+                        return montos.stream().mapToInt(medio::recargo).sum();
+                    }
+                }
+                """)).isEmpty();
+    }
+
+    /**
      * Calendario.abre(LocalDate) se rechaza a propósito (D-072): la política de días es estado del concepto
      * ({@code Set<DayOfWeek>}), no una constante escondida en un cálculo sin estado.
      */

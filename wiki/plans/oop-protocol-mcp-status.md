@@ -1,9 +1,9 @@
 # Estado: OOP Protocol MCP
 
 - **Current Phase**: Implementation
-- **Plan Phases**: Fase 6 de 0–11
-- **Last Action**: Revisión de la Fase 6: APPROVED con arrastres. Se aplican antes del commit las decisiones del usuario (estado interno reasignable, TYPE_CODE como señal) y los arrastres menores.
-- **Next Action**: mad-hatter corrige; verificación; commit; luego Fase 9 (adelantada).
+- **Plan Phases**: Fase 9 (adelantada) de 0–11
+- **Last Action**: Revisión de la Fase 9a: NEEDS_REVISION (setter lavado por la transición, ROLE_ACCESSOR por texto, removeMethod con emisor externo). Decisión provisoria: TYPE_FLAG como señal.
+- **Next Action**: mad-hatter corrige; reverificación con los guiones del revisor; commit.
 
 ## Tabla de estado
 
@@ -15,10 +15,10 @@
 | 3 | Motor de reglas y reglas base | ✅ Aprobada y commiteada (a4bdd12) |
 | 4 | Modelado y comportamiento (defineConcept, defineValueObject, defineMessage, addCollaborator) | ✅ Aprobada y commiteada (e40c0cc) |
 | 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ✅ Aprobada y commiteada (557529a) |
-| 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ⚠️ Necesita revisión — setters disfrazados sobre el estado reasignable |
+| 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ✅ Aprobada y commiteada (27b1731) |
 | 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ⬜ Pendiente |
 | 8 | Leaks de forma procedural | ⬜ Pendiente |
-| 9 | Roles y refactorings disponibles | ⬜ Pendiente |
+| 9 | Roles y refactorings disponibles | ⚠️ 9a necesita revisión — corrigiendo (adelantada) |
 | 10 | Aprobaciones y frontera (opcional) | ⬜ Pendiente |
 | 11 | Guardas de config y bitácora (opcional) | ⬜ Pendiente |
 
@@ -35,3 +35,9 @@ Después de la Fase 6 va la Fase 9 (roles, implementadores y refactorings de pol
 
 - **E-093, estado mutable**: los colaboradores `internal` de un concepto pueden no ser `final` y reasignarse desde sus propios mensajes. Los que llegan por constructor siguen `final`; los value objects siguen inmutables.
 - **TYPE_CODE (D-090)**: `human_review` (señal) hasta la Fase 9; pasa a `error` cuando existan los roles y State.
+
+## Fase 9 en dos partes
+
+- **9a** (en curso): `defineRole`, `addImplementor`, `generalizeCollaborator`, `removeMethod`, SINGLE_IMPLEMENTOR_ROLE y el patrón State hecho a mano con roles más el estado interno reasignable (D-091).
+- **9b** (siguiente): `replaceTypeCodeWithState` y `replaceConditionalWithPolymorphism` como refactorings reales; TYPE_CODE pasa a `error` (decisión del usuario).
+- Nota: `wiki/ANALISIS-ALTO-NIVEL-Y-CRUCE-CERCO.md` es un documento de otra sesión del usuario. Entró en el commit 557529a con `git add -A`. Ningún agente debe editarlo; se revirtió una edición de la Fase 6.

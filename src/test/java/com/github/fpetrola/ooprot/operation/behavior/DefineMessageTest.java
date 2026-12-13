@@ -65,6 +65,27 @@ class DefineMessageTest {
     }
 
     /** Criterio de la Fase 4: no hay forma de generar un getter o un setter con defineMessage. */
+    /**
+     * E-109: un mensaje que devuelve tal cual un parámetro del tipo propio es un setter lavado: quien lo usa como
+     * "transición" ({@code carrito = carrito.luego(otro)}) guarda lo que le pasaron.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"return carrito;", "return (carrito);", "return (Carrito) carrito;"})
+    void devolverTalCualUnParametroDelTipoPropioEsAccessor(String cuerpo) {
+        Respuesta respuesta = mensaje("Carrito", "luego", List.of("Carrito"), "Carrito", cuerpo);
+
+        assertThat(respuesta.campos()).as(cuerpo).containsEntry("status", "rejected");
+        assertThat(respuesta.lista("violations").getFirst()).as(cuerpo).containsEntry("subcode", "ACCESSOR");
+    }
+
+    /** Devolver un parámetro de otro tipo no es un setter: un objeto nulo o un descuento sin efecto lo hacen. */
+    @Test
+    void devolverUnParametroDeOtroTipoNoEsAccessor() {
+        Respuesta respuesta = mensaje("Carrito", "conDescuento", List.of("Dinero"), "Dinero", "return dinero;");
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "applied");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "darCatalogo|Catalogo||return catalogo;",

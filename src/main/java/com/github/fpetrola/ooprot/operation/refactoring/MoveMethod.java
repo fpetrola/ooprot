@@ -13,8 +13,8 @@ public final class MoveMethod extends UnavailableOperation {
                         .withRequiredText("sourceClass", "Clase que hoy tiene el método (nombre simple).")
                         .withRequiredText("method", "Selector del método, o selector/aridad si está sobrecargado.")
                         .withRequiredText("targetClass", "Clase dueña de los datos (nombre simple)."),
-                "defineMessage en la clase destino con el cuerpo adaptado a sus propios datos. Quitar el original o"
-                        + " redirigir a sus emisores requiere escalate (removeMethod (planificada)).",
+                "defineMessage en la clase destino con el cuerpo adaptado a sus propios datos; cuando el original ya no"
+                        + " tiene emisores, removeMethod lo quita. Redirigir a sus emisores requiere escalate.",
                 List.of(ArgumentCheck.classNames("sourceClass", "targetClass"), ArgumentCheck.selectors("method")));
     }
 }

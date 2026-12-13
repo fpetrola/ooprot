@@ -62,8 +62,28 @@ class TextosConOperacionesRegistradasTest {
 
     @Test
     void hayOperacionesPlanificadasQueVigilar() {
-        assertThat(planificadas).contains("removeMethod", "defineRole", "addImplementor", "generalizeCollaborator",
-                "exposeForBoundary");
+        assertThat(planificadas).contains("exposeForBoundary", "requestApproval")
+                .doesNotContain("removeMethod", "defineRole", "addImplementor", "generalizeCollaborator");
+    }
+
+    /** Fase 9: una operación que ya está registrada no se sigue anunciando como planificada. */
+    @Test
+    void ningunTextoMarcaComoPlanificadaUnaOperacionRegistrada() throws IOException {
+        List<String> marcadas = new ArrayList<>();
+        for (Path fuente : fuentes()) {
+            CompilationUnit unidad = parser.parse(fuente).getResult().orElseThrow();
+            Stream.concat(unidad.findAll(Expression.class).stream().filter(TextosConOperacionesRegistradasTest::esTextoEntero)
+                            .map(TextosConOperacionesRegistradasTest::texto),
+                    unidad.findAll(TextBlockLiteralExpr.class).stream().map(TextBlockLiteralExpr::asString))
+                    .forEach(texto -> registradas.forEach(operacion -> {
+                        if (Pattern.compile("\\b" + operacion + MARCA.replace("(", "\\(").replace(")", "\\)"))
+                                .matcher(texto).find()) {
+                            marcadas.add(fuente.getFileName() + ": " + operacion);
+                        }
+                    }));
+        }
+
+        assertThat(marcadas).isEmpty();
     }
 
     @Test

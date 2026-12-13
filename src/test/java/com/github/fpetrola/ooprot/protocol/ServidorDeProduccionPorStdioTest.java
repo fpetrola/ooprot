@@ -85,8 +85,10 @@ class ServidorDeProduccionPorStdioTest {
             assertThat(guia).contains("describeModel", "defineConcept", "defineValueObject", "defineMessage",
                     "addCollaborator", "validateSession", "escalate", "required", "not_valid", "NOT_AVAILABLE_IN_PHASE",
                     "signals", "session", "pending");
-            assertThat(guia).doesNotContain("removeMethod", "defineRole", "addImplementor", "generalizeCollaborator",
-                    "exposeForBoundary");
+            // Fase 9a: la guía enseña el polimorfismo y el patrón State con las operaciones de roles.
+            assertThat(guia).contains("defineRole", "addImplementor", "generalizeCollaborator", "removeMethod",
+                    "estado = estado.siguiente()", "SINGLE_IMPLEMENTOR_ROLE");
+            assertThat(guia).doesNotContain("exposeForBoundary");
         });
     }
 
@@ -103,7 +105,8 @@ class ServidorDeProduccionPorStdioTest {
                 assertThat(herramienta.path("description").asString()).isNotBlank();
             });
             assertThat(nombres).containsExactlyInAnyOrder("describeModel", "readSource", "smells", "defineConcept",
-                    "defineValueObject", "addCollaborator", "defineMessage", "moveMethod", "extractClass",
+                    "defineValueObject", "addCollaborator", "defineMessage", "defineRole", "addImplementor",
+                    "generalizeCollaborator", "removeMethod", "moveMethod", "extractClass",
                     "replaceConditionalWithPolymorphism", "replacePrimitiveWithObject", "replaceTypeCodeWithState",
                     "validateSession", "escalate");
         });

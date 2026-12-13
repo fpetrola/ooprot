@@ -44,6 +44,11 @@ public final class ParameterSpec {
         return with(new Parameter(name, description, false, new FlagShape()));
     }
 
+    /** Un entero mayor o igual que cero, opcional (Fase 9). */
+    public ParameterSpec withOptionalCount(String name, String description) {
+        return with(new Parameter(name, description, false, new CountShape()));
+    }
+
     public ParameterSpec withRequiredTextList(String name, String description) {
         return with(new Parameter(name, description, true, new ListShape(new TextShape())));
     }
@@ -191,6 +196,24 @@ public final class ParameterSpec {
         public void check(String path, Object value, String description, List<Rejection> violations) {
             if (!(value instanceof Boolean)) {
                 violations.add(wrongType(path, "true o false", description));
+            }
+        }
+    }
+
+    /** Un entero JSON mayor o igual que cero ({@code 2}; no {@code 2.5}, {@code -1} ni {@code "2"}). */
+    private static final class CountShape implements Shape {
+
+        @Override
+        public Map<String, Object> schema() {
+            return Map.of("type", "integer", "minimum", 0);
+        }
+
+        @Override
+        public void check(String path, Object value, String description, List<Rejection> violations) {
+            boolean integral = value instanceof Integer || value instanceof Long || value instanceof Short
+                    || value instanceof java.math.BigInteger;
+            if (!integral || ((Number) value).longValue() < 0 || ((Number) value).longValue() > Integer.MAX_VALUE) {
+                violations.add(wrongType(path, "un entero mayor o igual que 0", description));
             }
         }
     }

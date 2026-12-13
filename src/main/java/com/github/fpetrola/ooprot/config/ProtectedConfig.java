@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import com.github.javaparser.ParserConfiguration;
@@ -16,7 +18,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * La configuración del perfil, en {@code .oop-protocol/config.json} del proyecto gobernado. El
  * servidor solo la lee; la edita un humano. Si falta, rige el perfil por defecto. Tiene el paquete de
- * dominio, el directorio de fuentes, el nivel de lenguaje y (Fase 3) la sección {@code rules}.
+ * dominio, el directorio de fuentes, el nivel de lenguaje, (Fase 3) la sección {@code rules} y (Fase 9) la sección
+ * {@code roles} con los puertos aprobados ({@code roles.approvedPorts}): los roles hacia el exterior que pueden tener
+ * menos de dos implementadores en el dominio. Hasta la Fase 10, un puerto se aprueba editando este archivo a mano.
  */
 public final class ProtectedConfig {
 
@@ -32,8 +36,10 @@ public final class ProtectedConfig {
     private final Path sourceDirectory;
     private final int javaRelease;
     private final RuleSettings ruleSettings;
+    private final List<String> approvedPorts;
 
-    private ProtectedConfig(String domainPackage, Path sourceDirectory, int javaRelease, RuleSettings ruleSettings) {
+    private ProtectedConfig(String domainPackage, Path sourceDirectory, int javaRelease, RuleSettings ruleSettings,
+            List<String> approvedPorts) {
         if (!PACKAGE.matcher(domainPackage).matches()) {
             throw new IllegalArgumentException("config.json: domainPackage no es un paquete Java: '" + domainPackage + "'");
         }
@@ -45,6 +51,7 @@ public final class ProtectedConfig {
         this.sourceDirectory = sourceDirectory.normalize();
         this.javaRelease = javaRelease;
         this.ruleSettings = ruleSettings;
+        this.approvedPorts = List.copyOf(approvedPorts);
     }
 
     /** Lee la configuración del proyecto con raíz dada, o el perfil por defecto si no hay archivo. */
@@ -52,14 +59,42 @@ public final class ProtectedConfig {
         Path file = projectRoot.resolve(CONFIG_FILE);
         if (!Files.exists(file)) {
             return new ProtectedConfig(DEFAULT_DOMAIN_PACKAGE, Path.of(DEFAULT_SOURCE_DIRECTORY), DEFAULT_JAVA_RELEASE,
-                    RuleSettings.defaults());
+                    RuleSettings.defaults(), List.of());
         }
         JsonNode json = parse(file);
         return new ProtectedConfig(
                 text(json, "domainPackage", DEFAULT_DOMAIN_PACKAGE),
                 Path.of(text(json, "sourceDirectory", DEFAULT_SOURCE_DIRECTORY)),
                 javaRelease(json),
-                RuleSettings.from(json.path("rules")));
+                RuleSettings.from(json.path("rules")),
+                approvedPorts(json.path("roles")));
+    }
+
+    /** {@code roles.approvedPorts}: una lista de nombres simples de roles (puede faltar). */
+    private static List<String> approvedPorts(JsonNode roles) {
+        if (roles.isMissingNode()) {
+            return List.of();
+        }
+        if (!roles.isObject()) {
+            throw new IllegalArgumentException("config.json: roles debe ser un objeto: " + roles);
+        }
+        JsonNode ports = roles.path("approvedPorts");
+        if (ports.isMissingNode()) {
+            return List.of();
+        }
+        if (!ports.isArray()) {
+            throw new IllegalArgumentException("config.json: roles.approvedPorts debe ser una lista de nombres de roles: "
+                    + ports);
+        }
+        List<String> names = new ArrayList<>();
+        for (JsonNode port : ports) {
+            if (!port.isString() || port.asString().isBlank()) {
+                throw new IllegalArgumentException("config.json: roles.approvedPorts debe ser una lista de nombres no vacíos: "
+                        + ports);
+            }
+            names.add(port.asString());
+        }
+        return names;
     }
 
     private static String text(JsonNode json, String field, String fallback) {
@@ -113,6 +148,11 @@ public final class ProtectedConfig {
     /** Los léxicos, umbrales y listas blancas de las reglas de diseño (Fase 3). */
     public RuleSettings ruleSettings() {
         return ruleSettings;
+    }
+
+    /** Los roles aprobados como puertos (nombres simples): no necesitan dos implementadores en el dominio. */
+    public List<String> approvedPorts() {
+        return approvedPorts;
     }
 
     private static JsonNode parse(Path file) {

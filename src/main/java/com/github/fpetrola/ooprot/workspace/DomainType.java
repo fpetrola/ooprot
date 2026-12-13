@@ -6,6 +6,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.function.Predicate;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -59,6 +61,47 @@ final class DomainType {
     }
 
     /**
+     * Agrega los lugares de este archivo que le envían {@code selector} a una instancia de la clase (o la usan como
+     * referencia a método), como {@code Tipo:línea}: llamadas cuyo método se resuelve en la clase y, sin resolver
+     * (falla cerrado), las referencias {@code ::selector} con {@code this}, el nombre de la clase o un receptor que no se
+     * puede resolver. Con {@code arity}, solo las llamadas con esa cantidad de argumentos. No cuenta lo que está dentro
+     * del método excluido (la recursión del método que se borra). Fase 9, {@code removeMethod}.
+     */
+    void addSendSitesOf(String receiverQualifiedName, String receiverSimpleName, Selector selector, OptionalInt arity,
+            Predicate<Node> excluded, List<String> sites) {
+        String label = name.map(ClassName::toString).orElse(file.getFileName().toString());
+        unit.findAll(MethodCallExpr.class, call -> call.getNameAsString().equals(selector.toString())
+                        && (arity.isEmpty() || call.getArguments().size() == arity.getAsInt()))
+                .stream()
+                .filter(call -> !excluded.test(call))
+                .filter(call -> resolvedOrRejected(call, () -> call.resolve().declaringType().getQualifiedName())
+                        .equals(receiverQualifiedName))
+                .forEach(call -> sites.add(label + ":" + lineOf(call)));
+        unit.findAll(com.github.javaparser.ast.expr.MethodReferenceExpr.class, reference -> reference.getIdentifier()
+                        .equals(selector.toString()))
+                .stream()
+                .filter(reference -> !excluded.test(reference))
+                .filter(reference -> referencesReceiver(reference, receiverQualifiedName, receiverSimpleName))
+                .forEach(reference -> sites.add(label + ":" + lineOf(reference)));
+    }
+
+    private boolean referencesReceiver(com.github.javaparser.ast.expr.MethodReferenceExpr reference, String qualified,
+            String simple) {
+        com.github.javaparser.ast.expr.Expression scope = reference.getScope();
+        if (scope.isThisExpr() || scope.isSuperExpr()) {
+            return qualifiedName().map(qualified::equals).orElse(true);
+        }
+        if (scope.isTypeExpr()) {
+            return scope.asTypeExpr().getType().asString().replaceAll(".*\\.", "").equals(simple);
+        }
+        try {
+            return scope.calculateResolvedType().describe().equals(qualified);
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /**
      * Agrega las construcciones de la clase en este archivo que no son un {@code new} reescribible
      * ({@code Clase::new}, una subclase anónima, una subclase y su {@code super(...)}), como {@code Tipo:línea}.
      */
@@ -98,7 +141,7 @@ final class DomainType {
                     .withSubcode("LOCAL_CLASS")
                     .withEvidence(Map.of("file", file.toString()))
                     .requiring("Sacar primero los tipos locales del archivo: darles un lugar en el modelo como conceptos,"
-                            + " value objects o roles con nombre (defineConcept, defineValueObject, defineRole (planificada)).")
+                            + " value objects o roles con nombre (defineConcept, defineValueObject, defineRole).")
                     .notValid("editar el archivo por fuera del protocolo"));
         }
         CompilationUnit copy = unit.clone();

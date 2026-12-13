@@ -33,8 +33,13 @@ class CatalogoDeEvasionesTest {
     /** {@code CERRADA}: un falso positivo resuelto (D-091); su regresión es un caso legítimo o un test. */
     private static final Set<String> ESTADOS = Set.of("CANDIDATA", "REPRODUCIDA", "BLOQUEADA", "REABIERTA", "ACEPTADA",
             "PARCIAL", "CERRADA");
+    /**
+     * Reglas que no son del perfil: las del sistema y, desde la Fase 9a, las de los roles que viven en una operación
+     * ({@code PORT_NOT_APPROVED}, precondición de {@code defineRole}) o al cerrar la sesión
+     * ({@code SINGLE_IMPLEMENTOR_ROLE}, en {@code validateSession}).
+     */
     private static final Set<String> REGLAS_DE_SISTEMA = Set.of("INVALID_INPUT", "PRECONDITION_FAILED", "COMPILE_FAILED",
-            "UNRESOLVED_TYPE", "NOT_AVAILABLE_IN_PHASE", "INTERNAL_ERROR");
+            "UNRESOLVED_TYPE", "NOT_AVAILABLE_IN_PHASE", "INTERNAL_ERROR", "PORT_NOT_APPROVED", "SINGLE_IMPLEMENTOR_ROLE");
     private static final Pattern REGLA = Pattern.compile("`([A-Z]{2}[A-Z0-9]*(?:_[A-Z0-9]+)*)(?:/[A-Z_]+)?`");
     private static final Pattern RUTA_DE_ESCENARIO = Pattern.compile("`(?:src/test/resources)?(/?escenarios/[^`]+?)/?`");
     private static final Pattern TEST_JUNIT = Pattern.compile("`?([A-Z]\\w+Test)(?:\\.(\\w+))?`?");

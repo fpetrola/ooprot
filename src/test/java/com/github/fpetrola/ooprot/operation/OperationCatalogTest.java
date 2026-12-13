@@ -59,7 +59,8 @@ class OperationCatalogTest {
 
     /**
      * D-025, Fase 4: el catálogo de producción publica las escrituras de modelado por el pipeline. Fase 5: también
-     * los cinco refactorings no disponibles y las operaciones de control.
+     * los cinco refactorings no disponibles y las operaciones de control. Fase 9: las de polimorfismo y los dos
+     * refactorings disponibles, también por el pipeline.
      */
     @Test
     void elCatalogoDeProduccionPublicaLasOperacionesDeModeladoYComportamiento() {
@@ -72,7 +73,8 @@ class OperationCatalogTest {
 
         assertThat(nombres).containsExactly(DESCRIBE_MODEL, new OperationId("readSource"), new OperationId("smells"),
                 new OperationId("defineConcept"), new OperationId("defineValueObject"), new OperationId("addCollaborator"),
-                new OperationId("defineMessage"), new OperationId("moveMethod"), new OperationId("extractClass"),
+                new OperationId("defineMessage"), new OperationId("defineRole"), new OperationId("addImplementor"),
+                new OperationId("generalizeCollaborator"), new OperationId("removeMethod"), new OperationId("moveMethod"), new OperationId("extractClass"),
                 new OperationId("replaceConditionalWithPolymorphism"), new OperationId("replacePrimitiveWithObject"),
                 new OperationId("replaceTypeCodeWithState"), new OperationId("validateSession"), new OperationId("escalate"));
     }

@@ -13,8 +13,10 @@ public final class ReplaceTypeCodeWithState extends UnavailableOperation {
                         .withRequiredText("class", "Clase que tiene el código de tipo (nombre simple).")
                         .withRequiredText("field", "Campo con el código de tipo.")
                         .withRequiredText("stateRoleName", "Nombre simple del rol de estado nuevo."),
-                "Un concepto por estado con defineConcept, cada uno con el comportamiento de su estado (defineMessage);"
-                        + " el rol de estado común llega con defineRole (planificada) y addImplementor (planificada)."
+                "El rol de estado con defineRole (las transiciones o el comportamiento que cambia, por ejemplo"
+                        + " siguiente()); un concepto por estado con defineConcept, sin colaboradores si no tiene datos, que"
+                        + " cumple el rol con addImplementor; en el dueño, el estado interno del tipo del rol con addCollaborator"
+                        + " (internal, initial: new EstadoInicial()) y transiciones como estado = estado.siguiente()."
                         + " Quitar el código de tipo original requiere escalate.",
                 List.of(ArgumentCheck.classNames("class", "stateRoleName"), ArgumentCheck.variables("field")));
     }

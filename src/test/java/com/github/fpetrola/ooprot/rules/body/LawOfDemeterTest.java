@@ -187,6 +187,230 @@ class LawOfDemeterTest {
                 """))).containsExactly("MESSAGE_TO_STRANGER@cobrar/2", "MESSAGE_TO_STRANGER@otraVez/1");
     }
 
+    /**
+     * Fase 9a (D-096): el patrón State. Un estado propio que se reemplaza por lo que devuelve un mensaje a ese mismo
+     * estado, del mismo tipo que el campo ({@code estado = estado.siguiente()}), sigue siendo propio: es la transición,
+     * no un extraño que se guarda (E-053).
+     */
+    @Test
+    void unEstadoQueSeReemplazaPorLoQueDevuelveSuPropioMensajeSigueSiendoPropio() {
+        Map<String, String> clases = conEstados("""
+                /** Cobra. */
+                public class Cajero {
+                    private Estado estado = new Inicial();
+
+                    public void avanzar() {
+                        estado = estado.siguiente();
+                    }
+
+                    public void registrar(Libro libro) {
+                        this.estado = (estado.conLibro(libro));
+                    }
+
+                    public Dinero recargar(Dinero costo) {
+                        return estado.recargo(costo);
+                    }
+                }
+                """);
+
+        assertThat(DominioDePrueba.con(raiz, clases).violaciones("Cajero", regla)).isEmpty();
+    }
+
+    /** La transición no blanquea: si recibe un extraño o devuelve otro tipo, el campo queda contaminado. */
+    @Test
+    void unaTransicionQueRecibeUnExtranoODevuelveOtroTipoContaminaElCampo() {
+        Map<String, String> conExtrano = conEstados("""
+                /** Cobra. */
+                public class Cajero {
+                    private Estado estado = new Inicial();
+
+                    public void cambiar(Carrito carrito) {
+                        estado = estado.con(carrito.catalogo());
+                    }
+
+                    public Dinero recargar(Dinero costo) {
+                        return estado.recargo(costo);
+                    }
+                }
+                """);
+        Map<String, String> otroTipo = conEstados("""
+                /** Cobra. */
+                public class Cajero {
+                    private Estado estado = new Inicial();
+
+                    public void cambiar() {
+                        estado = estado.alterno();
+                    }
+
+                    public Dinero recargar(Dinero costo) {
+                        return estado.recargo(costo);
+                    }
+                }
+                """);
+
+        assertThat(enMiembros(DominioDePrueba.con(raiz.resolve("a"), conExtrano).violaciones("Cajero", regla)))
+                .contains("MESSAGE_TO_STRANGER@recargar/1");
+        assertThat(enMiembros(DominioDePrueba.con(raiz.resolve("b"), otroTipo).violaciones("Cajero", regla)))
+                .contains("MESSAGE_TO_STRANGER@recargar/1");
+    }
+
+    /**
+     * E-109: una "transición" que recibe un objeto del tipo del campo (o asignable a él) puede devolverlo tal cual: es
+     * un setter lavado ({@code estado = estado.luego(nuevo)}). No se exime: el campo queda contaminado, como antes de
+     * D-096.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @ValueSource(strings = {"estado = estado.luego(nuevo);", "estado = estado.luego(new Inicial());",
+            "estado = estado.conInicial(new Inicial());"})
+    void unaTransicionQueRecibeAlgoDelTipoDelCampoNoSeExime(String cuerpo) {
+        Map<String, String> clases = conEstados("""
+                /** Cobra. */
+                public class Cajero {
+                    private Estado estado = new Inicial();
+
+                    public void cambiar(Estado nuevo) {
+                        %s
+                    }
+
+                    public Dinero recargar(Dinero costo) {
+                        return estado.recargo(costo);
+                    }
+                }
+                """.formatted(cuerpo));
+
+        assertThat(enMiembros(DominioDePrueba.con(raiz, clases).violaciones("Cajero", regla)))
+                .contains("MESSAGE_TO_STRANGER@recargar/1");
+    }
+
+    /** Fase 9a, revisión: la transición en un ternario de dos transiciones o a través de una local es la misma. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @ValueSource(strings = {"estado = pagado ? estado.siguiente() : estado.cancelar();",
+            "estado = (pagado ? estado.siguiente() : estado);",
+            "Estado nuevo = estado.siguiente();\nestado = nuevo;",
+            "final Estado nuevo = pagado ? estado.siguiente() : estado.cancelar();\nestado = nuevo;"})
+    void laTransicionEnUnTernarioOEnUnaLocalSigueSiendoPropia(String cuerpo) {
+        Map<String, String> clases = conEstados("""
+                /** Cobra. */
+                public class Cajero {
+                    private Estado estado = new Inicial();
+
+                    public void revisar(boolean pagado) {
+                        %s
+                    }
+
+                    public Dinero recargar(Dinero costo) {
+                        return estado.recargo(costo);
+                    }
+                }
+                """.formatted(cuerpo));
+
+        assertThat(DominioDePrueba.con(raiz, clases).violaciones("Cajero", regla)).isEmpty();
+    }
+
+    /** Una local de transición que después se reasigna con otra cosa ya no es una transición. */
+    @Test
+    void unaLocalDeTransicionReasignadaContaminaElCampo() {
+        Map<String, String> clases = conEstados("""
+                /** Cobra. */
+                public class Cajero {
+                    private Estado estado = new Inicial();
+
+                    public void revisar(Carrito carrito) {
+                        Estado nuevo = estado.siguiente();
+                        nuevo = nuevo.con(carrito.catalogo());
+                        estado = nuevo;
+                    }
+
+                    public Dinero recargar(Dinero costo) {
+                        return estado.recargo(costo);
+                    }
+                }
+                """);
+
+        assertThat(enMiembros(DominioDePrueba.con(raiz, clases).violaciones("Cajero", regla)))
+                .contains("MESSAGE_TO_STRANGER@recargar/1");
+    }
+
+    /** La evidencia de un campo contaminado nombra el miembro donde se contaminó, no solo la línea. */
+    @Test
+    void laEvidenciaDeLaContaminacionNombraElMiembroQueLaHizo() {
+        Map<String, String> clases = conEstados("""
+                /** Cobra. */
+                public class Cajero {
+                    private Estado estado = new Inicial();
+
+                    public Dinero recargar(Dinero costo) {
+                        return estado.recargo(costo);
+                    }
+
+                    public void cambiar(Estado nuevo) {
+                        estado = estado.luego(nuevo);
+                    }
+                }
+                """);
+
+        List<Violation> violaciones = DominioDePrueba.con(raiz, clases).violaciones("Cajero", regla);
+        Violation enRecargar = violaciones.stream().filter(violacion -> enMiembros(List.of(violacion)).getFirst()
+                .equals("MESSAGE_TO_STRANGER@recargar/1")).findFirst().orElseThrow();
+        assertThat(DominioDePrueba.evidencia(enRecargar)).anySatisfy(item -> assertThat(item)
+                .containsEntry("contaminatedBy", "estado = estado.luego(nuevo)").containsEntry("contaminatedIn", "cambiar/1"));
+    }
+
+    private static Map<String, String> conEstados(String cajero) {
+        Map<String, String> clases = new LinkedHashMap<>(TUS_LIBROS);
+        clases.put("Estado", """
+                /** Decide cómo sigue la venta. */
+                public interface Estado {
+                    Estado siguiente();
+                    Estado conLibro(Libro libro);
+                    Estado con(Catalogo catalogo);
+                    Inicial alterno();
+                    Estado luego(Estado otro);
+                    Estado conInicial(Inicial inicial);
+                    Estado cancelar();
+                    Dinero recargo(Dinero costo);
+                }
+                """);
+        clases.put("Inicial", """
+                /** Arranca la venta. */
+                public final class Inicial implements Estado {
+                    public Estado siguiente() {
+                        return new Inicial();
+                    }
+
+                    public Estado conLibro(Libro libro) {
+                        return new Inicial();
+                    }
+
+                    public Estado con(Catalogo catalogo) {
+                        return new Inicial();
+                    }
+
+                    public Inicial alterno() {
+                        return new Inicial();
+                    }
+
+                    public Estado luego(Estado otro) {
+                        return new Inicial();
+                    }
+
+                    public Estado conInicial(Inicial inicial) {
+                        return new Inicial();
+                    }
+
+                    public Estado cancelar() {
+                        return new Inicial();
+                    }
+
+                    public Dinero recargo(Dinero costo) {
+                        return costo;
+                    }
+                }
+                """);
+        clases.put("Cajero", cajero);
+        return clases;
+    }
+
     /** La evidencia cita la asignación que volvió extraño al campo, no solo el uso (E-053). */
     @Test
     void laEvidenciaDeUnCampoContaminadoCitaLaAsignacion() {

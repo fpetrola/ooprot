@@ -33,8 +33,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Test de contrato (plan, Fases 2 y 4): las respuestas de las consultas y de las escrituras de
- * modelado y comportamiento coinciden en forma con los ejemplos JSON de {@code wiki/mcp2.md}. Se toma de cada sección la solicitud y la respuesta de
+ * Test de contrato (plan, Fases 2, 4 y 9): las respuestas de las consultas, de las escrituras de
+ * modelado y comportamiento y de las de polimorfismo y refactoring (Fase 9a) coinciden en forma con los ejemplos JSON de {@code wiki/mcp2.md}. Se toma de cada sección la solicitud y la respuesta de
  * ejemplo, se quitan las elisiones ({@code ...}) y se verifica que la respuesta real tenga cada campo
  * del ejemplo con el mismo tipo JSON, recursivamente; {@code op} y {@code status} tienen que ser iguales.
  */
@@ -175,6 +175,72 @@ class ContratoConMcp2Test {
             assertThat(real.path("required").asString()).contains("defineMessage(Carrito, 'total'");
             assertThat(real.path("not_valid").toString()).contains(ejemplo.path("not_valid").get(0).asString(),
                     ejemplo.path("not_valid").get(1).asString());
+        }
+    }
+
+    // --- Fase 9a: los ejemplos de polimorfismo y de los dos refactorings disponibles ---
+
+    @Test
+    void defineRoleTieneLaFormaDelEjemplo() throws IOException {
+        Path raizDelPuerto = new Dominios(Files.createTempDirectory(raiz, "roles")).con("roles");
+        Files.createDirectories(raizDelPuerto.resolve(".oop-protocol"));
+        Files.writeString(raizDelPuerto.resolve(".oop-protocol/config.json"), """
+                {"roles": {"approvedPorts": ["Reloj"]}}
+                """);
+        try (Workspace roles = Workspace.at(raizDelPuerto)) {
+            Ejemplo ejemplo = ejemploDe("defineRole");
+            JsonNode real = responderEn(roles, "defineRole", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+            assertThat(responderEn(roles, "validateSession", json.readTree("{}"), true).path("status").asString())
+                    .as("un puerto aprobado sin implementadores cierra la sesión").isEqualTo("ok");
+        }
+    }
+
+    @Test
+    void addImplementorTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace roles = dominio("roles")) {
+            Ejemplo ejemplo = ejemploDe("addImplementor");
+            JsonNode real = responderEn(roles, "addImplementor", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+        }
+    }
+
+    @Test
+    void generalizeCollaboratorTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace roles = dominio("roles")) {
+            responderEn(roles, "addImplementor", ejemploDe("addImplementor").solicitud(), true);
+            // Cliente.puedePagar le pide a su vale algo que no es del rol: hay que reescribirlo antes de generalizar.
+            responderEn(roles, "generalizeCollaborator", ejemploDe("generalizeCollaborator").solicitud(), false);
+            responderEn(roles, "removeMethod", json.readTree("""
+                    { "class": "Cliente", "selector": "puedePagar" }
+                    """), true);
+            responderEn(roles, "defineMessage", json.readTree("""
+                    { "class": "Cliente", "selector": "puedePagar", "params": [{ "name": "importe", "type": "Dinero" }],
+                      "returnType": "boolean", "visibility": "public", "body": "return medioPreferido.admite(importe);" }
+                    """), true);
+            Ejemplo ejemplo = ejemploDe("generalizeCollaborator");
+            JsonNode real = responderEn(roles, "generalizeCollaborator", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+        }
+    }
+
+    @Test
+    void removeMethodTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace roles = dominio("roles")) {
+            Ejemplo ejemplo = ejemploDe("removeMethod");
+            JsonNode real = responderEn(roles, "removeMethod", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+            int antes = real.path("metrics").path("before").path("com.empresa.proyecto.domain.Carrito").path("wmc").asInt();
+            int despues = real.path("metrics").path("after").path("com.empresa.proyecto.domain.Carrito").path("wmc").asInt();
+            assertThat(despues).as("el WMC baja al quitar el método").isLessThan(antes);
         }
     }
 

@@ -908,3 +908,120 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   3. **Estado interno primitivo** (revisión, P-13): `internal` con `initial` literal sobre un tipo básico (primitivos, envoltorios, `String`) ya no es `INVALID_INPUT` sobre la forma de `initial`: el campo se genera y lo rechaza `PRIMITIVE_COLLABORATOR`, que dice por qué y sugiere un value object. El comportamiento vigente (rechazar datos sueltos en un concepto) no cambia; P-13 sigue siendo pregunta abierta.
 - **Abierto**: el setter con un efecto o una guarda real (E-100, heurística, Fase 8) y desde un dato crudo (E-101, Fase 7).
 - **Consecuencias**: lo fijan `AccesoresDisfrazadosTest` (casos E-099/E-102 y sus vecinos legítimos), `BodySubsetTest.asignarNullAUnCampoPropioQuedaFuera`, `AddCollaboratorTest.unEstadoInternoPrimitivoLoRechazaPrimitiveCollaboratorSugiriendoUnValueObject` y los escenarios `evasiones/E-098-*`, `E-099-*` (bloqueados) y `E-100-*`, `E-101-*` (abiertos).
+
+## D-094 — `defineRole` pide la responsabilidad y un rol no sobrecarga selectores
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: el esquema de `defineRole` en mcp2.md no tenía `responsibility`, pero `NAMING` exige el Javadoc de responsabilidad en todo rol (como en los conceptos). Sin ese parámetro, todo `defineRole` se rechazaba. Además, `addImplementor` recibe `implementations` como `[{selector, body}]`: un selector sobrecargado en el rol no se podría identificar.
+- **Decisión**: `responsibility` es obligatorio en `defineRole` y queda como Javadoc de la interfaz (mcp2.md y OPERACIONES.md actualizados; el ejemplo de `Reloj` lo trae). Un rol no puede repetir un selector (`INVALID_INPUT`); `addImplementor` identifica cada mensaje por su selector y adopta un método existente solo si coinciden selector, tipos de los parámetros y retorno (si el selector está con otra firma: `INCOMPATIBLE_METHOD`).
+- **Alternativas descartadas**: generar una responsabilidad por defecto (texto vacío que `NAMING` debería rechazar igual); identificar por `selector/aridad` (complica el esquema por un caso que en un rol casi nunca hace falta).
+- **Consecuencias**: desvío del esquema de mcp2.md, documentado allí. `DefineRoleTest`, `AddImplementorTest`, `ContratoConMcp2Test.defineRoleTieneLaFormaDelEjemplo`.
+
+## D-095 — `TYPE_CODE` apunta a la forma manual de State; sigue como señal hasta la Fase 9b
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: D-090 dejó `TYPE_CODE` como señal `human_review` porque el MVP no tenía cómo escribir State. Con `defineRole` y `addImplementor` ya se puede (L-017), pero `replaceTypeCodeWithState` sigue sin estar disponible.
+- **Decisión**: el `required` de `TYPE_CODE/ORDINAL_CONSTANTS` describe el camino manual (un rol de estado con lo que cambia de un caso a otro, un concepto por caso que lo cumple con `addImplementor`, el estado interno del tipo del rol con `initial: new CasoInicial()` y `estado = estado.siguiente()`), y la sugerencia es `defineRole`. La severidad no cambia: pasa a `error` en la Fase 9b, junto con el refactoring automático, como fijó D-090. La alternativa de `replaceTypeCodeWithState` también describe el camino manual.
+- **Consecuencias**: `TypeCodeTest.señalaElEstadoDeEnvioDeLaCorridaRealParaRevisionHumana`; E-095 actualizada.
+
+## D-096 — La transición de State no contamina el estado propio (Ley de Deméter)
+
+- **Revisada por D-102** (revisión de la Fase 9a): la exención dejaba lavar un setter (E-109).
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: con E-053, un campo propio vale lo peor de lo que se le asigna; `estado = estado.siguiente()` guardaba en el campo el resultado de un mensaje (un extraño), así que `LAW_OF_DEMETER/MESSAGE_TO_STRANGER` rechazaba después todo mensaje al estado. Con esa regla, el patrón State no se podía escribir.
+- **Decisión**: en `MessageSend.kindOfFieldStores`, una asignación es una **transición** y no contamina el campo cuando: es `=` simple; el valor (sin paréntesis) es un mensaje cuyo receptor es el mismo campo (`estado` o `this.estado`); el tipo que devuelve es el mismo tipo declarado del campo; y ningún argumento es un extraño. El estado nuevo es el sucesor que el estado anterior eligió, no un objeto ajeno que se guarda. Determinística.
+- **Alternativas descartadas**: eximir todo campo cuyo tipo es un rol (abre E-053 para cualquier extraño tipado como rol); eximir por nombre (`estado`).
+- **Abierto**: un estado que devuelve como sucesor un objeto que sacó de otro lado se revisa en la clase del estado (su propio `return` pasa por las reglas), no en el dueño.
+- **Consecuencias**: `LawOfDemeterTest.unEstadoQueSeReemplazaPorLoQueDevuelveSuPropioMensajeSigueSiendoPropio` y `unaTransicionQueRecibeUnExtranoODevuelveOtroTipoContaminaElCampo`; L-017.
+
+## D-097 — Puertos aprobados en la config protegida; `PORT_NOT_APPROVED` es una precondición
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: un puerto (rol hacia el exterior: `Reloj`, `Notificador`) puede no tener implementadores en el dominio. Si la LLM pudiera declararlo sola, `port: true` sería la salida para cualquier rol con un solo implementador (E-103).
+- **Decisión**: `roles.approvedPorts` (lista de nombres simples) en la config protegida, que la LLM no puede escribir. `defineRole` con `port: true` y un nombre que no está en la lista se rechaza con `PORT_NOT_APPROVED` (evidencia: `role`, `approvedPorts`; `required` remite a una persona y a `escalate`). Es una precondición de la operación (`operation/polymorphism/RoleBlueprint`), no una regla del perfil: depende de un argumento de la operación (`port`), que el fuente no conserva. Un rol cuyo nombre está aprobado cuenta como puerto en `validateSession` aunque se haya creado sin `port`.
+- **Alternativas descartadas**: una regla `rules/naming/PortNotApproved` (lo que sugería el plan); una anotación `@Port` en el fuente (escritura que la LLM controlaría).
+- **Consecuencias**: desvío del plan (el archivo de regla no existe). `ProtectedConfigTest`, `DefineRoleTest`, `ValidateSessionConRolesTest.unPuertoAprobadoSinImplementadoresCierra`. `CatalogoDeEvasionesTest` acepta `PORT_NOT_APPROVED` y `SINGLE_IMPLEMENTOR_ROLE` como reglas que bloquean, aunque no sean del perfil.
+
+## D-098 — `SINGLE_IMPLEMENTOR_ROLE` solo al cerrar la sesión, sobre los roles tocados
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: un rol se define antes que sus implementadores; exigir 2 implementadores en cada escritura haría imposible crearlo.
+- **Decisión**: `SINGLE_IMPLEMENTOR_ROLE/TOO_FEW_IMPLEMENTORS` es una regla de modelo (`rules/session/SingleImplementorRole`) que corre solo en `validateSession`, sobre los roles tocados en la sesión (como `INCOMPLETE_CONCEPT`, D-079). Cuenta las clases del dominio que implementan el rol (por nombre simple, sin interfaces); con menos de 2, y si el rol no es un puerto aprobado, no deja cerrar. Evidencia: `role`, `implementors`; sugiere `addImplementor`.
+- **Abierto**: el segundo implementador de adorno (E-021, heurística, Fase 8).
+- **Consecuencias**: `SingleImplementorRoleTest`, `ValidateSessionConRolesTest`, escenario `E-103-*`.
+
+## D-099 — Roles marcador y roles con getters (`MARKER_ROLE`, `ROLE_ACCESSOR`)
+
+- **Revisada por D-103** (revisión de la Fase 9a): el tipo se mira por su forma, no contra una lista de textos (E-110).
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: las dos formas más baratas de usar un rol para lo contrario de su propósito: un rol sin mensajes para agrupar y preguntar por el tipo (E-104), y un rol que pide datos (`String nombre()`) para leer a través de él lo que una clase no puede exponer con getters (E-106, la forma directa de E-034).
+- **Decisión**: `defineRole` rechaza la lista de mensajes vacía (`INVALID_INPUT/MARKER_ROLE`) y un mensaje sin parámetros que devuelve un dato suelto (`PRECONDITION_FAILED/ROLE_ACCESSOR`): primitivos numéricos, `char`, envoltorios, `String`, `CharSequence`, `Object`, `BigDecimal`, `BigInteger`, `UUID`. `boolean` queda afuera (una pregunta puede ser comportamiento: `admite`, `agotado`; la bandera de tipo la mira `addImplementor`, D-100), y también un value object o un rol del dominio (`EstadoEnvio siguiente()` es la transición de State). `RESERVED_SELECTOR` ya alcanzaba a los métodos de interfaz.
+- **Abierto**: el getter de un value object del dominio a través del rol (`Dinero saldo()` calculado, usado afuera para decidir; escenario abierto de E-106).
+- **Consecuencias**: `DefineRoleTest`, escenarios `E-104-*` y `E-106-*`.
+
+## D-100 — `addImplementor` revisa las implementaciones: `ACCESSOR` y `TYPE_FLAG`
+
+- **Revisada por D-104** (provisoria): `TYPE_FLAG` deja de ser una precondición y pasa a señal `human_review`. `ACCESSOR` sigue.
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: un rol que pide un value object del dominio pasa `ROLE_ACCESSOR`; si cada implementador lo cumple devolviendo su campo, los implementadores son DTO (E-108). Y un rol con `boolean esTarjeta()` contestado con constantes es una bandera de tipo: el cliente pregunta y decide (E-107, vecina de E-012).
+- **Decisión**: `addImplementor` pasa cada implementación, nueva o adoptada, por la detección de accesores de `defineMessage` (`MessageBlueprint.accessorRejection`: D-058, D-069, D-093) y rechaza con `PRECONDITION_FAILED/TYPE_FLAG` un mensaje del rol sin parámetros contestado con una sola sentencia `return` de una expresión constante: un literal (no `null`), `Boolean.TRUE`/`FALSE`, o una combinación de constantes con operadores, paréntesis, ternarios y mensajes a constantes (`!false`, `1 == 1`, `"x".isEmpty()`). Determinística y barata.
+- **Consecuencia aceptada**: un predicado de estado contestado con un literal (`boolean esFinal() { return true; }` en `Entregado`) también se rechaza; el comportamiento que dependía de esa pregunta va al estado (`siguiente()` que lanza en `Entregado`, L-017).
+- **Abierto**: la bandera calculada que siempre da lo mismo (`limite.cubre(Dinero.CERO)`) y el getter con relleno a través de una operación del dominio (`monto.sumar(Dinero.CERO)`): escenarios abiertos de E-107 y E-108.
+- **Consecuencias**: `AddImplementorTest`, escenarios `E-107-*` y `E-108-*`.
+
+## D-101 — Implementadores sin datos; criterios de `removeMethod` y `generalizeCollaborator`
+
+- **Fecha**: 2026-12-12 (Fase 9a)
+- **Contexto**: en State, los estados suelen no tener datos (`Asignado`, `Retirado`). Un value object sin campos no se puede escribir (`defineValueObject` exige campos y `EMPTY_VALUE_OBJECT`), y un concepto sin estado podría parecer una calculadora (`STATELESS_CONCEPT`, D-072, que esta fase no cambia).
+- **Decisión**:
+  1. Un estado sin datos es un **concepto** sin colaboradores, con el constructor sin argumentos por defecto, que cumple un rol con comportamiento. `STATELESS_CONCEPT` ya excluía las clases con supertipos; `INCOMPLETE_CONCEPT` se cumple cuando `addImplementor` le da sus mensajes públicos; `initial: new Asignado()` sobre un campo del tipo del rol compila y lo acepta `addCollaborator`/`defineConcept` como estado interno reasignable (D-091). No hizo falta tocar ninguna regla para esto, salvo la Ley de Deméter (D-096).
+  2. `removeMethod` solo borra un método sin emisores: los envíos se resuelven por el tipo del receptor y la aridad, en el dominio y fuera de él (`Clase:línea` y `archivo:línea`); las referencias a método cuentan; un receptor que no se resuelve cuenta como emisor (falla cerrado, D-002); la recursión dentro del método que se borra no cuenta. No borra lo que implementa un mensaje de rol ni lo que sobrescribe (`@Override`, métodos de `Object`, una clase del dominio que se extiende).
+  3. `generalizeCollaborator` solo cambia el tipo cuando el campo privado de instancia es de una clase del dominio que implementa el rol directamente, y el campo solo recibe mensajes del rol o se reasigna; cambia también el parámetro del constructor que lo asigna.
+- **Consecuencias**: L-017, L-018, `RemoveMethodTest`, `GeneralizeCollaboratorTest`, `RecorridosConRolesTest`.
+
+## D-102 — La transición de State, acotada: sin argumentos del tipo del campo; devolver el parámetro propio es un setter
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 9a)
+- **Contexto**: D-096 eximía de la contaminación de la Ley de Deméter a `campo = campo.mensaje(args)` con el mismo tipo de retorno y argumentos no extraños. `Etapa luego(Etapa otra) { return otra; }` con `etapa = etapa.luego(nueva)` lavaba un setter que con 27b1731 se rechazaba (E-109). Además, la revisión encontró dos falsos positivos: la transición en un ternario (`estado = pagado ? estado.siguiente() : estado.cancelar()`) y a través de una local (`EstadoPedido nuevo = estado.siguiente(); estado = nuevo;`).
+- **Decisión**:
+  1. La transición no se exime si algún argumento es del tipo declarado del campo o asignable a él (`fieldType.isAssignableBy`): el mensaje lo podría devolver tal cual.
+  2. Es transición también un ternario cuyas dos ramas lo son (o dejan el campo como está) y una local del mismo miembro, única con ese nombre, inicializada con una transición y nunca reasignada.
+  3. Un mensaje cuyo cuerpo es solo `return p;` (con paréntesis o cast), con `p` un parámetro del tipo propio, de un rol que la clase cumple o del rol que `addImplementor` le está dando, es `PRECONDITION_FAILED/ACCESSOR` ("setter lavado"), en `defineConcept`, `defineValueObject`, `defineMessage` y `addImplementor`. Devolver un parámetro de otro tipo sigue siendo legítimo (el objeto nulo `SinDescuento.aplicarA(precio) { return precio; }`).
+  4. La evidencia de un campo contaminado trae `contaminatedIn` (`selector/aridad` del miembro que hizo la asignación): la violación puede caer en otro miembro, el que le manda el mensaje al campo.
+- **Consecuencia aceptada**: un combinador identidad legítimo del tipo propio (`Descuento combinar(Descuento otro) { return otro; }` en un objeto nulo) también se rechaza; se escribe con el comportamiento explícito o se pide con `escalate`.
+- **Consecuencias**: `LawOfDemeterTest` (E-109, ternario, local, local reasignada, evidencia), `DefineMessageTest`, `AddImplementorTest`, escenario `E-109-*`.
+
+## D-103 — `ROLE_ACCESSOR` por la forma del tipo; los puertos aprobados quedan afuera
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 9a)
+- **Contexto**: D-099 comparaba el tipo de retorno como texto contra una lista de datos sueltos; pasaban `java.lang.Double`, `Optional<String>`, `List<String>`, `java.time.LocalDate`, `boolean[]` y `Comparable<?>` (E-110).
+- **Decisión**: un mensaje de rol sin parámetros solo puede devolver `void`, `boolean`/`Boolean` o un tipo de clase simple, sin calificar y sin argumentos de tipo, que sea del dominio o el mismo rol que se define. Todo lo demás es dato suelto: primitivos que no son `boolean`, arreglos, tipos calificados, genéricos (contenedores, `Optional`, `Comparable<?>`) y tipos que no están en el dominio. Es una lista blanca sobre la forma del tipo, no una lista negra de textos. Un rol que es puerto aprobado (`roles.approvedPorts`) no se revisa: habla con el exterior (`Instant ahora()`).
+- **Consecuencia aceptada**: un rol que devuelve una colección de objetos del dominio (`List<Descuento> partes()`) también se rechaza: es exponer el estado (E-017 en un rol).
+- **Consecuencias**: `DefineRoleTest`, escenario `E-110-*`.
+
+## D-104 — `TYPE_FLAG` pasa a señal `human_review` (PROVISORIA, pendiente del usuario)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 9a)
+- **Estado**: **provisoria**: la tomó el coordinador de la revisión y espera la decisión del usuario.
+- **Contexto**: como precondición de `addImplementor` (D-100), `TYPE_FLAG` rechazaba la forma honesta de un predicado de estado (`admiteCambios() { return false; }` en un estado terminal) y dejaba pasar trece variantes triviales de la misma constante (E-112).
+- **Decisión**:
+  1. `TYPE_FLAG/CONSTANT_ANSWER` es una regla del perfil (`rules/structure/TypeFlag`), determinística, severidad `human_review`: viaja en `signals[]` y no bloquea. Mira los métodos de instancia sin parámetros, no `void`, con `@Override` (los que pone `addImplementor`), de una clase que implementa algún tipo; quedan afuera `hashCode` y `toString`.
+  2. Pliega las constantes disfrazadas que se pueden plegar de forma barata y determinista (`rules/structure/ConstantAnswer`): literales, `Boolean.TRUE`/`FALSE`, `Boolean.valueOf(c)`, casts, paréntesis, operadores sobre constantes, mensajes a constantes, el ternario de condición constante o de ramas iguales, la identidad (`this != null`, `new X() != null`, `x.equals(x)`, `equals(this)`, `x == x`), los bloques anidados, `assert`, la local de un solo valor, el `if` que devuelve lo mismo que el `return` siguiente y un privado sin parámetros que contesta una constante (hasta tres niveles). No pliega lambdas ni mensajes estáticos del JDK (E-112, abiertas).
+  3. El `required` nombra el caso del predicado de estado: si quien envía el mensaje decide con la respuesta, pedirle al rol ese comportamiento; si es un predicado de estado, que lo confirme una persona.
+  4. El despacho del lado del consumidor (`if (medio.esTarjeta())`) queda para `TYPE_DISPATCH` (Fase 8).
+- **Alternativas descartadas**: mantener el rechazo con más plegado (sigue rechazando el predicado honesto); quitar la regla (las trece variantes y la literal pasarían sin rastro).
+- **Consecuencias**: `TypeFlagTest`, `AddImplementorTest.unaPreguntaSinParametrosContestadaConUnaConstanteSeAplicaConLaSenalTypeFlag`, `ProfileTest`, escenarios `E-107-*` y `E-112-*`.
+
+## D-105 — Arreglos menores de la revisión de la Fase 9a
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 9a)
+- **Decisión**:
+  1. **`REFUSED_MESSAGE`** (E-021): `addImplementor` rechaza con `PRECONDITION_FAILED/REFUSED_MESSAGE` una implementación, nueva o adoptada, cuyo cuerpo es solo `throw new UnsupportedOperationException(...)`, aunque sea un solo mensaje: no cumple el rol, lo rechaza (lo que ya decía el `not_valid` de `MISSING_IMPLEMENTATIONS`). No se cerró "todos los mensajes solo lanzan" con cualquier excepción: un estado terminal que lanza `IllegalStateException` con el motivo es legítimo, y con un rol de un solo mensaje sería todo su comportamiento (`Entregado.siguiente()`, L-017).
+  2. **Emisores fuera del dominio** (`removeMethod`): el prefiltro por el nombre de la clase descartaba un archivo que recibe el objeto sin nombrarlo (`fabrica.crear().vacia()`). Fuera del dominio se filtra solo por el selector; sin resolver tipos, todo envío con ese selector y aridad cuenta (falla cerrado, D-101.2).
+  3. **Adopción por la forma del tipo** (`addImplementor`): `java.util.List<Dinero>` y `List<Dinero>` son el mismo tipo. Se comparan nombres simples, argumentos de tipo y dimensiones. El rol se clona sin su unidad de compilación y no se puede resolver contra el dominio; si dos clases distintas comparten el nombre simple, el `@Override` no compila y lo rechaza javac (D-002).
+  4. **Referencias a método como uso** (`STATELESS_CONCEPT`): un campo o un parámetro que solo aparece en `campo::mensaje` está usado (JavaParser deja ese receptor como `TypeExpr`). Un concepto cuyo único uso del campo es una referencia a método no es una calculadora.
+  5. **L-017** usa `return costo;` en `Retirado.penalidadPorCancelar` en lugar de `costo.sumar(Dinero.CERO)` (la forma del getter con relleno de E-108).
+- **Consecuencias**: `AddImplementorTest`, `RemoveMethodTest.unEmisorFueraDelDominioQueNoNombraLaClaseTambienCuenta`, `AntiFragmentationTest.unCampoUsadoEnUnaReferenciaAMetodoEsEstado`, escenario `E-021-implementador-que-rechaza-el-rol`.

@@ -16,8 +16,8 @@ public final class ExtractClass extends UnavailableOperation {
                         .withRequiredTextList("methods", "Selectores de los métodos que pasan a la clase nueva.")
                         .withRequiredText("responsibility", "Responsabilidad de la clase nueva, en una oración."),
                 "defineConcept (o defineValueObject) con la parte extraída; addCollaborator en la clase original hacia la"
-                        + " nueva; el comportamiento nuevo, con defineMessage. Quitar campos o métodos de la clase original"
-                        + " requiere escalate (removeMethod (planificada)).",
+                        + " nueva; el comportamiento nuevo, con defineMessage. Los métodos de la clase original que ya nadie"
+                        + " envía se quitan con removeMethod; quitar campos requiere escalate.",
                 List.of(ArgumentCheck.classNames("sourceClass", "newName"), ArgumentCheck.variables("fields"),
                         ArgumentCheck.selectors("methods"), ArgumentCheck.responsibility("responsibility")));
     }

@@ -57,7 +57,9 @@ import com.github.javaparser.resolution.types.ResolvedType;
  * <li>una variable local vale lo peor de su inicializador, de cada asignación (también a sus
  *     elementos, {@code cs[0] = x}) y, si es un contenedor del JDK, de lo que se le agrega
  *     ({@code cs.add(x)}): la cadena partida en variables es la misma cadena (E-014);</li>
- * <li>un campo propio vale lo peor de todo lo que se le asigna en el tipo (E-053);</li>
+ * <li>un campo propio vale lo peor de todo lo que se le asigna en el tipo (E-053), salvo la transición del patrón
+ *     State: lo que devuelve un mensaje al mismo campo, del mismo tipo, sin argumentos del tipo del campo
+ *     ({@code estado = estado.siguiente()}, D-096, D-102);</li>
  * <li>el resultado de una llamada estática del JDK, de un contenedor ({@code List.of}, {@code Optional.of},
  *     {@code Map.entry}, un arreglo inicializado) o de un mensaje a un tipo fluido hereda lo peor de su
  *     receptor y sus argumentos; el de un {@code map} (y afines) incluye lo que devuelve la función
@@ -577,6 +579,9 @@ final class MessageSend {
     private ReceiverKind kindOfFieldStores(TypeDeclaration<?> owner, Node declaration, String name, Set<Node> visiting) {
         ReceiverKind kind = ReceiverKind.CREATED;
         for (AssignExpr assignment : owner.findAll(AssignExpr.class, candidate -> targets(candidate.getTarget(), name, true))) {
+            if (isTransition(assignment, declaration, name, visiting)) {
+                continue;
+            }
             ReceiverKind stored = copying(owner, name, () -> kindOf(assignment.getValue(), visiting));
             if (stored.isStranger()) {
                 fieldContaminations.putIfAbsent(declaration, assignment);
@@ -588,6 +593,77 @@ final class MessageSend {
             fieldContaminations.putIfAbsent(declaration, owner);
         }
         return kind.worst(added);
+    }
+
+    /**
+     * La transición del patrón State (Fase 9a, D-096): {@code estado = estado.siguiente()}. El campo se reemplaza por lo
+     * que devuelve un mensaje a ese mismo campo, del mismo tipo que el campo. El estado nuevo es el colaborador propio
+     * que el anterior eligió como sucesor, no un objeto ajeno que se guarda (E-053): no contamina el campo. También es
+     * transición un ternario cuyas dos ramas lo son (o dejan el campo como está) y una local que se inicializa con una
+     * transición y no se vuelve a asignar.
+     *
+     * <p>No es transición (contamina como cualquier otra asignación, D-102): un argumento extraño
+     * ({@code estado.con(carrito.catalogo())}), un resultado de otro tipo, o un argumento del tipo del campo o asignable
+     * a él ({@code estado.luego(nuevo)}, E-109): el mensaje lo puede devolver tal cual, y eso es un setter lavado.
+     */
+    private boolean isTransition(AssignExpr assignment, Node declaration, String name, Set<Node> visiting) {
+        if (assignment.getOperator() != AssignExpr.Operator.ASSIGN || !(declaration instanceof FieldDeclaration field)) {
+            return false;
+        }
+        Optional<VariableDeclarator> variable = field.getVariables().stream()
+                .filter(candidate -> candidate.getNameAsString().equals(name)).findFirst();
+        if (variable.isEmpty()) {
+            return false;
+        }
+        ResolvedType fieldType = body.resolved(variable.get(), () -> variable.get().getType().resolve());
+        return transitionValue(assignment.getValue(), fieldType, name, visiting, new HashSet<>());
+    }
+
+    private boolean transitionValue(Expression expression, ResolvedType fieldType, String name, Set<Node> visiting,
+            Set<Node> locals) {
+        Expression value = expression;
+        while (value instanceof EnclosedExpr enclosed) {
+            value = enclosed.getInner();
+        }
+        if (names(value, name, true)) {
+            return true;
+        }
+        if (value instanceof ConditionalExpr conditional) {
+            return transitionValue(conditional.getThenExpr(), fieldType, name, visiting, locals)
+                    && transitionValue(conditional.getElseExpr(), fieldType, name, visiting, locals);
+        }
+        if (value instanceof NameExpr local) {
+            return transitionLocal(local, fieldType, name, visiting, locals);
+        }
+        if (!(value instanceof MethodCallExpr call) || call.getScope().filter(scope -> names(scope, name, true)).isEmpty()) {
+            return false;
+        }
+        String returned = body.resolved(call, () -> call.resolve().getReturnType().describe());
+        return fieldType.describe().equals(returned) && call.getArguments().stream()
+                .noneMatch(argument -> kindOf(argument, visiting).isStranger()
+                        || body.resolved(argument, () -> fieldType.isAssignableBy(types.typeOf(argument))));
+    }
+
+    /** Una local del mismo miembro, única con ese nombre, inicializada con una transición y nunca reasignada. */
+    private boolean transitionLocal(NameExpr local, ResolvedType fieldType, String name, Set<Node> visiting,
+            Set<Node> locals) {
+        Optional<Node> scope = local.findAncestor(Node.class,
+                candidate -> candidate instanceof BodyDeclaration || candidate instanceof LambdaExpr);
+        if (scope.isEmpty()) {
+            return false;
+        }
+        String localName = local.getNameAsString();
+        List<VariableDeclarator> declared = scope.get().findAll(VariableDeclarator.class,
+                candidate -> candidate.getNameAsString().equals(localName)
+                        && candidate.getParentNode().filter(VariableDeclarationExpr.class::isInstance).isPresent());
+        boolean reassigned = !scope.get().findAll(AssignExpr.class,
+                candidate -> candidate.getTarget() instanceof NameExpr target
+                        && target.getNameAsString().equals(localName)).isEmpty();
+        if (declared.size() != 1 || reassigned || declared.getFirst().getInitializer().isEmpty()
+                || !locals.add(declared.getFirst())) {
+            return false;
+        }
+        return transitionValue(declared.getFirst().getInitializer().get(), fieldType, name, visiting, locals);
     }
 
     /**

@@ -54,6 +54,35 @@ final class OutsideSources {
         return sites;
     }
 
+    /**
+     * {@code archivo:línea} de cada llamada {@code .selector(...)} (con esa aridad, si se da) y de cada referencia
+     * {@code ::selector} en cualquier archivo de fuera del dominio. Sin resolver tipos: ante la duda, se listan (falla
+     * cerrado, D-101). No se filtra por el nombre de la clase: un emisor puede recibir el objeto sin nombrarlo
+     * ({@code fabrica.crear().vacia()}, revisión de la Fase 9a), así que {@code simpleName} no filtra.
+     */
+    List<String> sendSitesOf(String simpleName, String selector, java.util.OptionalInt arity) {
+        List<String> sites = new ArrayList<>();
+        JavaParser parser = new JavaParser(new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.valueOf("JAVA_" + javaRelease)));
+        sources.forEach((file, source) -> {
+            if (!source.contains(selector)) {
+                return;
+            }
+            ParseResult<CompilationUnit> parsed = parser.parse(source);
+            if (parsed.getResult().isEmpty()) {
+                sites.add(file.toString().replace('\\', '/'));
+                return;
+            }
+            CompilationUnit unit = parsed.getResult().get();
+            unit.findAll(com.github.javaparser.ast.expr.MethodCallExpr.class, call -> call.getNameAsString().equals(selector)
+                            && (arity.isEmpty() || call.getArguments().size() == arity.getAsInt()))
+                    .forEach(call -> sites.add(siteOf(file, call)));
+            unit.findAll(MethodReferenceExpr.class, reference -> reference.getIdentifier().equals(selector))
+                    .forEach(reference -> sites.add(siteOf(file, reference)));
+        });
+        return sites;
+    }
+
     private static String siteOf(Path file, Node node) {
         return file.toString().replace('\\', '/') + ":" + node.getBegin().map(position -> position.line).orElse(0);
     }

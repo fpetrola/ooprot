@@ -181,6 +181,23 @@ class ParameterSpecTest {
     }
 
     /** El texto de todas las violaciones del rechazo (la excepción solo nombra la primera). */
+    /** Fase 9: {@code arity} de {@code removeMethod}, un entero mayor o igual que cero. */
+    @Test
+    void unEnteroOpcionalAceptaCeroYPositivosYRechazaElResto() {
+        ParameterSpec aridad = ParameterSpec.none().withOptionalCount("arity", "Aridad.");
+
+        aridad.validate(new OperationRequest(Map.of("arity", 0)));
+        aridad.validate(new OperationRequest(Map.of("arity", 3)));
+        aridad.validate(new OperationRequest(Map.of()));
+        assertThat(aridad.jsonSchema().get("properties").toString()).contains("type=integer", "minimum=0");
+        for (Object invalido : java.util.List.<Object>of(-1, 2.5, "2", true)) {
+            assertThatThrownBy(() -> aridad.validate(new OperationRequest(Map.of("arity", invalido))))
+                    .as(String.valueOf(invalido)).isInstanceOf(RejectedException.class).hasMessageContaining("arity");
+        }
+        assertThat(new OperationRequest(Map.of("arity", 2)).count("arity")).hasValue(2);
+        assertThat(new OperationRequest(Map.of()).count("arity")).isEmpty();
+    }
+
     private static String violaciones(Runnable validacion) {
         try {
             validacion.run();

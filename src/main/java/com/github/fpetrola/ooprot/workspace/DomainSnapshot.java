@@ -94,6 +94,16 @@ public final class DomainSnapshot {
         return packageName.isWithin(new PackageName(config.domainPackage()));
     }
 
+    /** Los roles aprobados como puertos en la config protegida ({@code roles.approvedPorts}), por nombre simple (Fase 9). */
+    public List<String> approvedPorts() {
+        return config.approvedPorts();
+    }
+
+    /** Si el rol está aprobado como puerto: puede tener menos de dos implementadores en el dominio. */
+    public boolean isApprovedPort(ClassName role) {
+        return config.approvedPorts().contains(role.toString());
+    }
+
     /** Lo que responde el inspector sobre la declaración de una clase, o vacío si no está en la foto. Ambiguo: rechaza (D-045). */
     public <T> Optional<T> inspect(ClassName name, TypeInspector<T> inspector) {
         return typeNamed(name).flatMap(type -> type.inspectedBy(inspector));
@@ -195,6 +205,21 @@ public final class DomainSnapshot {
     public Set<ClassName> sendersOf(ClassName receiver, Selector selector) {
         String qualifiedReceiver = receiver.qualifiedIn(config.domainPackage());
         return classesWhere(type -> type.sends(qualifiedReceiver, selector));
+    }
+
+    /**
+     * Los lugares que le envían {@code selector} a instancias de la clase, en el dominio ({@code Clase:línea}, con tipos
+     * resueltos) y fuera de él ({@code archivo:línea}, por nombre: falla cerrado). Con {@code arity}, solo las llamadas
+     * con esa cantidad de argumentos. No cuenta lo que está dentro de un nodo excluido (el método que se borra). Fase 9.
+     */
+    public List<String> sendSitesOf(ClassName receiver, Selector selector, java.util.OptionalInt arity,
+            Predicate<com.github.javaparser.ast.Node> excluded) {
+        String qualifiedReceiver = qualifiedNameOf(receiver).orElse(receiver.qualifiedIn(config.domainPackage()));
+        List<String> sites = new ArrayList<>();
+        types.values().forEach(type -> type.addSendSitesOf(qualifiedReceiver, receiver.toString(), selector, arity, excluded,
+                sites));
+        sites.addAll(outside.sendSitesOf(receiver.toString(), selector.toString(), arity));
+        return List.copyOf(sites);
     }
 
     /** Las clases del dominio que construyen instancias de la clase dada. Falla cerrado. */

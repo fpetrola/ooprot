@@ -1,0 +1,8 @@
+{"status": "applied"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "applied"}
+{"status": "rejected", "rule": "LAW_OF_DEMETER"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}

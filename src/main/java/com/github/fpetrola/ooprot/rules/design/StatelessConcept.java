@@ -66,12 +66,23 @@ final class StatelessConcept {
         return instanceMethods().anyMatch(method -> !method.findAll(NameExpr.class,
                         name -> name.getNameAsString().equals(field)).isEmpty()
                 || !method.findAll(FieldAccessExpr.class, access -> access.getScope().isThisExpr()
-                        && access.getNameAsString().equals(field)).isEmpty());
+                        && access.getNameAsString().equals(field)).isEmpty()
+                || referencedByAMethodReference(method, field));
+    }
+
+    /**
+     * {@code campo::mensaje}: JavaParser deja el receptor ambiguo como {@code TypeExpr}, así que se compara por nombre
+     * (revisión de la Fase 9a). {@code this.campo::mensaje} es un {@code FieldAccessExpr} y ya cuenta.
+     */
+    private static boolean referencedByAMethodReference(MethodDeclaration method, String name) {
+        return !method.findAll(com.github.javaparser.ast.expr.MethodReferenceExpr.class,
+                reference -> reference.getScope().toString().equals(name)).isEmpty();
     }
 
     private static List<Parameter> usedParameters(MethodDeclaration method) {
         return method.getParameters().stream().filter(parameter -> !method.getBody().orElseThrow()
-                .findAll(NameExpr.class, name -> name.getNameAsString().equals(parameter.getNameAsString())).isEmpty())
+                .findAll(NameExpr.class, name -> name.getNameAsString().equals(parameter.getNameAsString())).isEmpty()
+                || referencedByAMethodReference(method, parameter.getNameAsString()))
                 .toList();
     }
 

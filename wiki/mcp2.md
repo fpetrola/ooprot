@@ -316,18 +316,20 @@ Crea un rol (interfaz). Necesita al menos 2 implementadores, salvo que sea un pu
 
 Entrada:
 - name - string - obligatorio - sin prefijo I ni sufijo Impl.
-- messages - [{selector, params, returnType}] - obligatorio - al menos un mensaje.
+- responsibility - string - obligatorio - el papel que cumplen sus implementadores, en una oración (queda como Javadoc).
+- messages - [{selector, params, returnType}] - obligatorio - al menos un mensaje; sin selectores repetidos.
 - port - boolean - opcional - true para un puerto (rol hacia el exterior).
 - package - string - opcional.
 
-Salida: applied con el archivo del rol. Rechazos típicos: NAMING, RESERVED_SELECTOR, PORT_NOT_APPROVED.
+Salida: applied con el archivo del rol; el rol queda pendiente hasta tener 2 implementadores (lo controla validateSession). Rechazos típicos: NAMING, RESERVED_SELECTOR, PORT_NOT_APPROVED, INVALID_INPUT (rol sin mensajes), PRECONDITION_FAILED (un mensaje sin parámetros que devuelve un dato y no un objeto del dominio: un getter en el rol).
 
 Ejemplo:
 
 Solicitud:
 
 ```json
-{ "name": "Reloj", "port": true, "messages": [{ "selector": "ahora", "params": [], "returnType": "Instant" }] }
+{ "name": "Reloj", "responsibility": "Da la hora actual.", "port": true,
+  "messages": [{ "selector": "ahora", "params": [], "returnType": "Instant" }] }
 ```
 
 Respuesta:
@@ -345,7 +347,7 @@ Entrada:
 - class - string - obligatorio - clase.
 - implementations - [{selector, body}] - opcional - exactamente los mensajes del rol que la clase todavía no define.
 
-Salida: applied con la clase modificada; completa un concepto incompleto y un rol pendiente. Rechazos típicos: PRECONDITION_FAILED (faltan o sobran implementaciones) y las reglas de cuerpo de defineMessage.
+Salida: applied con la clase modificada; completa un concepto incompleto y un rol pendiente. Rechazos típicos: PRECONDITION_FAILED (faltan o sobran implementaciones, un cuerpo que es un getter, que devuelve tal cual un parámetro del tipo del rol o que lanza UnsupportedOperationException) y las reglas de cuerpo de defineMessage. Un mensaje sin parámetros contestado con una constante se aplica con la señal TYPE_FLAG (revisión humana).
 
 Ejemplo:
 

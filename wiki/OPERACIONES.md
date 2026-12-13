@@ -16,10 +16,10 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 | [addCollaborator](#addcollaborator) | modelado | Fase 4 |
 | [defineMessage](#definemessage) | comportamiento | Fase 4 |
 | [exposeForBoundary](#exposeforboundary) | frontera | Fase 10 (opcional) |
-| [defineRole](#definerole) | polimorfismo | Fase 9 (planificada) |
-| [addImplementor](#addimplementor) | polimorfismo | Fase 9 (planificada) |
-| [generalizeCollaborator](#generalizecollaborator) | refactoring | Fase 9 (planificada) |
-| [removeMethod](#removemethod) | refactoring | Fase 9 (planificada) |
+| [defineRole](#definerole) | polimorfismo | Fase 9a |
+| [addImplementor](#addimplementor) | polimorfismo | Fase 9a |
+| [generalizeCollaborator](#generalizecollaborator) | refactoring | Fase 9a |
+| [removeMethod](#removemethod) | refactoring | Fase 9a |
 | [moveMethod](#movemethod) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [extractClass](#extractclass) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [replaceConditionalWithPolymorphism](#replaceconditionalwithpolymorphism) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
@@ -242,7 +242,7 @@ Crea un value object inmutable, con igualdad por valor, invariantes y al menos u
   - `factories` — `[{selector, params, body}]` — opcional — métodos de fábrica estáticos.
   - `package` — string — opcional.
 - **Salida**: `applied` con el archivo nuevo.
-- **Señales** (`signals[]`, no bloquean): `TYPE_CODE` (`ORDINAL_CONSTANTS`: un único dato entero, instanciado solo en sus constantes, que se compara por igualdad consigo mismo o con un literal, se ordena contra un literal o va en un `switch`; `human_review` hasta la Fase 9, D-090).
+- **Señales** (`signals[]`, no bloquean): `TYPE_CODE` (`ORDINAL_CONSTANTS`: un único dato entero, instanciado solo en sus constantes, que se compara por igualdad consigo mismo o con un literal, se ordena contra un literal o va en un `switch`; `human_review` hasta la Fase 9b, D-090; desde la Fase 9a su `required` y su sugerencia llevan a la forma manual de State: `defineRole` + `addImplementor` y el estado interno reasignable, D-095).
 - **Rechazos típicos**: `EMPTY_VALUE_OBJECT`, `NAMING`, `PRECONDITION_FAILED` (`MUTABLE_VO_FIELD`: un campo que no es de un tipo inmutable conocido —primitivos y envoltorios, `String`, `BigDecimal`, `BigInteger`, `java.time`, `UUID`, `Currency`, value objects, records y enums del dominio; un nombre calificado, un genérico, un arreglo o un concepto no lo son, D-070—, o una operación que asigna un campo; `CLASS_EXISTS`, `ACCESSOR`), `INVALID_INPUT` (invariante que no es una expresión booleana, constante que no es `MAYUSCULAS`, dos operaciones con el mismo selector y aridad).
 - **Implementación (Fase 4)**: el servidor genera el constructor que valida las invariantes (`IllegalArgumentException`), `equals` y `hashCode` por valor (D-059); la LLM no los escribe.
 
@@ -309,21 +309,34 @@ Genera un accesor `getX()` solo en una clase de frontera aprobada (`boundary.cla
 
 ### defineRole
 
-Crea un rol (interfaz). Necesita al menos 2 implementadores, salvo que sea un puerto aprobado (`roles.approvedPorts`).
+Crea un rol (interfaz). Necesita al menos 2 implementadores, salvo que sea un puerto aprobado (`roles.approvedPorts`). Disponible desde la Fase 9a.
 
-- **Entrada**: `name` — string — obligatorio (sin prefijo `I` ni sufijo `Impl`); `messages` — `[{selector, params, returnType}]` — obligatorio (al menos uno); `port` — boolean — opcional; `package` — string — opcional.
-- **Salida**: `applied` con el archivo del rol.
-- **Rechazos típicos**: `NAMING`, `RESERVED_SELECTOR`, `PORT_NOT_APPROVED`.
+- **Entrada**: `name` — string — obligatorio (sin prefijo `I` ni sufijo `Impl`); `responsibility` — string — obligatorio (el papel que cumplen sus implementadores, en una oración; queda como Javadoc, D-094); `messages` — `[{selector, params, returnType}]` — obligatorio (al menos uno, sin selectores repetidos: un rol no sobrecarga, D-094); `port` — boolean — opcional; `package` — string — opcional.
+- **Salida**: `applied` con el archivo del rol (una interfaz con métodos abstractos). El rol queda **pendiente**: durante la sesión no bloquea nada y `validateSession` exige 2 implementadores (`SINGLE_IMPLEMENTOR_ROLE`), salvo que sea un puerto aprobado.
+- **Rechazos típicos**:
+  - `NAMING` (`INTERFACE_PREFIX` para `ICarrito`, el sufijo `Impl`), `RESERVED_SELECTOR` (`getNombre`).
+  - `PORT_NOT_APPROVED`: `port: true` con un nombre simple que no está en `roles.approvedPorts` de la config protegida (D-097). Los puertos los aprueba una persona; se pide con `escalate`.
+  - `INVALID_INPUT`: `MARKER_ROLE` (lista de mensajes vacía, E-104), un selector repetido, un tipo que no parsea.
+  - `PRECONDITION_FAILED`: `ROLE_ACCESSOR` (un mensaje sin parámetros que no devuelve `void`, `boolean` ni un tipo simple del dominio —un primitivo, un arreglo, un tipo calificado, un genérico como `Optional<String>` o `List<Dinero>`, un tipo del JDK—: un getter en el rol, E-106, E-110, D-099, D-103; los puertos aprobados quedan afuera), `CLASS_EXISTS`.
+- **Config protegida**: `{"roles": {"approvedPorts": ["Reloj"]}}` (nombres simples; D-097).
 
-Solicitud: `{ "name": "Reloj", "port": true, "messages": [{ "selector": "ahora", "params": [], "returnType": "Instant" }] }`
+```json
+{ "name": "Reloj", "responsibility": "Da la hora actual.", "port": true,
+  "messages": [{ "selector": "ahora", "params": [], "returnType": "Instant" }] }
+```
 
 ### addImplementor
 
 Hace que una clase implemente un rol. Agrega cuerpos nuevos o adopta métodos existentes de igual firma.
 
 - **Entrada**: `role` — string — obligatorio; `class` — string — obligatorio; `implementations` — `[{selector, body}]` — opcional (exactamente los mensajes del rol que la clase todavía no define).
-- **Salida**: `applied` con la clase modificada.
-- **Rechazos típicos**: `PRECONDITION_FAILED` (faltan o sobran implementaciones) y las reglas de cuerpo de `defineMessage`.
+- **Salida**: `applied` con la clase modificada: `implements Rol`, `@Override` en los métodos adoptados (los de igual selector, parámetros y retorno) y un método público con `@Override` por cada implementación nueva. Completa un concepto incompleto (un estado sin datos creado sin mensajes) y suma un implementador al rol pendiente.
+- **Rechazos típicos** (`PRECONDITION_FAILED`, subcódigos): `ROLE_NOT_FOUND`, `NOT_A_ROLE`, `CLASS_NOT_FOUND`, `NOT_A_CLASS`, `ALREADY_IMPLEMENTS`; `INCOMPATIBLE_METHOD` (la clase tiene el selector con otra firma); `MISSING_IMPLEMENTATIONS` y `UNEXPECTED_IMPLEMENTATIONS` (`evidence.items`: `selector/aridad` que faltan, selectores que sobran o que la clase ya define); `ACCESSOR` (un cuerpo, nuevo o adoptado, que es un getter o un setter de la clase —implementadores DTO, E-108— o que devuelve tal cual un parámetro del tipo propio o del rol —setter lavado, E-109, D-102—); `REFUSED_MESSAGE` (un cuerpo que es solo `throw new UnsupportedOperationException(...)`: el implementador rechaza el rol, E-021, D-105). La adopción compara los tipos por su forma (`java.util.List<Dinero>` y `List<Dinero>` son el mismo).
+- **Señales**: `TYPE_FLAG/CONSTANT_ANSWER` (`human_review`, D-104, provisoria): un mensaje sin parámetros contestado con una constante, también disfrazada (`!false`, `Boolean.valueOf(true)`, `this != null`, una local, un privado); puede ser una bandera de tipo (E-107) o un predicado de estado legítimo. Después, las reglas de cuerpo de `defineMessage` (`BODY_SUBSET`, `LAW_OF_DEMETER`...). `INVALID_INPUT` si una implementación repite el selector.
+
+```json
+{ "role": "MedioDePago", "class": "ValeDeRegalo", "implementations": [{ "selector": "admite", "body": "return saldo.cubre(importe);" }] }
+```
 
 ---
 
@@ -333,17 +346,21 @@ Hace que una clase implemente un rol. Agrega cuerpos nuevos o adopta métodos ex
 
 Cambia el tipo de un colaborador de la clase concreta al rol que implementa. Los puntos de llamada no cambian.
 
+Disponible desde la Fase 9a.
+
 - **Entrada**: `class` — string — obligatorio; `field` — string — obligatorio (campo privado de instancia); `role` — string — obligatorio.
-- **Salida**: `applied` con la clase modificada.
-- **Rechazos típicos**: `PRECONDITION_FAILED` (el tipo no implementa el rol, o el campo se usa para algo más que enviarle mensajes del rol).
+- **Salida**: `applied` con la clase modificada: el campo y el parámetro del constructor que lo asigna pasan al tipo del rol.
+- **Rechazos típicos** (`PRECONDITION_FAILED`, subcódigos): `CLASS_NOT_FOUND`, `FIELD_NOT_FOUND`, `ROLE_NOT_FOUND`, `NOT_A_ROLE`, `ALREADY_GENERALIZED`; `NOT_AN_IMPLEMENTOR` (el tipo del campo no es una clase del dominio que implementa el rol directamente; las colecciones no se generalizan); `FIELD_USED_BEYOND_ROLE` (el campo se usa para algo más que recibir mensajes del rol o ser reasignado; `evidence.items`: `línea N: uso`). Lo que se le pide fuera del rol se reescribe antes (`removeMethod` + `defineMessage`).
 
 ### removeMethod
 
 Borra un método que nadie envía y que no implementa un mensaje de rol o supertipo.
 
+Disponible desde la Fase 9a.
+
 - **Entrada**: `class` — string — obligatorio; `selector` — string — obligatorio; `arity` — entero >= 0 — opcional (obligatorio si el selector está sobrecargado).
-- **Salida**: `applied` con la clase modificada.
-- **Rechazos típicos**: `PRECONDITION_FAILED` (el método tiene emisores; `evidence.items` los lista).
+- **Salida**: `applied` con la clase modificada y `metrics.before`/`metrics.after` (el WMC baja).
+- **Rechazos típicos** (`PRECONDITION_FAILED`, subcódigos): `CLASS_NOT_FOUND`, `NOT_A_CLASS`, `METHOD_NOT_FOUND`; `IMPLEMENTS_ROLE_MESSAGE` (implementa un mensaje de un rol); `OVERRIDES_SUPERTYPE` (`@Override`, un método de `Object` o de una clase del dominio que extiende); `HAS_SENDERS` (`evidence.items`: `Clase:línea` en el dominio y `archivo:línea` fuera del dominio; en el dominio los envíos se resuelven por el tipo del receptor y la aridad, las referencias a método cuentan, y un receptor que no se puede resolver cuenta como emisor; fuera del dominio no se resuelven tipos: cuenta todo envío con ese selector y aridad, aunque el archivo no nombre la clase. Falla cerrado, D-101, D-105). La recursión dentro del método que se borra no cuenta. `INVALID_INPUT` (`OVERLOADED_SELECTOR`) si el selector está sobrecargado y falta `arity`.
 
 ### Refactorings no disponibles
 
@@ -380,11 +397,11 @@ Reemplaza un campo código de tipo por un rol de estado. Entrada: `class`, `fiel
 
 | Operación no disponible | Cómo lograr el efecto hoy |
 |---|---|
-| `moveMethod` | `defineMessage` en la clase destino con el cuerpo adaptado a sus propios datos. Quitar el original o redirigir a sus emisores requiere `escalate` (`removeMethod`, planificada). |
-| `extractClass` | `defineConcept` (o `defineValueObject`) con la parte extraída; `addCollaborator` en la clase original hacia la nueva; el comportamiento nuevo, con `defineMessage`. Quitar campos o métodos de la clase original requiere `escalate` (`removeMethod`, planificada). |
-| `replaceConditionalWithPolymorphism` | Un concepto por caso con `defineConcept`, cada uno con su versión del mensaje que varía (`defineMessage`); el rol común y el reemplazo del condicional llegan con `defineRole`, `addImplementor`, `generalizeCollaborator` y `removeMethod` (planificadas). Mientras tanto, `escalate`. |
+| `moveMethod` | `defineMessage` en la clase destino con el cuerpo adaptado a sus propios datos; cuando el original ya no tiene emisores, `removeMethod` lo quita. Redirigir a sus emisores requiere `escalate`. |
+| `extractClass` | `defineConcept` (o `defineValueObject`) con la parte extraída; `addCollaborator` en la clase original hacia la nueva; el comportamiento nuevo, con `defineMessage`. Los métodos de la clase original que ya nadie envía se quitan con `removeMethod`; quitar campos requiere `escalate`. |
+| `replaceConditionalWithPolymorphism` | El rol común con `defineRole` (el mensaje que varía); un concepto por caso con `defineConcept`, que cumple el rol con `addImplementor` y su versión del mensaje; el colaborador que decidía por tipo pasa al rol con `generalizeCollaborator`, y el método con el condicional, ya sin emisores, se quita con `removeMethod`. Reescribir un método que tiene emisores requiere `escalate`. |
 | `replacePrimitiveWithObject` | `defineValueObject` con el primitivo como campo y operaciones reales; `addCollaborator` con el nuevo tipo. Quitar el campo primitivo original requiere `escalate`. |
-| `replaceTypeCodeWithState` | Un concepto por estado con `defineConcept`, cada uno con el comportamiento de su estado (`defineMessage`); el rol de estado común llega con `defineRole` y `addImplementor` (planificadas). Quitar el código de tipo original requiere `escalate`. |
+| `replaceTypeCodeWithState` | El rol de estado con `defineRole` (las transiciones o el comportamiento que cambia, por ejemplo `siguiente()`); un concepto por estado con `defineConcept`, sin colaboradores si no tiene datos, que cumple el rol con `addImplementor`; en el dueño, el estado interno del tipo del rol con `addCollaborator` (`internal`, `initial: new EstadoInicial()`) y transiciones como `estado = estado.siguiente()` (L-017). Quitar el código de tipo original requiere `escalate`. |
 
 ---
 
@@ -396,7 +413,7 @@ Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin compor
 
 - **Entrada**: ninguna (`{}`).
 - **Sesión desconocida** (una línea ilegible en la bitácora, D-085): evalúa todo el dominio; el cierre lleva `scope: "domain"` y desde ahí la sesión vuelve a conocerse.
-- **Qué evalúa**: sobre cada clase tocada desde el último cierre que sigue en el dominio, `PRECONDITION_FAILED/INCOMPLETE_CONCEPT` (un concepto sin ningún mensaje público de instancia; no se exige durante la sesión), todas las reglas del perfil y las reglas del dominio entero en lo que dicen de esas clases. `SINGLE_IMPLEMENTOR_ROLE` llega con la Fase 9.
+- **Qué evalúa**: sobre cada clase tocada desde el último cierre que sigue en el dominio, `PRECONDITION_FAILED/INCOMPLETE_CONCEPT` (un concepto sin ningún mensaje público de instancia; no se exige durante la sesión), todas las reglas del perfil y las reglas del dominio entero en lo que dicen de esas clases. Desde la Fase 9a, `SINGLE_IMPLEMENTOR_ROLE/TOO_FEW_IMPLEMENTORS` sobre los roles tocados: menos de 2 clases del dominio que lo implementan y no es un puerto aprobado (`evidence`: `role`, `implementors`; sugiere `addImplementor`). Durante la sesión un rol pendiente no bloquea (D-098).
 - **Salida**: `ok` con `touched` (clases calificadas validadas), `session: "closed"` y, si hay, `signals[]`; o `rejected` con todas las violaciones en `violations` (la sesión sigue abierta).
 - **Bitácora**: el cierre queda con su `touched`; la sesión sobrevive a un reinicio del servidor.
 

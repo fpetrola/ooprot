@@ -43,7 +43,13 @@ class TypeCodeTest {
         // D-090 (decisión del usuario): señal de revisión humana hasta que existan roles y State (Fase 9).
         assertThat(violacion.blocks()).isFalse();
         assertThat(regla.description().asJsonObject()).containsEntry("severity", "human_review");
-        assertThat(DominioDePrueba.guia(violacion)).contains("replaceTypeCodeWithState");
+        // Fase 9a: el camino manual de State (defineRole + addImplementor) ya existe; el refactoring llega en 9b.
+        assertThat(DominioDePrueba.guia(violacion)).contains("defineRole", "addImplementor", "estado = estado.siguiente()",
+                "replaceTypeCodeWithState");
+        assertThat(DominioDePrueba.guia(violacion)).doesNotContain("escalate para el rol común");
+        String sugerida = violacion.<String>describeOn((regla, subcodigo, miembro, evidencia, motivo, refactoring, destino,
+                pista) -> String.valueOf(refactoring));
+        assertThat(sugerida).isEqualTo("defineRole");
         assertThat(DominioDePrueba.guia(violacion)).contains("etapa", "ASIGNADO", "ENTREGADO", "siguiente.etapa != etapa + 1");
     }
 

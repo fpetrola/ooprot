@@ -36,10 +36,17 @@ public final class McpServerBootstrap {
             2. Modelar: defineValueObject para valores con operaciones reales; defineConcept para objetos con \
             responsabilidad, colaboradores y mensajes; addCollaborator para darle estado a un concepto existente; \
             defineMessage para agregar comportamiento. No hay getters ni setters: pedirle al objeto que haga el trabajo.
-            3. Cerrar: validateSession reevalúa lo tocado en la sesión y la cierra; un concepto sin mensajes públicos \
-            no cierra (INCOMPLETE_CONCEPT). describeModel y cada applied traen session (open, pending: cuántas clases \
+            3. Polimorfismo: cuando el comportamiento cambia según el caso (medios de pago, estados de un envío), \
+            defineRole con los mensajes que varían y un implementador por caso con addImplementor (un concepto, sin \
+            colaboradores si no tiene datos). Para el patrón State, el dueño guarda el estado como colaborador interno \
+            del tipo del rol (initial: new EstadoInicial()) y lo cambia con estado = estado.siguiente(). No preguntar \
+            el tipo (instanceof, códigos, banderas): mandar el mensaje. generalizeCollaborator pasa un colaborador de \
+            la clase concreta al rol; removeMethod quita un método que nadie envía.
+            4. Cerrar: validateSession reevalúa lo tocado en la sesión y la cierra; un concepto sin mensajes públicos \
+            no cierra (INCOMPLETE_CONCEPT), ni un rol con menos de 2 implementadores que no sea un puerto aprobado \
+            (SINGLE_IMPLEMENTOR_ROLE). describeModel y cada applied traen session (open, pending: cuántas clases \
             tocadas faltan validar): el trabajo no está terminado mientras la sesión esté abierta.
-            4. Si el protocolo no alcanza, escalate deja una propuesta para revisión humana; no toca código.
+            5. Si el protocolo no alcanza, escalate deja una propuesta para revisión humana; no toca código.
 
             Respuestas: applied (se escribió; signals trae avisos que no bloquean), ok (consulta o sesión cerrada), \
             rejected (no se escribió nada). Un rechazo explica la regla (rule), la evidencia, el motivo (reason), qué \

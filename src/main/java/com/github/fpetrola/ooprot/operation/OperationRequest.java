@@ -51,6 +51,15 @@ public final class OperationRequest {
         return Boolean.TRUE.equals(arguments.get(name));
     }
 
+    /**
+     * Un entero no negativo opcional (Fase 9, {@code arity} de {@code removeMethod}); falta: vacío. La forma la valida
+     * antes el {@link ParameterSpec}.
+     */
+    public java.util.OptionalInt count(String name) {
+        return arguments.get(name) instanceof Number number ? java.util.OptionalInt.of(number.intValue())
+                : java.util.OptionalInt.empty();
+    }
+
     /** Si el argumento vino (no nulo). */
     public boolean has(String name) {
         return arguments.get(name) != null;

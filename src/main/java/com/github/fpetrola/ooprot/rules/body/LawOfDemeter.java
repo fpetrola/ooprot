@@ -142,9 +142,21 @@ public final class LawOfDemeter implements BodyRule {
         Violation violation = violation(body, message, receiverText, type, selector,
                 new DirectCollaborator(sends, types).of(receiver));
         Optional<Node> contamination = sends.contaminationOf(receiver);
-        return Optional.of(contamination.map(source -> violation.withEvidence(Map.of(
-                "contaminatedBy", source.toString(),
-                "line", source.getBegin().map(position -> position.line).orElse(0)))).orElse(violation));
+        return Optional.of(contamination.map(source -> violation.withEvidence(contaminationEvidence(source)))
+                .orElse(violation));
+    }
+
+    /**
+     * La asignación que contaminó el campo, su línea y el miembro donde está ({@code contaminatedIn}): la violación
+     * puede caer en otro miembro, el que le manda el mensaje al campo ya contaminado.
+     */
+    private static Map<String, Object> contaminationEvidence(Node source) {
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put("contaminatedBy", source.toString());
+        evidence.put("line", source.getBegin().map(position -> position.line).orElse(0));
+        source.findAncestor(com.github.javaparser.ast.body.CallableDeclaration.class).ifPresent(member ->
+                evidence.put("contaminatedIn", member.getNameAsString() + "/" + member.getParameters().size()));
+        return evidence;
     }
 
     private Violation violation(CodeBody body, Node node, String receiver, ResolvedType type, String selector,
