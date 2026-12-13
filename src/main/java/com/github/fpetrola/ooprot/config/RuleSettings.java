@@ -76,6 +76,13 @@ public final class RuleSettings {
             "java.util.Objects", "java.util.Comparator", "java.util.Collections", "java.util.Arrays", "java.util.stream.*",
             "java.time.*", "java.util.regex.*", "java.util.EnumSet");
 
+    private static final List<String> DEFAULT_IDENTITY_LEXICON = List.of(
+            "Id", "Identificador", "Identidad", "Codigo", "Clave", "Key", "Ref", "Referencia", "Token", "Handle", "Uuid",
+            "Guid", "Identifier", "Code", "Reference");
+    private static final List<String> DEFAULT_IDENTITY_COMPOUND_LEXICON = List.of("Numero", "Nro", "Number");
+    private static final List<String> DEFAULT_IDENTIFIER_NAMES = List.of(
+            "isbn", "issn", "ean", "upc", "sku", "dni", "cuit", "cuil", "cbu", "iban", "pasaporte", "passport");
+
     private static final double ONE_THIRD = 1.0 / 3;
 
     private final JsonNode rules;
@@ -250,6 +257,65 @@ public final class RuleSettings {
         return positive("antiFragmentation", "maxTrivialPrivateMethods", 2);
     }
 
+    // --- identidad (Fase 7, plan §8.6): léxico, pesos y umbrales del puntaje de DISGUISED_IDENTITY ---
+
+    /**
+     * Palabras que delatan un identificador en el nombre de un tipo o de un campo (§8.6 B1), como palabra en camelCase
+     * ({@code ClienteId}, {@code codigoDeLibro}). Los renombres que no las usan ({@code Legajo}, {@code Credencial},
+     * {@code Ticket}) se detectan por el uso, no por el nombre.
+     */
+    public List<String> identityLexicon() {
+        return words("identity", "lexicon", DEFAULT_IDENTITY_LEXICON);
+    }
+
+    /** Palabras que delatan un identificador solo seguidas de "De"/"Del"/"Of" y un nombre ({@code NumeroDePedido}). */
+    public List<String> identityCompoundLexicon() {
+        return words("identity", "compoundLexicon", DEFAULT_IDENTITY_COMPOUND_LEXICON);
+    }
+
+    /**
+     * Nombres de identificadores específicos de una cosa ({@code isbn}, {@code dni}): un campo crudo con ese nombre en
+     * otro tipo que tiene el mismo campo es la referencia por valor a ese tipo (§8.6 C3, E-090).
+     */
+    public List<String> identifierNames() {
+        return words("identity", "identifierNames", DEFAULT_IDENTIFIER_NAMES);
+    }
+
+    /** Peso de la forma de ficha opaca (§8.6 A). */
+    public int identityWeightOpaqueToken() {
+        return positive("identity", "weights", "opaqueToken", 2);
+    }
+
+    /** Peso de una palabra del léxico en el nombre (§8.6 B1). */
+    public int identityWeightNameAffix() {
+        return positive("identity", "weights", "nameAffix", 1);
+    }
+
+    /** Peso de la correlación del nombre con otro tipo del dominio ({@code ClienteId} con {@code Cliente}, §8.6 B2). */
+    public int identityWeightNameCorrelation() {
+        return positive("identity", "weights", "nameCorrelation", 2);
+    }
+
+    /** Peso de la referencia por valor: otro concepto guarda el valor en lugar del objeto (§8.6 C3). */
+    public int identityWeightReferenceByValue() {
+        return positive("identity", "weights", "referenceByValue", 2);
+    }
+
+    /** Peso de la acuñación: el valor nace de una sucesión o un contador (§8.6 C4; D-123: pesa menos que las demás). */
+    public int identityWeightMinting() {
+        return positive("identity", "weights", "minting", 1);
+    }
+
+    /** Desde este puntaje, {@code DISGUISED_IDENTITY} emite una señal de revisión humana. */
+    public int identityReviewAt() {
+        return positive("identity", "reviewAt", 3);
+    }
+
+    /** Desde este puntaje, {@code DISGUISED_IDENTITY} rechaza. */
+    public int identityRejectAt() {
+        return positive("identity", "rejectAt", 4);
+    }
+
     private void validate() {
         forbiddenNameSuffixes();
         forbiddenNamePrefixes();
@@ -278,6 +344,18 @@ public final class RuleSettings {
         dataClassHighComplexity();
         dataClassVeryHighComplexity();
         antiFragmentationMaxTrivialPrivateMethods();
+        identityLexicon();
+        identityCompoundLexicon();
+        identifierNames();
+        identityWeightOpaqueToken();
+        identityWeightNameAffix();
+        identityWeightNameCorrelation();
+        identityWeightReferenceByValue();
+        identityWeightMinting();
+        if (identityReviewAt() > identityRejectAt()) {
+            throw new IllegalArgumentException("config.json: rules.identity.reviewAt (" + identityReviewAt()
+                    + ") no puede ser mayor que rules.identity.rejectAt (" + identityRejectAt() + ")");
+        }
     }
 
     private List<String> words(String section, String field, List<String> fallback) {
@@ -307,6 +385,18 @@ public final class RuleSettings {
         if (!value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 1) {
             throw new IllegalArgumentException("config.json: rules." + section + "." + field + " debe ser un entero positivo: "
                     + value);
+        }
+        return value.asInt();
+    }
+
+    private int positive(String section, String group, String field, int fallback) {
+        JsonNode value = rules.path(section).path(group).path(field);
+        if (value.isMissingNode()) {
+            return fallback;
+        }
+        if (!value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 1) {
+            throw new IllegalArgumentException("config.json: rules." + section + "." + group + "." + field
+                    + " debe ser un entero positivo: " + value);
         }
         return value.asInt();
     }

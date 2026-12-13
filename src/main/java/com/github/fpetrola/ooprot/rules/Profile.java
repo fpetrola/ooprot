@@ -9,6 +9,8 @@ import com.github.fpetrola.ooprot.rules.design.DataClass;
 import com.github.fpetrola.ooprot.rules.design.FeatureEnvy;
 import com.github.fpetrola.ooprot.rules.design.GodClass;
 import com.github.fpetrola.ooprot.rules.body.LawOfDemeter;
+import com.github.fpetrola.ooprot.rules.identity.DisguisedIdentity;
+import com.github.fpetrola.ooprot.rules.identity.InternalLookupAsCollaboration;
 import com.github.fpetrola.ooprot.rules.naming.Naming;
 import com.github.fpetrola.ooprot.rules.naming.ReservedSelector;
 import com.github.fpetrola.ooprot.rules.naming.UniqueSimpleNames;
@@ -32,10 +34,10 @@ public enum Profile {
             BodySubset bodySubset = new BodySubset(settings);
             return new RuleSet(List.of(new Naming(settings), new ReservedSelector(settings),
                     new PrimitiveCollaborator(settings), new EmptyValueObject(), new TypeCode(), bodySubset,
-                    new FeatureEnvy(settings), new DataClass(settings), new GodClass(settings), new AntiFragmentation(settings),
+                    new InternalLookupAsCollaboration(), new FeatureEnvy(settings), new DataClass(settings), new GodClass(settings), new AntiFragmentation(settings),
                     new TypeFlag()),
                     List.of(new LawOfDemeter(settings), bodySubset),
-                    List.of(new UniqueSimpleNames(), new TypeLabel()));
+                    List.of(new UniqueSimpleNames(), new TypeLabel(), new DisguisedIdentity(settings)));
         }
     };
 

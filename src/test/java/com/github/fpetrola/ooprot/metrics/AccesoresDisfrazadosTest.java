@@ -170,7 +170,11 @@ class AccesoresDisfrazadosTest {
             "public void m(BigDecimal e) { Objects.requireNonNull(e); this.total = e; }",
             "public Fuente m(BigDecimal e) { if (e != null) { total = e; } return this; }",
             // E-102: copiar el estado de otra instancia del propio tipo
-            "public void m(Fuente otro) { total = otro.total; }"
+            "public void m(Fuente otro) { total = otro.total; }",
+            // E-101 (Fase 7, D-126): el valor nuevo construido con el tipo del campo y los parámetros tal cual
+            "public void m(String crudo) { total = new BigDecimal(crudo); }",
+            "public void m(String crudo) { this.nombre = new String(crudo); }",
+            "public void m(String crudo) { total = (new BigDecimal(crudo)); }"
     })
     void unAccesorDisfrazadoEsUnDatoParaQuienLoLlamaYNoEsFuncional(String metodo) {
         DomainSnapshot foto = dominio(metodo);
@@ -221,8 +225,10 @@ class AccesoresDisfrazadosTest {
             // E-100 (abierta, Fase 8): un efecto o una guarda real además de la asignación
             "public void m(String e) { nombre = e; items.add(e); }",
             "public void m(String e) { if (items.contains(e)) { throw new IllegalStateException(); } nombre = e; }",
-            // E-101 (abierta, Fase 7): el valor nuevo armado desde un dato crudo
-            "public void m(String crudo) { nombre = new String(crudo.toCharArray()); }"
+            // E-101: construir con algo que no es el parámetro tal cual (un cálculo) es comportamiento (D-126)
+            "public void m(String crudo) { nombre = new String(crudo.toCharArray()); }",
+            "public void m(String crudo, int u) { nombre = new String(crudo + u); }",
+            "public void m(BigDecimal e) { total = new BigDecimal(e.add(total).toString()); }"
     })
     void unaOperacionQueCalculaOGuardaAlgoDerivadoNoEsAccesor(String metodo) {
         DomainSnapshot foto = dominio(metodo);

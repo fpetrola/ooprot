@@ -191,6 +191,44 @@ class ProtectedConfigTest {
                 .hasMessageContaining("rules.dataClass.fewPublicData");
     }
 
+    // --- Fase 7: léxico, pesos y umbrales del puntaje de identidad (plan §8.6) ---
+
+    @Test
+    void sinArchivoElPuntajeDeIdentidadTieneSusPesosYUmbralesPorDefecto() {
+        RuleSettings reglas = ProtectedConfig.readFrom(raiz).ruleSettings();
+
+        assertThat(reglas.identityLexicon()).contains("Id", "Codigo", "Clave", "Key", "Token", "Uuid", "Referencia");
+        assertThat(reglas.identityLexicon()).doesNotContain("Legajo", "Credencial", "Ticket");
+        assertThat(reglas.identityCompoundLexicon()).containsExactly("Numero", "Nro", "Number");
+        assertThat(reglas.identifierNames()).contains("isbn", "sku", "dni", "cuit");
+        assertThat(reglas.identityWeightOpaqueToken()).isEqualTo(2);
+        assertThat(reglas.identityWeightNameAffix()).isEqualTo(1);
+        assertThat(reglas.identityWeightNameCorrelation()).isEqualTo(2);
+        assertThat(reglas.identityWeightReferenceByValue()).isEqualTo(2);
+        assertThat(reglas.identityWeightMinting()).isEqualTo(1);
+        assertThat(reglas.identityReviewAt()).isEqualTo(3);
+        assertThat(reglas.identityRejectAt()).isEqualTo(4);
+    }
+
+    @Test
+    void elPuntajeDeIdentidadSeConfiguraYSeValida() throws IOException {
+        escribirConfig("""
+                {"rules": {"identity": {"lexicon": ["Id"], "weights": {"minting": 2}, "rejectAt": 5}}}""");
+        RuleSettings reglas = ProtectedConfig.readFrom(raiz).ruleSettings();
+        assertThat(reglas.identityLexicon()).containsExactly("Id");
+        assertThat(reglas.identityWeightMinting()).isEqualTo(2);
+        assertThat(reglas.identityWeightOpaqueToken()).isEqualTo(2);
+        assertThat(reglas.identityRejectAt()).isEqualTo(5);
+
+        escribirConfig("{\"rules\": {\"identity\": {\"weights\": {\"opaqueToken\": 0}}}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules.identity.weights.opaqueToken");
+
+        escribirConfig("{\"rules\": {\"identity\": {\"reviewAt\": 5, \"rejectAt\": 4}}}");
+        assertThatThrownBy(() -> ProtectedConfig.readFrom(raiz)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("rules.identity.reviewAt");
+    }
+
     // --- Fase 9: roles.approvedPorts ---
 
     @Test

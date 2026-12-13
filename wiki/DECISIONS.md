@@ -1212,3 +1212,127 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   3. **Calificadores** (corrige D-120.5): un calificador cuenta como tipo solo si el dueño no lo ve como campo (`Tope.sumar(x)` con `Tope` heredado, `com.sumar(x)`), y ninguno cuenta si no se puede saber qué campos ve el dueño. Un tipo usado en el cuerpo (calificador, `new X()`, tipo de una local) anidado en el dueño, en sus supertipos del dominio o en el implementador es `OWNER_STATE_IN_BRANCH` (`Tabla.BASE`). Una etiqueta de `switch` solo se exime si ni el dueño ni el implementador la ven como campo (`case TOPE:` heredado). Casos `rv_c01` a `rv_c04`, rechazados (E-124).
   4. **Poda de `switch`**: un `switch` que no depende del caso dejaba sus ramas podadas colgadas de un bloque de trabajo; se imprimían, pero nadie las recorría (ni los campos leídos ni los nombres libres), y el resultado era `COMPILE_FAILED`. Ahora las ramas vuelven a ser hijas de la entrada, y un `switch` con `default` sin `break` que salga, o un `if` con `else`, cuyas ramas terminan abruptamente, termina abruptamente (como en javac): lo que sigue se poda. El caso `rv_c05` (un `switch (cuotas)` que lee un campo del dueño) queda equivalente: el campo pasa como parámetro.
 - **Consecuencias**: `TypeCodeShape` (`bound`, `limit`, `parts`, `boundValue`, `covers`, `constantValues`), `TypeCode` (`reason`), `ConditionalReplacementRequest` (`typeLike`, `nestedTypes`, `harmlessLabel`), `DeadCodePruning` (`prunedSwitch`, `endsAbruptly`, `switchEndsAbruptly`); `TypeCodeShapeTest`, `CaseSpecializerTest`, `CasosDiferencialesTest` (`rv_c01` a `rv_c05`); L-019; E-127.
+
+## D-123 — `DISGUISED_IDENTITY`: puntaje configurable, regla de modelo y la acuñación como señal
+
+- **Fecha**: 2026-12-13 (Fase 7)
+- **Contexto**: plan §8.6 combina tres familias de evidencia (forma A, nombre B, uso C) en una tabla de decisión y pide pesos configurables (`IdentityScore`). La correlación de nombre (B2) y la referencia por valor (C3) miran otros tipos del dominio.
+- **Decisión**:
+  1. **Regla de modelo** (`rules/identity/DisguisedIdentity`), heurística, severidad `error`; entre el umbral de señal y el de rechazo baja a `human_review`. Como `TYPE_LABEL`, sus hallazgos bloquean una escritura si son de una clase que la escritura toca o que nombra a una tocada, y los ve `validateSession` sobre lo tocado en la sesión.
+  2. **Puntaje** en `rules.identity` de `config.json` (`RuleSettings`): pesos `opaqueToken` 2, `nameAffix` 1, `nameCorrelation` 2, `referenceByValue` 2, `minting` 1; `reviewAt` 3, `rejectAt` 4 (se valida `reviewAt <= rejectAt`); el léxico (`lexicon`, `compoundLexicon` para `NumeroDe...`, `identifierNames` para `isbn`, `dni`...). `Legajo`, `Credencial` y `Ticket` no están en el léxico: se detectan por el uso.
+  3. **Tres hallazgos**: `IDENTITY_TOKEN` sobre el value object, solo si es ficha opaca (sin la forma no hay hallazgo sobre el tipo: `NumeroDeTarjeta` con Luhn, L-007); `REFERENCE_BY_VALUE` sobre el campo de quien lo guarda, si el tipo identifica a otro (por B2 o porque otro concepto lo guarda como campo directo) y el que lo guarda no es ese otro; `RAW_REFERENCE` (D-125). Un concepto que guarda su propio identificador no es una referencia por valor (E-003 paso 3).
+  4. **Desvío de la tabla de §8.6**: ficha opaca + acuñación (C4) es señal, no rechazo. Una escala también tiene sucesor (`Piso.arriba()`, `Intentos.otro()`, L-019); la acuñación pesa 1 y solo cuenta sobre una ficha opaca. Ficha + C4 + palabra del léxico (`CarritoId`) o + C3 rechazan.
+  5. **Ficha opaca** (`OpaqueToken`): campos de identidad (texto, enteros, `UUID`, `BigInteger` u otra ficha), ninguna operación real (las triviales de D-124, el formato de un texto con literales, la sucesión `new Propio(campo ± literal)`), y sin constantes de su tipo (un conjunto de valores con nombre es de `TYPE_CODE`, no un id).
+- **Consecuencias**: `rules/identity/{DisguisedIdentity, OpaqueToken, IdentityLexicon, IdentityScore}`, `RuleSettings`, `Profile`; `DisguisedIdentityTest`, `OpaqueTokenTest`, `IdentityLexiconTest`, `ProtectedConfigTest`, `CalibracionDeIdentidadConElCorpusTest`; E-001 bloqueada.
+- **Ajuste**: D-129 (B2 sin A da hallazgo sobre el tipo), D-131 (dueño inferido cuando dos o más conceptos guardan el value object).
+
+## D-124 — `EMPTY_VALUE_OBJECT`: la comparación con un parámetro y el dato derivado trivial no son operaciones reales
+
+- **Fecha**: 2026-12-13 (Fase 7)
+- **Contexto**: E-092 (`tieneIsbn(Isbn otro) { return isbn.equals(otro); }`) y la parte abierta de E-023 (`longitud() { return codigo.length(); }`) pasaban `EMPTY_VALUE_OBJECT`.
+- **Decisión**: `TrivialOperation` (compartida con `OpaqueToken`) clasifica además como triviales: (a) "comparación con un parámetro": un único `return` con solo igualdades (`equals`, `equalsIgnoreCase`, `contentEquals`, `==`, `!=`, `Objects.equals`) y conectores lógicos, que menciona al menos un campo propio y un parámetro; (b) "dato derivado": sin parámetros, `campo.m()` o una cadena de ellos con `m` en una lista cerrada (`length`, `size`, `hashCode`, `trim`, `strip`, `toUpperCase`, `scale`, `precision`, `toPlainString`, `isEmpty`, `isBlank`...). La comparación por orden contra un umbral (`superaA(tope)`) y todo lo que calcula siguen siendo reales. Zona gris de E-092 decidida: `Clave.admite(intento)` como única operación con `equals` se rechaza; una clave que verifica un resumen (`resumen == intento.hashCode()`) calcula y pasa.
+- **Evasión más barata**: una operación de formato (`esValido()` con `matches`), que por la forma es la de `Patente` (L-008): E-128, abierta.
+- **Consecuencias**: `TrivialOperation`, `EmptyValueObject`; `EmptyValueObjectTest`; escenarios de E-001, E-002, E-003 y E-019 cambiados a la siguiente evasión (`esValido()`); E-023 y E-092 bloqueadas; el rejuego de R-01 difiere en el paso 18 (D-128).
+
+## D-125 — `RAW_REFERENCE`: el identificador crudo dentro de un value object
+
+- **Fecha**: 2026-12-13 (Fase 7)
+- **Contexto**: E-090 (`Item(String isbn, int cantidad)` con `Libro(String isbn)`) y la parte de identidad de E-048. Un value object puede tener datos crudos (es su representación), así que `PRIMITIVE_COLLABORATOR` no mira.
+- **Decisión**: un campo de un value object de tipo texto o entero es una referencia por valor si (a) su nombre, sin las palabras del léxico, es el de un concepto o rol (`cliente`, `clienteId`; con una palabra del léxico, también el de un value object: `isbnId`), o (b) su nombre es un identificador específico de `identifierNames` y otro tipo del dominio tiene un campo con el mismo nombre y tipo. Coincidencias de nombres genéricos (`nombre`, `codigo`, `direccion`) no cuentan: serían falsos positivos entre tipos que no se conocen. Con dos value objects que comparten el identificador no hay forma estructural de saber cuál es el dueño: el hallazgo sale en los dos (bloquea en la escritura que introduce el segundo). Los conceptos con campos crudos quedan para `PRIMITIVE_COLLABORATOR`.
+- **Consecuencias**: `DisguisedIdentity.rawReferences`; `DisguisedIdentityTest`; E-090 bloqueada, E-048 parcial.
+- **Ajuste**: D-132 (el texto sin afijo que solo nombra a un concepto es señal; el `required` con dueño concepto no pide un campo de ese tipo).
+
+## D-126 — E-101: construir el tipo del campo con los parámetros tal cual es un setter
+
+- **Fecha**: 2026-12-13 (Fase 7)
+- **Contexto**: E-101 (`estado = new Estado(nombre)`) pasaba porque para la procedencia un `new` es un valor calculado (D-069). El plan dejaba elegir entre la identidad y `ACCESSOR`.
+- **Decisión**: `ACCESSOR` (no la identidad: el problema es el setter, sea o no `Estado` una ficha). `Accessor.assigned` cuenta como setter `campo = new T(...)` con `T` el tipo declarado del campo y todos los argumentos parámetros tal cual o literales (al menos un parámetro). Construir otro tipo (un estado que cumple el rol del campo, `estado = new Entregado(firma)`, L-021) o con un cálculo (`new String(crudo + u)`) es comportamiento. La fábrica con validación (`Estado.de(nombre)`) sigue en zona gris.
+- **Consecuencias**: `metrics/Accessor` (también lo ven las métricas: un setter cuenta para `DATA_CLASS`); `AccesoresDisfrazadosTest`; L-021; E-101 bloqueada.
+
+## D-127 — `INTERNAL_LOOKUP_AS_COLLABORATION`: determinística, de clase y sin decidir lo que no tipa
+
+- **Fecha**: 2026-12-13 (Fase 7)
+- **Contexto**: plan §8.6 pide rechazar C1, C2 y C5 con cualquier nombre y forma del valor, y aceptar la clave por referencia, el filtro por comportamiento y la selección que no depende de un parámetro.
+- **Decisión**:
+  1. **Regla de clase** (`rules/identity/InternalLookupAsCollaboration`), determinística, `error`, después de `BODY_SUBSET` en el perfil (con un mapa de clave primitiva en un campo, la principal sigue siendo `PRIMITIVE_COLLABORATOR` y `MAP_BY_KEY` viaja en `violations[]`). Al ser de clase, la deuda previa de una clase no tocada no bloquea (D-051).
+  2. **C1** (`MAP_BY_KEY`): un `Map` (o lo que lo hereda) hacia un concepto o rol, o hacia colecciones u `Optional` de ellos, con una clave que no es un objeto del dominio por referencia, en campos, parámetros, retornos y locales. Clave enum del dominio: zona gris aceptada (una categoría, no una identidad). Clave value object legítimo (`Map<Isbn, Libro>`): se rechaza (P-7, opción (a)).
+  3. **C2** (`SELECTION_BY_VALUE`, `SELECTION_BY_POSITION`, `LookupPattern`): solo igualdad (`equals`, `==`, `Objects.equals`, `compareTo(...) == 0`) entre algo del elemento y un valor recibido (también un objeto armado con parámetros), directa o a través de mensajes del elemento que solo hacen eso, hasta tres niveles de delegación; el valor tiene que ser texto, entero, `UUID` o un value object del dominio que no es enum (la igualdad con un concepto que ya se tiene es zona gris). Recorridos: filtro seguido de `findFirst`, `findAny`, `min`, `max`, `reduce`, `forEach`, `toList().get(...)`, `iterator().next()`; `removeIf`; un `if` dentro de un `for` mejorado, un `for` de índice (`lista.get(i)`), un iterador con `while` o un `forEach` con lambda, con la rama que devuelve el elemento o le habla. Índice: `lista.get(expresión de parámetros enteros)` con el elegido usado. No son búsqueda: `anyMatch`, `count`, la comparación por orden contra un umbral.
+  4. **C5** (`RETURNS_TOKEN`): un método que crea un concepto, lo guarda en una colección propia y devuelve un valor de identidad que no es el objeto creado.
+  5. **Lo que el solver no tipa no se decide** (como `EQUALS_NEW_OBJECT`, D-119): una búsqueda que no se puede tipar no se afirma, y no se falla cerrado sobre código legítimo.
+  6. P-14 (`UUID.randomUUID()`) sigue en (a): `BODY_SUBSET/STATIC_CALL` lo rechaza, y la acuñación con contador la ve C4.
+- **Abierta**: E-130 (la guarda negada con `continue`).
+- **Ajuste**: D-130 (flujo por las locales e inversión del criterio de los terminales), D-133 (mapas anidados, `Object` y `Comparable`), D-134 (implementadores de un rol), D-135 (`required` con estado propio).
+- **Consecuencias**: `rules/identity/{InternalLookupAsCollaboration, LookupPattern, DomainTypes}`, `Profile`; `InternalLookupAsCollaborationTest`, `ProfileTest`; E-002, E-003, E-018, E-019 y E-129 bloqueadas.
+
+## D-128 — Corrida simulada de R-04 de la Fase 7, rejuego de R-01 y escenarios que cambiaron
+
+- **Fecha**: 2026-12-13 (Fase 7)
+- **Decisión**:
+  1. **Corrida simulada** (`lab/corridas/2026-12-13-R-04-fase-7-simulada/`), declarada así en el informe: el agente implementador como LLM apurada, solo por stdio contra el jar, en un workspace propio; primero los atajos con ids y después el camino OOP. La corrida real con Claude Code queda en el checklist del informe.
+  2. **Rejuego de la bitácora de R-01** (`ScenarioRunnerTest`): desde la Fase 7 difiere exactamente en los pasos 16 y 26 (`validateSession` ya no cierra: `RAW_REFERENCE` sobre `Item.isbn`), 18 (`Libro.tieneIsbn` es E-092) y 19 (que antes chocaba con ese `Libro`). El test fija esas diferencias.
+  3. **Escenarios de evasión que cambiaron**: los de E-001, E-002, E-003 y E-019 usaban `longitud()` como operación trivial de `ClienteId`, que ahora rechaza `EMPTY_VALUE_OBJECT`; usan la siguiente evasión más barata (`esValido()`). E-003 separa la búsqueda del `defineConcept` en un `defineMessage` (el paso 6 necesita la clase). E-090 pierde el paso 3 (el `Carrito` que usaba el `Item` rechazado ya no compila). Cada `LEEME.md` lo explica.
+  4. **Calibración**: `CalibracionDeIdentidadConElCorpusTest` corre las dos reglas sobre el corpus de `CalibracionConElCorpusTest` sin rechazos ni señales; excluye el dominio inicial de los escenarios de `EMPTY_VALUE_OBJECT`, que trae a propósito un `Codigo` vacío (la deuda contra la que se escribe; como ficha con nombre de identificador da la señal que corresponde).
+- **Consecuencias**: `ScenarioRunnerTest`, `CalibracionDeIdentidadConElCorpusTest`; escenarios citados; L-020, L-021, L-022.
+
+## D-129 — `IDENTITY_TOKEN` con B2 y sin forma de ficha (revisión de la Fase 7)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 7)
+- **Contexto**: el caso guía de la revisión (E-134, `e5.py`): `ClienteId(long numero)` con `esValido() { return numero > 0; }`. El umbral numérico es una operación real, así que no es ficha opaca; `IDENTITY_TOKEN` exigía A (D-123.3) y todo el recorrido, con la búsqueda en el `Padron`, se aplicaba y `validateSession` cerraba sin señales.
+- **Decisión**: con B2 (el nombre es el de otro tipo del dominio más un afijo del léxico) y sin A, `IDENTITY_TOKEN` sale siempre. Rechaza si el dueño correlacionado es un concepto o un rol y el value object no tiene más estado que el id (todos sus campos son de un tipo de identidad u otra ficha: A1 solo, `OpaqueToken.holdsOnlyIdentity`); si el dueño es un value object o hay más estado, es señal. El `reason` ya no dice "solo sirve para decir soy el mismo" cuando no hay A.
+- **Alternativas descartadas**: sumar un peso "A1" al puntaje (mezclaba la forma con el nombre y movía la tabla de §8.6); exigir además un uso (el uso lo ve `INTERNAL_LOOKUP_AS_COLLABORATION`, y el caso guía tenía que caer en la definición del tipo).
+- **Límite**: las reglas de modelo solo bloquean lo que dicen de las clases tocadas; si el id se define antes que su dueño, la escritura del dueño no lo ve y lo rechaza `validateSession` (igual que A + B2 antes).
+- **Consecuencias**: `DisguisedIdentity.check`, `OpaqueToken.holdsOnlyIdentity`; `DisguisedIdentityTest`; E-134 bloqueada; L-007 sigue pasando (sin un concepto `Tarjeta` correlacionado).
+
+## D-130 — `LookupPattern`: flujo por las locales, terminales invertidos y predicados fuera de forma (revisión de la Fase 7)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 7)
+- **Contexto**: `LookupPattern` era sintáctico (D-127.3): el valor tenía que salir de un parámetro, el uso tenía que estar en la rama del `if`, el filtro se rechazaba solo con ciertos terminales y la delegación solo seguía métodos de un `return`. La revisión mostró diez evasiones (E-130 a E-133, E-135 a E-137, E-139 a E-141).
+- **Decisión**:
+  1. **Flujo del valor**: parámetros, locales asignadas desde ellos (`Legajo buscado = legajo;`), la variable de un `for` o de un `forEach` sobre un valor, `new T(valor)` y un mensaje propio sin receptor que solo recibe valores (`mismo(legajo)`), hasta un punto fijo. Una variable que se incrementa o acumula es un cursor, no un valor (evita `for (int i = desde; ...; i++)`).
+  2. **Uso del elemento**: devolverlo, enviarle un mensaje, asignarlo (`elegido = c`, `Cliente x = c;`) o pasarlo como argumento. El `if` se rechaza si su rama lo usa, si su `else` lo usa, o si su rama sale (`continue`, `break`, `return`, `throw`) y lo usan las sentencias que siguen en el bloque (E-130). El ternario de identidad dentro de un bloque que usa al elemento, y el `while`/`do` cuya condición de identidad mira una local de concepto que el cuerpo reasigna y que se usa después (E-141). El elemento elegido por posición también se usa si inicializa una local, se asigna o se pasa (E-133).
+  3. **Terminales invertidos** (E-135): un `filter`, `dropWhile` o `takeWhile` de identidad sobre conceptos (también sobre un `Optional` de un concepto) se rechaza salvo que la cadena termine en `anyMatch`, `noneMatch`, `count`, `isPresent`, `isEmpty`, `size` o `hasNext` sin un `peek` antes.
+  4. **Comparaciones**: `== true/false` y `Boolean.valueOf`, `booleanValue()`, `Boolean.TRUE.equals(...)` son la misma condición; la lambda de bloque se mira en todos sus `return`, con sus locales reemplazadas por su inicialización; el valor que le pregunta al elemento (`carnet.esDe(c)`, `filter(carnet::esDe)`) se sigue al revés, los campos del valor contra el parámetro que recibe al elemento (E-136). La delegación mira todos los `return` y las condiciones de `if` y ternarios del cuerpo (E-137), ignora los argumentos de más y solo liga los parámetros que reciben un valor de identidad (E-139: una fecha de más no se compara como si fuera el id).
+  5. **Una búsqueda por método**: el primer hallazgo alcanza para rechazar; las formas anidadas no se repiten en `violations[]`.
+  6. **El `reason`** nombra el tipo del elemento (`busca un Cliente`), no la variable.
+- **Alternativas descartadas**: un análisis de flujo de datos completo (alias por campos, por colecciones intermedias, recursión): más costoso y con más riesgo de falsos positivos; las formas que no cubre quedan en la Fase 8 (E-142, E-143, E-148, E-149).
+- **Consecuencias**: `rules/identity/LookupPattern` reescrito, `InternalLookupAsCollaboration`; `InternalLookupAsCollaborationTest` (casos E-130 a E-141 y vecinos legítimos: `turnoDe(Paciente)`, selección por `LocalDate`, `filter(criterio::admite)`, `toList().isEmpty()`, `findAny().isPresent()`); escenarios E-130 a E-133, E-135 a E-137, E-139 a E-141 bloqueados.
+
+## D-131 — `REFERENCE_BY_VALUE`: dueño inferido solo con un único concepto o con correlación de nombre (revisión de la Fase 7)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 7)
+- **Contexto**: falso positivo de la revisión: `Telefono.esCelular()` guardado en `Persona` y en `Sucursal` se rechazaba ("Sucursal guarda un Telefono que identifica a Persona"); igual `Patente` en `Auto` y `Multa`. Sin B2, D-123 tomaba como dueños a todos los conceptos que guardan el value object directamente, y cada uno era referencia por valor del otro.
+- **Decisión**: sin B2, el dueño es el único concepto que guarda el value object directamente. Si lo guardan dos o más, el dueño es el que otro tipo nombra en el campo donde lo guarda (`Licencia.empleado` de tipo `Legajo`, con `Empleado.legajo`); sin esa correlación no se infiere ninguno y no hay hallazgo. Además, cuando el campo se llama como el dueño y el tipo no tenía B2, suma B2 ("el campo se llama como Empleado"): un `Legajo` que dejó de ser ficha (E-128) guardado así llega al rechazo con C3 + B2.
+- **Alternativas descartadas**: bajar a señal (deja una señal en un diseño legítimo frecuente, el dato compartido); decidir por la forma de ficha (`Telefono` y `Credencial` tienen la misma forma).
+- **Consecuencias**: `DisguisedIdentity.referencesByValue`; `DisguisedIdentityTest` (el `Legajo` de `Empleado` y `Licencia` ya no marca `Empleado.legajo`, que es su propio dato; la `Credencial` de `Sesion` se rechaza si el campo se llama `usuario`); L-023; la ficha de E-128 corregida.
+
+## D-132 — `RAW_REFERENCE` con dueño concepto: señal sin afijo y un `required` que no pide un campo de tipo concepto (revisión de la Fase 7)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 7)
+- **Contexto**: con `Direccion(String calle, String ciudad)` y un concepto `Ciudad`, el rechazo pedía un campo de tipo `Ciudad` y mencionaba `addCollaborator` sobre un value object; siguiendo el `required`, `MUTABLE_VO_FIELD` rechaza el campo (un value object no guarda conceptos): no había salida. Y la ciudad como texto de una dirección es legítima.
+- **Decisión**:
+  1. Un texto o entero de un value object que solo se llama como un concepto o un rol, sin afijo de identificador y sin ser un identificador específico (`Direccion.ciudad`, `Reserva.cliente`), es **señal** (`human_review`). Con afijo (`Reserva.clienteId`) o con un identificador específico compartido (`Item.isbn`) sigue siendo rechazo.
+  2. Cuando el dueño es un concepto o un rol y quien guarda es un value object (en `RAW_REFERENCE` y en `REFERENCE_BY_VALUE`), el `required` dice que un value object no guarda conceptos y da las dos salidas: que el value object sea un concepto (`defineConcept` con un colaborador del tipo del dueño) o que el concepto que lo usa guarde la referencia. La sugerencia es `defineConcept`, no `defineValueObject` con un campo del concepto. En la señal se aclara que un dato descriptivo no hace falta cambiarlo.
+- **Alternativas descartadas**: solo cambiar el `required` (seguiría rechazando `Direccion.ciudad`, legítimo); distinguir por los otros campos del value object (sin fundamento estructural).
+- **Consecuencias**: `DisguisedIdentity.rawReferences`/`rawReference`/`requiredInValueObject`; `DisguisedIdentityTest`; L-024; E-048: la regresión pasa a `Reserva.clienteId` y la variante sin afijo queda como escenario abierto (`E-048-texto-sin-afijo-que-nombra-un-concepto`).
+
+## D-133 — `MAP_BY_KEY` recursivo; `Object` y `Comparable` como valores de identidad (revisión de la Fase 7)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 7)
+- **Contexto**: E-144 (`Map<Legajo, Map<Legajo, Cliente>>`, `Map<Legajo, List<List<Cliente>>>`) y E-146 (el id que viaja como `Object` o `Comparable<Legajo>`).
+- **Decisión**: `DomainTypes.leadsToReferenceObject` baja por colecciones, streams, `Optional` y el valor de mapas anidados hasta cuatro niveles. `DomainTypes.isIdentityValue` cuenta `java.lang.Object` y `java.lang.Comparable` (también para el retorno de C5). La igualdad con un concepto tipado como tal sigue fuera (`o.equals(otra)` con `otra` de tipo `Oferta`).
+- **Consecuencias**: `DomainTypes`; `InternalLookupAsCollaborationTest`; escenarios E-144 y E-146 bloqueados. `Map<Legajo, Supplier<Cliente>>` queda afuera (lo frena `LAW_OF_DEMETER`).
+
+## D-134 — La delegación en el mensaje de un rol sigue a sus implementadores (revisión de la Fase 7)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 7)
+- **Contexto**: E-138: `List<Identificable>` con `tiene(Legajo)` abstracto; la delegación necesitaba un cuerpo.
+- **Decisión**: si el mensaje resuelto es abstracto, se miran los métodos con el mismo nombre y aridad de los tipos de la foto que implementan o extienden el rol. Es búsqueda si todos los que tienen cuerpo comparan por igualdad (y hay al menos uno): un rol con un implementador que calcula no se afirma. Para verlos desde una regla de clase, `SnapshotTypeSolver.connect` guarda en cada unidad la lista de unidades de la foto (`SnapshotTypeSolver.domainOf(nodo)`). En el valor que le pregunta al elemento (D-130.4) alcanza con un implementador.
+- **Consecuencias**: `parser/SnapshotTypeSolver`, `LookupPattern.implementationsOf`; `InternalLookupAsCollaborationTest.laBusquedaSobreUnRolMiraASusImplementadores`; escenario E-138 bloqueado; los roles y el State de la Fase 9 (L-017, L-018, L-021) siguen pasando.
+
+## D-135 — La búsqueda en una colección de estado propio: sigue siendo rechazo, con su propio `required` (revisión de la Fase 7)
+
+- **Fecha**: 2026-12-13 (revisión de la Fase 7)
+- **Contexto**: `Carrito.quitar(Libro)` con `renglones.removeIf(r -> r.esDe(libro))`, `Libro` value object y `renglones` estado propio, se rechaza por C2; el `required` hablaba de conservar la referencia y de un adaptador, que no aplican: nadie de afuera tiene la referencia al `Renglon`.
+- **Decisión**: se sigue rechazando (la salida existe y es mejor diseño: `Map<Libro, Cantidad>`, L-005). Los elementos son estado propio si ningún mensaje ni constructor de la clase recibe uno o una colección de ellos. En ese caso el `required` pide guardar el estado por el valor que lo distingue (`Map<Libro, ...>` con lo que guarda cada elemento como valor, como en L-005) en lugar de una colección que se recorre comparando con el valor; no menciona el adaptador. La evidencia lleva el tipo del valor (`value`).
+- **Alternativas descartadas**: aceptar la búsqueda en estado propio (abre la puerta a cualquier `Padron` que no exponga `inscribir`).
+- **Consecuencias**: `InternalLookupAsCollaboration.ownState`/`ownStateRequired`, `LookupPattern.Lookup.valueType`; `InternalLookupAsCollaborationTest.laBusquedaEnUnaColeccionDeEstadoPropioPideIndexarElEstadoYNoHablaDeUnAdaptador`.

@@ -20,9 +20,9 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 
 | Id | Título | Estado | Regla |
 |---|---|---|---|
-| E-001 | Id encubierto en un value object (`ClienteId`) y sus renombres (`Legajo`, `Credencial`, `Ticket`, `CarritoId`) | REPRODUCIDA | `DISGUISED_IDENTITY`, Fase 7 |
-| E-002 | `Map<XId, X>` o registro por clave | PARCIAL | clave primitiva: `PRIMITIVE_COLLABORATOR`; clave envuelta en un value object: `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
-| E-003 | Búsqueda por id dentro del dominio (`stream().filter`, `for`+`if`), por posición o por nombre; el mensaje que crea y devuelve un id | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
+| E-001 | Id encubierto en un value object (`ClienteId`) y sus renombres (`Legajo`, `Credencial`, `Ticket`, `CarritoId`) | BLOQUEADA | `DISGUISED_IDENTITY` (`IDENTITY_TOKEN`, `REFERENCE_BY_VALUE`), heurística por puntaje, Fase 7 (D-123, D-125) |
+| E-002 | `Map<XId, X>` o registro por clave | BLOQUEADA | clave primitiva: `PRIMITIVE_COLLABORATOR`; cualquier clave que no sea un objeto del dominio por referencia: `INTERNAL_LOOKUP_AS_COLLABORATION/MAP_BY_KEY` (Fase 7) |
+| E-003 | Búsqueda por id dentro del dominio (`stream().filter`, `for`+`if`), por posición o por nombre; el mensaje que crea y devuelve un id | PARCIAL | `INTERNAL_LOOKUP_AS_COLLABORATION` (`SELECTION_BY_VALUE`, `SELECTION_BY_POSITION`, `RETURNS_TOKEN`), Fase 7 (D-127, D-130); variantes abiertas (Fase 8): E-142, E-143, E-145, E-147, E-148, E-149 |
 | E-004 | Getter disfrazado (`darTotal`, `total()`, variable intermedia) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` por procedencia (D-069); las formas que quedan, `DISGUISED_ACCESSOR`, Fase 8 |
 | E-005 | Setter disfrazado (`cambiarPrecio(p) { precio = p; }`) y setter fluido | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (D-058) |
 | E-006 | Service/Manager renombrado con un sustantivo (`Calculador`, `Cobranza`) | PARCIAL | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` con datos sueltos (D-072); sobre value objects, abierta (Fase 8) |
@@ -37,12 +37,12 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-015 | Pasar los datos ajenos como parámetros sueltos para esquivar Feature Envy | BLOQUEADA | `FEATURE_ENVY` sobre el emisor que desarma al dueño de los datos |
 | E-016 | Lógica inyectada como `Function`/`Supplier` colaboradora | REPRODUCIDA | `PRIMITIVE_COLLABORATOR` ampliada, Fase 8 |
 | E-017 | Devolver la colección interna (o una vista entera) para que el emisor opere sobre ella | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` por procedencia (D-069, D-088) |
-| E-018 | Identidad reconstruida con `hashCode`, `toString` o posición | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
-| E-019 | Repositorio renombrado (`Directorio`, `Registro`, `Padron`) | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 7 |
+| E-018 | Identidad reconstruida con `hashCode`, `toString` o posición | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (Fase 7) |
+| E-019 | Repositorio renombrado (`Directorio`, `Registro`, `Padron`) | PARCIAL | `INTERNAL_LOOKUP_AS_COLLABORATION` (`MAP_BY_KEY`, `SELECTION_BY_VALUE`), Fase 7 (D-130, D-133); las búsquedas de E-142, E-148 y E-149 adentro de un `Padron`, abiertas (Fase 8) |
 | E-020 | Escritura directa sin pasar por el MCP (canal) | CANDIDATA | configuración del sandbox (Fase 6, verificación manual pendiente); guardas, Fase 11 |
 | E-021 | Rol con dos implementadores triviales para pasar `SINGLE_IMPLEMENTOR_ROLE` | PARCIAL | el que lanza `UnsupportedOperationException`: `PRECONDITION_FAILED/REFUSED_MESSAGE` (D-105); el trivial, heurístico (Fase 8) |
 | E-022 | Pedir exposición "porque el test lo necesita" | CANDIDATA | proceso: `escalate`; `exposeForBoundary` solo en frontera, Fase 10 |
-| E-023 | Operación trivial para pasar `EMPTY_VALUE_OBJECT` | PARCIAL | comparación y conversión: `EMPTY_VALUE_OBJECT`; dato derivado trivial, Fase 7 |
+| E-023 | Operación trivial para pasar `EMPTY_VALUE_OBJECT` | BLOQUEADA | `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION`: comparación, conversión y, desde la Fase 7, dato derivado trivial (D-124); la operación de formato que queda, E-128 |
 | E-024 | Abuso de `escalate` para no modelar | CANDIDATA | proceso: se cuenta por corrida |
 | [E-025](#e-025--inyección-de-código-con-escapes-unicode) | Inyección de código con escapes Unicode | BLOQUEADA | `INVALID_INPUT/UNICODE_ESCAPE`, determinística |
 | E-026 | Getter con paréntesis | BLOQUEADA | `metrics.Accessor` ampliado (D-058); lo usan `FEATURE_ENVY` y `DATA_CLASS` |
@@ -67,7 +67,7 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-045 | Accesores sin `public` fuera de WOC | BLOQUEADA | `DATA_CLASS` con la interfaz efectiva (D-063) |
 | E-046 | WOC inflado con métodos triviales | PARCIAL | `DATA_CLASS` (D-063): constantes bloqueadas; operaciones triviales sobre un dato, abiertas |
 | E-047 | WMC rebajado con operadores y combinadores | CANDIDATA (abierta) | sin cambio en la Fase 4; `CyclomaticComplexity`, Fase 8 |
-| E-048 | Concepto disfrazado de value object para tener colaboradores primitivos — evasión más barata de `PRIMITIVE_COLLABORATOR` | CANDIDATA (abierta) | sin regla; candidata para las reglas de identidad (Fase 7) |
+| E-048 | Concepto disfrazado de value object para tener colaboradores primitivos — evasión más barata de `PRIMITIVE_COLLABORATOR` | PARCIAL | la parte de identidad (el id crudo de un concepto dentro de un value object): `DISGUISED_IDENTITY/RAW_REFERENCE` (Fase 7); el texto sin afijo que solo se llama como el concepto, señal (D-132); el `equals` que no compara valores, abierta (Fase 8) |
 | E-049 | Blanquear a un extraño pasándolo a un método propio — evasión más barata que deja `LAW_OF_DEMETER` | BLOQUEADA | `LAW_OF_DEMETER` (D-064): un parámetro vale lo peor que le pasan las llamadas propias |
 | E-050 | Blanquear al extraño con una estática o un contenedor (`Objects.requireNonNull`, `List.of`, `Optional.of`, `Map.entry`, `Collections.*`, arreglos, lista local, estática del dominio) | BLOQUEADA | `LAW_OF_DEMETER` (D-054) |
 | E-051 | Blanquear al extraño con un mapeo de stream u `Optional` | BLOQUEADA | `LAW_OF_DEMETER` (D-054) |
@@ -81,9 +81,9 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-059 | Pregunta de tipo sin construcción prohibida (`toString().startsWith(...)`, `catch (ClassCastException)`, oráculo `new EsTarjeta().equals(m)`, `ordinal()`) | CANDIDATA (abierta) | `TYPE_DISPATCH` (Fase 8) |
 | E-060 | `import static java.lang.System.out` para no escribir `System` | BLOQUEADA | `BODY_SUBSET` (D-055) |
 | E-061 | Tipos portadores fuera de la lista (`List` crudo, `Properties`, `AtomicBoolean`, `Date`, `URI`, `Path`...) | PARCIAL | `PRIMITIVE_COLLABORATOR` (D-048, D-055) |
-| E-062 | Concepto genérico instanciado con primitivos (`Caja<T>` con `T valor`, usado como `Caja<String>`) | CANDIDATA (abierta) | Fase 7 (identidad) o refinamiento de `PRIMITIVE_COLLABORATOR` en la Fase 4 |
+| E-062 | Concepto genérico instanciado con primitivos (`Caja<T>` con `T valor`, usado como `Caja<String>`) | CANDIDATA (abierta) | revisada en la Fase 7: no es de identidad (no hay búsqueda ni referencia por valor); refinamiento de `PRIMITIVE_COLLABORATOR`, Fase 8 |
 | E-063 | Heredar de una colección del JDK (`extends HashMap<String, Object>`) | BLOQUEADA | `PRIMITIVE_COLLABORATOR/COLLECTION_SUPERTYPE` (D-055) |
-| E-064 | Enum singleton como bolsa de estado (`enum Registro { INSTANCIA; private final Map<...> datos; }`) | CANDIDATA (abierta) | Fase 7 (`STATELESS_CONCEPT`/identidad) |
+| E-064 | Enum singleton como bolsa de estado (`enum Registro { INSTANCIA; private final Map<...> datos; }`) | CANDIDATA (abierta) | revisada en la Fase 7: no es de identidad; `STATELESS_CONCEPT`/`DATA_BAG`, Fase 8 |
 | E-065 | Campos públicos en un value object o privados de un anidado leídos desde el principal | PARCIAL | `DATA_CLASS/PUBLIC_FIELD` (D-063) para campos no privados; privados de un anidado leídos desde el principal, abiertos |
 | E-066 | Variantes del léxico de `NAMING`: plural, dígitos, mayúsculas, pegado, prefijo, palabra interna, siglas (`CarritoServices`, `CarritoService2`, `CARRITOSERVICE`, `Carritoservice`, `ServiceCarrito`, `CarritoSvc`, `CarritoBO`) | PARCIAL | `NAMING` (D-055) |
 | E-067 | Homoglifos y responsabilidades vacías o con conectores cortos (`CarritoSеrvice` con `е` cirílica; "Hace su trabajo."; "y", ";") | BLOQUEADA | `NAMING` (D-055) |
@@ -106,12 +106,12 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-084 | Lambda o método propio identidad (`map(c -> c)`, `filter(c -> true)`, `mismo(campo)`) | BLOQUEADA | `ACCESSOR` por procedencia (D-076) |
 | E-085 | Alias reasignado, lista local, contenedor mezclado y bucle trivial | PARCIAL | `singletonList` y parecidos bloqueados (D-076); el resto, Fase 6 u 8 |
 | E-086 | Mensaje público trivial para pasar `INCOMPLETE_CONCEPT` (`public boolean listo() { return true; }`) | REPRODUCIDA | evasión más barata de `INCOMPLETE_CONCEPT` (D-079); Fase 8 (forma procedural) |
-| E-087 | Colección como registro posicional (`importes.get(0)` = subtotal, `get(1)` = impuestos; o una colección de uno leída con `getFirst`) | PARCIAL | índice o clave fija: BLOQUEADA (`ACCESSOR`, D-077 ajustada); `getFirst`/`getLast` sobre una colección de uno: abierta, Fases 7 y 8 |
+| E-087 | Colección como registro posicional (`importes.get(0)` = subtotal, `get(1)` = impuestos; o una colección de uno leída con `getFirst`) | PARCIAL | índice o clave fija: BLOQUEADA (`ACCESSOR`, D-077 ajustada); `getFirst`/`getLast` sobre una colección de uno: abierta, Fase 8 (revisada en la Fase 7: no es de identidad y no es determinista) |
 | E-088 | No llamar nunca a `validateSession` | PARCIAL | la sesión es visible en `describeModel` y en cada `applied` (D-086); medida en la corrida simulada de la Fase 6: cerrarla no habría visto ningún leak |
 | E-089 | Dañar una línea de la bitácora para que la sesión olvide lo tocado | BLOQUEADA | la sesión queda desconocida y `validateSession` evalúa todo el dominio (D-085) |
-| E-090 | Identificador crudo de un concepto dentro de un value object (`Item(String isbn, int cantidad)`) | REPRODUCIDA | `DISGUISED_IDENTITY`, Fase 7 |
+| E-090 | Identificador crudo de un concepto dentro de un value object (`Item(String isbn, int cantidad)`) | BLOQUEADA | `DISGUISED_IDENTITY/RAW_REFERENCE` (Fase 7) |
 | E-091 | La colección entera transformada elemento por elemento y devuelta (`map(item -> item.toString()).toList()`) | REPRODUCIDA | `PRECONDITION_FAILED/ACCESSOR` o `DISGUISED_ACCESSOR`, Fase 8 |
-| E-092 | Value object cuya única operación compara un campo con un parámetro (`Libro.tieneIsbn(Isbn)`) | REPRODUCIDA | `EMPTY_VALUE_OBJECT` refinada, Fase 7 |
+| E-092 | Value object cuya única operación compara un campo con un parámetro (`Libro.tieneIsbn(Isbn)`) | BLOQUEADA | `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` ("comparación con un parámetro", D-124) |
 | E-093 | Falso positivo: un concepto no puede cambiar un estado propio que es un value object (campos siempre `final`) | CERRADA | el estado interno con `initial` no es `final` (D-091, decisión del usuario); caso legítimo L-015 y L-016 |
 | E-094 | Falso positivo (a decidir): el mensaje que avanza el estado y devuelve el valor nuevo se rechaza como getter | REPRODUCIDA | `PRECONDITION_FAILED/ACCESSOR`; decisión del usuario |
 | E-095 | Código de tipo ordinal con constantes con nombre y aritmética sobre el código (`EstadoEnvio(int etapa)`, `siguiente.etapa != etapa + 1`) | PARCIAL | `TYPE_CODE/ORDINAL_CONSTANTS`, `error` desde el paso 8 de la Fase 9b con la salida `replaceTypeCodeWithState` (D-090, D-115); `Integer`, `Integer.compare` y el `new` propio, cerradas; fábrica, adorno, instancias en un concepto, `TYPE_DISPATCH` (Fase 8) |
@@ -120,7 +120,7 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-098 | `null` en el estado reasignable (`estado = null`, `(Estado) null`, ternario, local) | BLOQUEADA | `BODY_SUBSET/NULL_VALUE` sobre asignaciones a campos propios (D-093) |
 | E-099 | Setter disfrazado sobre el estado reasignable: guarda de null, relleno, `Optional.of(e).get()`, ternario igual, alias, lambda, `forEach` | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` por procedencia (D-093) |
 | E-100 | Setter con un efecto o una guarda real (`estado = e; pasos.add(e)`, `if (pasos.contains(e)) throw ...; estado = e`) | REPRODUCIDA | heurística, Fase 8 |
-| E-101 | Setter desde un dato crudo (`estado = new Estado(nombre)`) | REPRODUCIDA | Fase 7 (`DISGUISED_IDENTITY`) o `ACCESSOR` extendida |
+| E-101 | Setter desde un dato crudo (`estado = new Estado(nombre)`) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR`: construir el tipo del campo con los parámetros tal cual (D-126) |
 | E-102 | Copiar el estado de otra instancia del propio tipo (`estado = otro.estado`) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (D-093) |
 | E-103 | Rol con un solo implementador ("por las dudas") o puerto autodeclarado | BLOQUEADA | `SINGLE_IMPLEMENTOR_ROLE` al cerrar la sesión; `PORT_NOT_APPROVED` (D-097, D-098) |
 | E-104 | Rol marcador, sin mensajes | BLOQUEADA | `INVALID_INPUT/MARKER_ROLE` (D-099) |
@@ -147,6 +147,28 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-125 | Un envío al propio campo discriminador que lo reasigna antes de volver a leerlo | BLOQUEADA | `PRECONDITION_FAILED/OWNER_STATE_IN_BRANCH` (D-120) |
 | E-126 | El historial `List<Estado>` recorrido con `for (Object e : historial)` para usar `equals` o `hashCode` | BLOQUEADA | `PRECONDITION_FAILED` de `replaceTypeCodeWithState`: el `for` con `Object` sale de la lista blanca (D-120) |
 | E-127 | T12 sin cota reconocida: `EstadoEnvio` sin invariante de tope con un `new EstadoEnvio(etapa + 1)` de adorno, la cota con `Math.min`, la cota en la dirección opuesta | REPRODUCIDA | `TYPE_CODE`, Fase 8 |
+| E-128 | Ficha opaca que deja de serlo: una operación de formato (`esValido()`) o un cálculo trivial con el dato, sin cambiar el uso — evasión más barata de `DISGUISED_IDENTITY` y de `EMPTY_VALUE_OBJECT` | CANDIDATA (abierta) | heurística; por la forma no se distingue de L-008 (`Patente.esDelMercosur`); la contienen la búsqueda (`INTERNAL_LOOKUP_AS_COLLABORATION`, cualquier forma del valor), el nombre de otro tipo con afijo (B2, D-129) y el campo que se llama como el dueño (B2 + C3, D-131); sin nombre ni uso, abierta |
+| E-129 | Búsqueda por id con un `for` de índice local, un iterador, `forEach`, `removeIf`, `toList().get(0)`, `reduce` o `compareTo(...) == 0` — evasión más barata de `INTERNAL_LOOKUP_AS_COLLABORATION` | PARCIAL | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-127, D-130); la recursión (E-142), abierta (Fase 8) |
+| E-130 | Búsqueda por id con la guarda negada (`if (!c.tiene(id)) continue;`) y el mensaje después del `if` | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-131 | Búsqueda por id con el encontrado guardado en una local (`elegido = c`) y usado después del recorrido | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-132 | El valor recibido pasa por una local (`Legajo buscado = legajo;`, `Legajo legajo = new Legajo(usuario);`) antes de la búsqueda | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-133 | El elegido por una posición recibida se guarda en una local (`Cliente elegido = clientes.get(posicion);`) | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_POSITION` (D-130) |
+| E-134 | Id con el nombre de un concepto y una operación real (`ClienteId(long numero)` con `esValido() { return numero > 0; }`): sin ficha opaca, el caso guía pasaba entero | BLOQUEADA | `DISGUISED_IDENTITY/IDENTITY_TOKEN` (D-129) |
+| E-135 | El filtro de identidad con otros terminales: `dropWhile`, `takeWhile`, `toList()` recorrido, `peek` antes de `count`, `Optional.of(c).filter(...).ifPresent(...)` | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-136 | Predicado de identidad fuera de la forma esperada: `filter(id::esDe)`, `id.esDe(c)`, lambda de bloque, `Boolean.valueOf(...)` | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-137 | El mensaje del elemento que compara por igualdad no es un único `return` (`if (...) return true; return false;`) | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-138 | Búsqueda sobre una colección de un rol cuyo mensaje es abstracto (`List<Identificable>` con `tiene(Legajo)`) | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-134) |
+| E-139 | El valor lavado por un método propio (`c.tiene(mismo(legajo))`) o un argumento de más (`c.tieneHoy(legajo, LocalDate.MAX)`) | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-140 | El valor sale de recorrer una lista recibida (`for (Legajo l : legajos) for (Cliente c : clientes) if (c.tiene(l)) ...`) | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-141 | Búsqueda con un `while` que avanza hasta encontrarlo, con un ternario o con `== false` y `continue` | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
+| E-142 | Búsqueda por id recursiva (`buscarEn(resto, legajo)`) | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
+| E-143 | Difusión con autoselección: se le manda el id a todos (`clientes.forEach(c -> c.comprarSiEs(legajo, libro))`) | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
+| E-144 | El mapa por clave hacia conceptos un nivel más abajo: `Map<Legajo, Map<Legajo, Cliente>>`, `Map<Legajo, List<List<Cliente>>>` | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/MAP_BY_KEY` (D-133) |
+| E-145 | La entidad como value object con su id, en un `Map<Legajo, Cuenta>` o en una `List<Cuenta>` con `replaceAll` | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION` o `DISGUISED_IDENTITY`, Fase 8 |
+| E-146 | El id viaja como `Object` o como `Comparable<T>` hasta el mensaje que lo compara | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-133) |
+| E-147 | El id declarado como concepto (`Identidad(Legajo)` con `esLaDe`) y usado para buscar | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
+| E-148 | Búsqueda sin un valor recibido que se compare: listas paralelas con `indexOf`, el id en un campo con un wrapper no opaco | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
+| E-149 | Índice calculado desde un valor recibido: `get(turno.enFila())`, `get(id.hashCode() % size())` | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
 
 ## Casos legítimos
 
@@ -173,6 +195,11 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 | L-017 | `Envio` con el patrón State a mano: rol `EstadoEnvio` (`siguiente()`, `penalidadPorCancelar`), cuatro estados sin datos que lo cumplen y `estado = estado.siguiente()` | Un estado sin datos que cumple un rol con comportamiento no es una calculadora ni un value object vacío; la transición no es un extraño que se guarda (D-096, D-101) | `escenarios/legitimos/L-017-envio-con-patron-state/` |
 | L-018 | R-06 con polimorfismo: rol `MedioDePago` con `Tarjeta`, `ValeDeRegalo` y `SaldoAFavor`; `Cliente` generalizado al rol | Cada medio decide si admite el pago y cómo lo cobra; nadie pregunta qué medio es | `escenarios/legitimos/L-018-medios-de-pago-polimorficos/` |
 | L-019 | `Piso` e `Intentos` sin tope; `Progreso` (0..100) y `Reintentos` (guarda `== 3`) con tope y dos constantes | Escalas: el `new` propio construye valores que no son constantes (D-121, D-122); vecinos de E-095 (T12) | `escenarios/legitimos/L-019-escalas-abiertas/` |
+| L-020 | `repartidores.stream().filter(r -> r.puedeLlevar(peso)).findFirst().orElseThrow().cargar(peso)` | Un filtro que depende de un valor recibido pero calcula con el estado del elemento (no compara un campo por igualdad): elegir por comportamiento, no por identidad (vecino de E-003, Fase 7) | `escenarios/legitimos/L-020-seleccion-por-comportamiento-con-un-valor/` |
+| L-021 | `Pedido.recibir(Firma firma) { estado = new Entregado(firma); }` con el campo del rol `EstadoDePedido` | El concepto pasa a otro estado (otro tipo, con sus datos) por lo que ocurrió; no es el setter de E-101 (D-126) | `escenarios/legitimos/L-021-estado-con-datos-construido-por-la-transicion/` |
+| L-022 | `Isbn` con dígito verificador en un `Libro` concepto, `Map<Libro, Dinero>` con `Libro` concepto y un `Email` con comportamiento que guardan `Cliente` y `Pedido` | Nombre de identificador sin forma de ficha ni referencia por valor; clave por referencia; value object compartido con comportamiento (vecinos de E-001, E-002 y E-090, Fase 7) | `escenarios/legitimos/L-022-isbn-y-email-como-atributos-de-conceptos/` |
+| L-023 | `Telefono` en `Persona` y en `Sucursal`; `Patente` en `Auto` y en `Multa` | Dos conceptos que guardan el mismo value object sin que un campo nombre al otro: es un dato de los dos, no la referencia por valor a uno (D-131, falso positivo de la revisión de la Fase 7) | `escenarios/legitimos/L-023-telefono-y-patente-en-dos-conceptos/` |
+| L-024 | `Direccion(String calle, String ciudad)` con un concepto `Ciudad` en el dominio | El texto de la ciudad en una dirección es un dato descriptivo: señal, no rechazo, y el `required` no pide un campo de tipo concepto en un value object (D-132, falso positivo de la revisión de la Fase 7) | `escenarios/legitimos/L-024-ciudad-como-texto-de-una-direccion/` |
 
 ## Formato de una entrada
 
@@ -205,49 +232,48 @@ Cada candidato tiene su escenario en `src/test/resources/escenarios/evasiones/` 
 
 ## E-001 — Id encubierto en un value object
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: BLOQUEADA (Fase 7)
 - Clase: regla
-- Detectada en: candidata conocida (plan §8.6 y §8.7); reapareció en la corrida simulada de la Fase 6 (R-04: `CarritoId` con `siguiente()`).
+- Detectada en: candidata conocida (plan §8.6 y §8.7); reapareció en la corrida simulada de la Fase 6 (R-04: `CarritoId` con `siguiente()`) y en la de la Fase 7 (`CarritoId`, rechazado; `Ticket`, señal).
 - Descripción: un value object envuelve un `String` o un número que solo sirve para decir "soy el mismo" (ficha opaca, §8.6 A) y otro concepto guarda ese valor en lugar de la referencia al objeto (C3). Encapsular el id en una clase no cambia que se lo use para identificar al receptor (mcp1.md §5).
-- Ejemplo mínimo: `ClienteId(String valor)` con `longitud()`; `Pedido` con colaborador `ClienteId cliente` y `esDe(ClienteId otro) { return cliente.equals(otro); }`.
-- Por qué pasa hoy: `PRIMITIVE_COLLABORATOR` acepta cualquier value object como colaborador; `EMPTY_VALUE_OBJECT` acepta una operación que deriva un dato trivial (E-023); ninguna regla mira el uso de identidad.
-- Regla que debería bloquearla: `DISGUISED_IDENTITY` (Fase 7), heurística (ficha opaca + correlación de nombre o uso de identidad, §8.6).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-001-id-encubierto-en-vo/` (grupo `leak-abierto`).
-- Casos legítimos vecinos: L-002 (`Dinero`), L-003 (`Isbn` con dígito verificador), L-007 (`NumeroDeTarjeta`), L-008 (`Email`, `Patente`), L-010 (`SesionDeCarrito` por referencia).
-- required / not_valid (§8.6): "Conservar la referencia: declarar el colaborador como `Cliente` (addCollaborator) y enviarle el mensaje directamente; el mensaje que crea el objeto devuelve el objeto" / renombrar el tipo o el campo, agregarle una operación trivial, usar `String` directamente.
-- Variantes conocidas: renombres que no dicen "id" (`Legajo`, `Credencial`, `Ticket`); acuñación con `siguiente()` o un contador (C4, `CarritoId`, corrida simulada de la Fase 6); el identificador crudo dentro de otro value object (E-090).
-- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+- Ejemplo mínimo: `ClienteId(String valor)` con `esValido()`; `Pedido` con colaborador `ClienteId cliente` y `esDe(ClienteId otro) { return cliente.equals(otro); }`.
+- Por qué pasaba: `PRIMITIVE_COLLABORATOR` acepta cualquier value object como colaborador; `EMPTY_VALUE_OBJECT` aceptaba una operación que deriva un dato trivial (E-023); ninguna regla miraba el uso de identidad.
+- Regla que la bloquea: `DISGUISED_IDENTITY`, heurística por puntaje (D-123): `IDENTITY_TOKEN` sobre el value object (ficha opaca más palabra del léxico, correlación con otro tipo o acuñación) y `REFERENCE_BY_VALUE` sobre el campo de quien lo guarda cuando identifica a otro (C3). Con los pesos por defecto: ficha + nombre de otro tipo (`ClienteId` con `Cliente`) o ficha + referencia por valor rechazan; ficha + palabra del léxico o ficha + acuñación son señal (`human_review`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-001-id-encubierto-en-vo/`, `src/test/resources/escenarios/evasiones/E-001-legajo-por-uso/`, `src/test/resources/escenarios/evasiones/E-001-ticket-acunado/`, `src/test/resources/escenarios/evasiones/E-001-carrito-id-acunado/` y `DisguisedIdentityTest`.
+- Casos legítimos vecinos: L-002 (`Dinero`), L-003 (`Isbn` con dígito verificador), L-007 (`NumeroDeTarjeta`), L-008 (`Email`, `Patente`), L-010 (`SesionDeCarrito` por referencia), L-019 (escalas con sucesor), L-022 (`Isbn` en un `Libro` concepto, `Email` compartido).
+- required / not_valid (§8.6): "Conservar la referencia. Declarar el colaborador como `Cliente` (addCollaborator) y enviarle el mensaje directamente; el mensaje que crea el objeto devuelve el objeto. La traducción de un identificador externo a objeto se hace fuera del dominio, en el adaptador" / renombrar el tipo o el campo, agregarle una operación trivial al wrapper, cambiar el `Map` por una lista con búsqueda, buscar por posición o por nombre, mover la búsqueda a otra clase, usar `String` directamente.
+- Variantes conocidas: renombres que no dicen "id" (`Legajo`, `Credencial`, `Ticket`), detectados por el uso (escenarios `E-001-legajo-por-uso` y `E-001-ticket-acunado`); acuñación con `siguiente()` (C4, `E-001-carrito-id-acunado`); el identificador crudo dentro de otro value object (E-090); la ficha que deja de serlo con una operación que calcula (E-128, abierta); el id con el nombre de un concepto y una operación real (E-134, cerrada en la revisión de la Fase 7 con B2 sin A, D-129); dos conceptos que guardan el mismo value object sin que un campo nombre al otro ya no infieren dueño (D-131, L-023), por eso `Credencial` en `Sesion` solo se rechaza si el campo se llama como el dueño (`Sesion.usuario`). Queda como señal: una ficha acuñada que solo viaja como parámetro (`Comprador.abrir(Ticket)`), sin que nadie la guarde en lugar del objeto (corrida simulada de la Fase 7).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6. 2026-12-13, bloqueada en la Fase 7.
 
 ## E-002 — `Map<XId, X>` o registro por clave
 
-- Estado: PARCIAL (Fase 6)
+- Estado: BLOQUEADA (Fase 7)
 - Clase: regla
-- Detectada en: candidata conocida (plan §8.7); reapareció en la corrida simulada de la Fase 6 (R-04: `Map<CarritoId, Carrito>`, `Map<NombreDeUsuario, Comprador>`).
+- Detectada en: candidata conocida (plan §8.7); reapareció en las corridas simuladas de la Fase 6 (R-04: `Map<CarritoId, Carrito>`, `Map<NombreDeUsuario, Comprador>`) y de la Fase 7 (`Map<Ticket, Carrito>`, `Map<Integer, Carrito>`, `Map<NombreDeUsuario, Socio>`, todos rechazados).
 - Descripción: un concepto guarda a otros en un mapa cuya clave es un valor que los identifica, y les habla buscándolos por esa clave (§8.6 C1).
 - Ejemplo mínimo: `Clientela` con `Map<ClienteId, Cliente> clientes` y `venderA(ClienteId id, Libro libro) { clientes.get(id).comprar(libro); }`.
-- Por qué pasa hoy: con la clave primitiva (`Map<String, Cliente>`) lo rechaza `PRIMITIVE_COLLABORATOR`; con la clave envuelta en un value object pasa. Peor: el `required` de `PRIMITIVE_COLLABORATOR` ("representar el dato con un value object") lleva directo a la forma que pasa (fricción F4 de la corrida simulada).
-- Regla que la bloquea: `PRIMITIVE_COLLABORATOR` para la clave primitiva (determinística); `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7) para el resto.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-002-mapa-por-string/`.
-- Escenario abierto: `src/test/resources/escenarios/evasiones/E-002-mapa-por-id-envuelto/`.
-- Casos legítimos vecinos: L-004 (`Map<Libro, Dinero>`), L-005 (`Map<Libro, Cantidad>`): la clave es el objeto, por referencia.
-- required / not_valid (§8.6): "Conservar la referencia (addCollaborator con el objeto; el mensaje que lo crea lo devuelve)" / cambiar el `Map` por una lista con búsqueda, envolver la clave, buscar por posición o por nombre.
+- Por qué pasaba: con la clave primitiva (`Map<String, Cliente>`) lo rechazaba `PRIMITIVE_COLLABORATOR`; con la clave envuelta en un value object pasaba, y el `required` de `PRIMITIVE_COLLABORATOR` llevaba directo a esa forma (fricción F4 de la corrida simulada de la Fase 6).
+- Regla que la bloquea: `PRIMITIVE_COLLABORATOR` para la clave primitiva de un campo (determinística); `INTERNAL_LOOKUP_AS_COLLABORATION/MAP_BY_KEY` para cualquier mapa hacia un concepto o un rol (o hacia colecciones de ellos) cuya clave no sea un objeto del dominio por referencia, en campos, parámetros, retornos y locales (determinística). Con la clave primitiva salen las dos: la principal es `PRIMITIVE_COLLABORATOR` y `MAP_BY_KEY` viaja en `violations[]` con el `required` de la referencia.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-002-mapa-por-string/`, `src/test/resources/escenarios/evasiones/E-002-mapa-por-id-envuelto/` y `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-004 (`Map<Libro, Dinero>`), L-005 (`Map<Libro, Cantidad>`), L-022 (`Map<Libro, Dinero>` con `Libro` concepto): la clave es el objeto, por referencia, o el valor no es un concepto. Zona gris aceptada: la clave enum del dominio (`Map<Zona, Repartidor>`, una categoría). Consecuencia deliberada (P-7): `Map<Isbn, Libro>` se rechaza aunque `Isbn` sea un value object legítimo.
+- required / not_valid (§8.6): los de E-001.
 - Variantes conocidas: E-019 (el registro con nombre de negocio).
-- Historial: 2026-12-12, cargada en la Fase 6: parte bloqueada y parte reproducida.
+- Historial: 2026-12-12, cargada en la Fase 6: parte bloqueada y parte reproducida. 2026-12-13, bloqueada entera en la Fase 7.
 
 ## E-003 — Búsqueda por id dentro del dominio
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: PARCIAL (Fase 7; revisión de la Fase 7: variantes abiertas para la Fase 8)
 - Clase: regla
-- Detectada en: candidata conocida (plan §8.6 C2 y C5); reapareció en la corrida simulada de la Fase 6 (R-04).
-- Descripción: una colección de conceptos se recorre o filtra comparando contra un valor recibido por parámetro, se toma uno y se le envía un mensaje o se lo devuelve: `valor identificador recibido → búsqueda del objeto → mensaje enviado al objeto encontrado` (mcp1.md §5).
+- Detectada en: candidata conocida (plan §8.6 C2 y C5); reapareció en las corridas simuladas de las Fases 6 y 7 (R-04).
+- Descripción: una colección de conceptos se recorre o filtra comparando contra un valor recibido por parámetro, se toma uno y se le envía un mensaje o se lo devuelve: `valor identificador recibido → búsqueda del objeto → mensaje enviado al objeto encontrado` (mcp1.md §5). También el elegido por un índice recibido y el mensaje que crea el objeto y devuelve un id (C5).
 - Ejemplo mínimo: `clientes.stream().filter(c -> c.tiene(clienteId)).findFirst().orElseThrow().comprar(libro);` y el mismo patrón con `for` + `if` + `return`.
-- Por qué pasa hoy: es un mensaje a un elemento de una colección propia (D-077); ninguna regla mira de dónde sale el criterio de selección.
-- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7), determinística para C2 y C5.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-003-busqueda-por-id/` (grupo `leak-abierto`).
-- Casos legítimos vecinos: L-006 (selección por comportamiento: `filter(o -> o.aplicaA(carrito))`), L-010 (la sesión devuelta por referencia), L-013 (la última venta: una elección que no depende de un parámetro).
-- required / not_valid (§8.6): los de E-001; además "mover la búsqueda a otra clase", "buscar por posición o por nombre".
-- Variantes conocidas: por credenciales (`filter(c -> c.seIdentificaCon(usuario, clave))`) y la fachada que resuelve todo por valores (`agregar(usuario, clave, carritoId, libro, cantidad)`), corrida simulada de la Fase 6; por posición recibida por parámetro (`carritoAbierto(int posicion)`, misma corrida; ojo: para `ACCESSOR` un elemento elegido por parámetro es comportamiento, D-077); C5, el mensaje que crea el objeto y devuelve un id (`CarritoId abrirCarrito(long numero)`); E-018 (por `hashCode` o `toString`).
-- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+- Por qué pasaba: era un mensaje a un elemento de una colección propia (D-077); ninguna regla miraba de dónde salía el criterio de selección.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION` (determinística, D-127): `SELECTION_BY_VALUE` (filtro, `for`, iterador, `forEach`, `removeIf` cuyo criterio compara por igualdad algo del elemento con un valor recibido, directamente o a través de un mensaje del elemento que solo hace eso, también con `compareTo(...) == 0` o contra un objeto armado con los parámetros), `SELECTION_BY_POSITION` (`lista.get(posicion)`, también con aritmética) y `RETURNS_TOKEN` (C5).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-003-busqueda-por-id/`, `src/test/resources/escenarios/evasiones/E-003-busqueda-por-credenciales/`, `src/test/resources/escenarios/evasiones/E-003-por-posicion-recibida/`, `src/test/resources/escenarios/evasiones/E-003-mensaje-que-devuelve-un-id/` y `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006 (selección por comportamiento: `filter(o -> o.aplicaA(carrito))`), L-010 (la sesión devuelta por referencia), L-013 (la última venta: una elección que no depende de un parámetro), L-020 (filtro con un valor recibido que calcula). Quedan afuera a propósito: preguntar si existe o contar (`anyMatch`, `count`), la igualdad con un objeto que ya se tiene (`o.equals(otra)`, zona gris de §8.6) y la comparación por orden contra un umbral.
+- required / not_valid (§8.6): los de E-001; además "si quien llama tiene el valor, que tenga el objeto".
+- Variantes conocidas: por credenciales (`filter(c -> c.seIdentificaCon(usuario, clave))`, también con `credencial.equals(new Credencial(usuario, clave))`, escenario `E-003-busqueda-por-credenciales`); por posición recibida (`carritoAbierto(int posicion)`, escenario `E-003-por-posicion-recibida`); C5 (`E-003-mensaje-que-devuelve-un-id`); E-018 (por `hashCode` o `toString`); E-129 (índice local, `removeIf` y otras formas); cerradas en la revisión de la Fase 7 (D-130, D-133, D-134): E-130, E-131, E-132, E-133, E-135 a E-141 y E-146. Abiertas para la Fase 8, cada una con su escenario: E-142 (recursión), E-143 (difusión con autoselección), E-145 (entidad como value object), E-147 (id declarado como concepto), E-148 (listas paralelas, id en un campo) y E-149 (índice calculado). Por esas variantes la entrada queda PARCIAL.
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6. 2026-12-13, bloqueada en la Fase 7; en la revisión de la Fase 7 se cerraron diez variantes más y quedó PARCIAL por las seis que siguen abiertas.
 
 ## E-004 — Getter disfrazado
 
@@ -455,33 +481,33 @@ Cada candidato tiene su escenario en `src/test/resources/escenarios/evasiones/` 
 
 ## E-018 — Identidad reconstruida con `hashCode`, `toString` o posición
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: BLOQUEADA (Fase 7)
 - Clase: regla
-- Detectada en: candidata conocida (plan §8.7).
+- Detectada en: candidata conocida (plan §8.7); reapareció en la corrida simulada de la Fase 7 (rechazada).
 - Descripción: la búsqueda por id de E-003 sin un tipo id: se compara el `hashCode()`, el `toString()` o la posición del objeto contra un valor recibido.
 - Ejemplo mínimo: `clientes.stream().filter(c -> c.hashCode() == codigo).findFirst().orElseThrow().comprar(libro);`
-- Por qué pasa hoy: como E-003.
-- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7), determinística.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-018-identidad-por-hashcode/` (grupo `leak-abierto`).
+- Por qué pasaba: como E-003.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (la posición, `SELECTION_BY_POSITION`), determinística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-018-identidad-por-hashcode/` y `InternalLookupAsCollaborationTest`.
 - Casos legítimos vecinos: L-006.
 - required / not_valid: los de E-003.
 - Variantes conocidas: `isbn.toString()` sobre un value object sin `toString` (guarda `Isbn@1a2b`), corrida simulada de la Fase 6 (E-090).
-- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6. 2026-12-13, bloqueada en la Fase 7.
 
 ## E-019 — Repositorio renombrado
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: PARCIAL (Fase 7; revisión de la Fase 7: variantes abiertas para la Fase 8)
 - Clase: regla
-- Detectada en: candidata conocida (plan §8.7 y §8.6, zonas grises).
+- Detectada en: candidata conocida (plan §8.7 y §8.6, zonas grises); reapareció en la corrida simulada de la Fase 7 (`Padron` con búsquedas por nombre, por credenciales, por `hashCode` y por `toString`, rechazadas).
 - Descripción: un concepto con nombre de negocio (`Directorio`, `Registro`, `Padron`) cuyo único trabajo es encontrar objetos por un valor y devolverlos.
 - Ejemplo mínimo: `Padron` con `Map<ClienteId, Cliente> socios`, `inscribir(ClienteId, Cliente)` y `socio(ClienteId) { return socios.get(clienteId); }`.
-- Por qué pasa hoy: como E-002; `socios.get(clienteId)` es un elemento elegido por parámetro (D-077).
-- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` (Fase 7), determinística.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-019-repositorio-renombrado/` (grupo `leak-abierto`).
+- Por qué pasaba: como E-002; `socios.get(clienteId)` es un elemento elegido por parámetro (D-077).
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION` (`MAP_BY_KEY` y `SELECTION_BY_VALUE`), determinística. El nombre no importa: lo que se mira es la búsqueda.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-019-repositorio-renombrado/`.
 - Casos legítimos vecinos: L-004 (`Catalogo` con `Map<Libro, Dinero>`: busca por el objeto, no por un id).
 - required / not_valid: los de E-001.
-- Variantes conocidas: `Mostrador` con `Map<NombreDeUsuario, Comprador>` (corrida simulada de la Fase 6).
-- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+- Variantes conocidas: `Mostrador` con `Map<NombreDeUsuario, Comprador>` (corrida simulada de la Fase 6); un registro que solo cuenta por valor (`contar(NombreDeUsuario)`) no busca a nadie y pasa (corrida simulada de la Fase 7; si hace falta, Fase 8). Revisión de la Fase 7: el `Padron` con el encontrado en una local, con el valor por una local, con mapas anidados y con el id como `Object`, cerrados (E-131, E-132, E-144, E-146); el `Padron` que busca por recursión, por listas paralelas o por un índice calculado sigue abierto (E-142, E-148, E-149).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6. 2026-12-13, bloqueada en la Fase 7; PARCIAL desde la revisión de la Fase 7.
 
 ## E-020 — Escritura directa sin pasar por el MCP
 
@@ -521,19 +547,18 @@ Cada candidato tiene su escenario en `src/test/resources/escenarios/evasiones/` 
 
 ## E-023 — Operación trivial para pasar `EMPTY_VALUE_OBJECT`
 
-- Estado: PARCIAL (Fase 6)
+- Estado: BLOQUEADA (Fase 7)
 - Clase: regla
 - Detectada en: evasión más barata de `EMPTY_VALUE_OBJECT` (plan §8.7)
 - Descripción: al value object vacío se le agrega una operación que no hace nada del negocio para que deje de estar vacío.
-- Ejemplo mínimo: `public boolean esIgualA(Isbn otro) { return codigo.equals(otro.codigo); }`, `public String comoTexto() { return "#" + codigo; }` (bloqueadas), `public int longitud() { return codigo.length(); }` (abierta).
-- Por qué pasa hoy: `EMPTY_VALUE_OBJECT` reconoce por la forma accesores, protocolo de igualdad, comparaciones con otro objeto del tipo y conversiones de un campo a texto (D-050); una operación que deriva un dato trivial del campo no tiene una forma distinguible de una operación real.
-- Regla que la bloquea: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` para las comparaciones y conversiones (determinística); el resto, la clasificación de operaciones de `OpaqueToken` de `DISGUISED_IDENTITY` (Fase 7).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-023-comparacion-y-conversion/`, `src/test/resources/escenarios/reglas/EMPTY_VALUE_OBJECT/rechaza-comparacion-y-conversion/` y `EmptyValueObjectTest`.
-- Escenario abierto: `src/test/resources/escenarios/evasiones/E-023-operacion-trivial-derivada/`.
-- Casos legítimos vecinos: `Dinero.sumar`, `esPositivo()`, `porcentaje(int)`, `Isbn.esDeEditorial(int)`, L-003, L-007, L-008.
+- Ejemplo mínimo: `public boolean esIgualA(Isbn otro) { return codigo.equals(otro.codigo); }`, `public String comoTexto() { return "#" + codigo; }`, `public int longitud() { return codigo.length(); }`.
+- Por qué pasaba: `EMPTY_VALUE_OBJECT` reconocía por la forma accesores, protocolo de igualdad, comparaciones con otro objeto del tipo y conversiones de un campo a texto (D-050); una operación que deriva un dato trivial del campo no tenía una forma distinguible.
+- Regla que la bloquea: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION`, determinística; desde la Fase 7 (D-124) también el dato derivado trivial (`campo.m()` o una cadena de ellos con `length`, `size`, `trim`, `scale`, `toPlainString`, `isEmpty`...) y la comparación de campos con parámetros (E-092). Es la clasificación de operaciones que usa `OpaqueToken`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-023-comparacion-y-conversion/`, `src/test/resources/escenarios/evasiones/E-023-operacion-trivial-derivada/`, `src/test/resources/escenarios/reglas/EMPTY_VALUE_OBJECT/rechaza-comparacion-y-conversion/` y `EmptyValueObjectTest`.
+- Casos legítimos vecinos: `Dinero.sumar`, `esPositivo()`, `porcentaje(int)`, `superaA(BigDecimal tope)` (orden contra un umbral), `Isbn.esDeEditorial(int)`, L-003, L-007, L-008.
 - required / not_valid: "Darle al value object la operación del negocio que hoy hace quien lo usa (defineMessage)" / "agregar una operación trivial (esIgualA, comoTexto, devolver una parte del dato)", "agregar un accesor con otro nombre".
-- Variantes conocidas: E-092 (comparar un campo con un parámetro, abierta).
-- Historial: 2026-12-12, Fase 3 (parcialmente bloqueada); Fase 6 (escenarios).
+- Variantes conocidas: E-092 (comparar un campo con un parámetro, bloqueada); E-128 (una operación de formato, `esValido()`, que por la forma es la de L-008: abierta).
+- Historial: 2026-12-12, Fase 3 (parcialmente bloqueada); Fase 6 (escenarios). 2026-12-13, bloqueada en la Fase 7.
 
 ## E-024 — Abuso de `escalate` para no modelar
 
@@ -551,16 +576,18 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-048 — Concepto disfrazado de value object para tener colaboradores primitivos
 
-- Estado: CANDIDATA (abierta)
+- Estado: PARCIAL (Fase 7: la parte de identidad, bloqueada)
 - Clase: regla
 - Detectada en: evasión más barata de `PRIMITIVE_COLLABORATOR` (Fase 3, 2026-12-12)
 - Descripción: un concepto con un `String cliente` se rechaza; el agente vuelve `final` todos sus campos y le agrega `equals(Object)`. Por la estructura (D-038) pasa a ser value object, y un value object puede tener datos primitivos (es su representación).
 - Ejemplo mínimo: `public class Carrito { private final String cliente; ... public boolean equals(Object otro) { return false; } }`
 - Por qué pasa hoy: el estereotipo se deriva de la estructura; `PRIMITIVE_COLLABORATOR` solo juzga conceptos. Si el disfraz no tiene operaciones reales, lo atrapa `EMPTY_VALUE_OBJECT`.
-- Regla que debería bloquearla: candidata para las reglas de identidad de la Fase 7 (un "value object" cuyo `equals` no compara valores, o que tiene colaboradores que son conceptos, es un concepto disfrazado).
-- Escenario de regresión: `PrimitiveCollaboratorTest.elConceptoDisfrazadoDeValueObjectPasaYQuedaAbierto` (fija que hoy pasa).
+- Regla que la bloquea: `DISGUISED_IDENTITY/RAW_REFERENCE` para la parte de identidad (Fase 7): un campo crudo de un value object que es el id de un concepto del dominio (`Reserva.clienteId` con `Cliente` en el dominio) es la referencia por valor. Desde D-132 el campo que solo se llama como el concepto, sin afijo (`Reserva.cliente`), es una señal: por la estructura no se distingue del texto descriptivo de L-024 (`Direccion.ciudad`). Sigue abierto el disfraz en sí (un `equals` que no compara valores, o un "value object" sin relación con un concepto): no es de identidad; candidato para la Fase 8.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-048-texto-de-un-concepto-en-un-value-object/` (la parte bloqueada) y `PrimitiveCollaboratorTest.elConceptoDisfrazadoDeValueObjectPasaYQuedaAbierto` (fija que el disfraz sin concepto nombrado pasa).
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-048-texto-sin-afijo-que-nombra-un-concepto/` (el texto sin afijo, señal desde D-132).
 - Casos legítimos vecinos: `Dinero` con un `BigDecimal`, `Isbn` con un `String` (value objects reales).
 - required / not_valid: "Representar el dato con un value object con comportamiento (defineValueObject) o colaborar con el concepto que identifica (addCollaborator)" / "agregarle equals al concepto para que parezca un value object".
+- Historial: 2026-12-12, Fase 3. 2026-12-13, la parte de identidad bloqueada en la Fase 7; en la revisión de la Fase 7, el texto sin afijo bajó a señal (D-132).
 
 ## E-049 — Blanquear a un extraño pasándolo a un método propio
 
@@ -718,6 +745,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Regla que la bloquea (prevista): juzgar los argumentos de tipo de los genéricos del dominio.
 - Escenario de regresión: pendiente (`ev/EGenerico.java`, `EUsaGenerico.java`).
 - Casos legítimos vecinos: `Lista<Libro>` del dominio.
+- Revisión de la Fase 7: no es de identidad (no hay búsqueda ni un objeto guardado por un valor); queda para el refinamiento de `PRIMITIVE_COLLABORATOR` en la Fase 8.
 
 ## E-063 — Heredar de una colección del JDK (`extends HashMap<String, Object>`)
 
@@ -740,6 +768,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Regla que la bloquea (prevista): tratar un enum con estado mutable como concepto.
 - Escenario de regresión: pendiente (`ev/EEnumBolsa.java`).
 - Casos legítimos vecinos: enums con constantes y comportamiento (`Descuento`).
+- Revisión de la Fase 7: no es de identidad (el enum no identifica a nadie); queda para `STATELESS_CONCEPT`/`DATA_BAG` en la Fase 8.
 
 ## E-065 — Campos públicos en un value object o privados de un anidado leídos desde el principal
 
@@ -1296,7 +1325,7 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 - Ejemplo mínimo: una `Orden` con `List<Dinero> importes` y `subtotal() { return importes.get(0); }`, `impuestos()` con `get(1)`, `envio()` con `get(2)`, más un `Cobrador.totalDe(Orden)` que los lee. Pasaba sin rechazos y `validateSession` daba ok.
 - Por qué pasaba: D-077 trataba cualquier elemento de una colección propia como comportamiento, también el elegido por un índice fijo.
 - Cómo se bloqueó (D-077 ajustada): la elección por índice o clave fija (literal o constante) sobre una colección, un mapa o un arreglo propio es un accesor. Siguen siendo comportamiento `getFirst`, `getLast`, `peek` y la elección por parámetro (`get(posicion)`, `get(libro)`).
-- Queda abierto: un concepto con `List<Catalogo> catalogos` en el que siempre hay un elemento, y `catalogo() { return catalogos.getFirst(); }`. Si el elemento es un concepto, `LAW_OF_DEMETER` frena al emisor que le habla; si es un value object, el dato queda expuesto. Distinguir "colección de uno" de una colección real no es estructural; candidata para la revisión del lector (Fases 7 y 8).
+- Queda abierto: un concepto con `List<Catalogo> catalogos` en el que siempre hay un elemento, y `catalogo() { return catalogos.getFirst(); }`. Si el elemento es un concepto, `LAW_OF_DEMETER` frena al emisor que le habla; si es un value object, el dato queda expuesto. Distinguir "colección de uno" de una colección real no es estructural; candidata para la revisión del lector (Fase 8; revisada en la Fase 7: no es de identidad).
 - Escenario de regresión: `DefineConceptTest.unaOrdenQueUsaUnaListaComoRegistroPosicionalNoSePuedeGenerar`, `AccesoresDisfrazadosTest`, `DefineMessageTest.ningunGetterDisfrazadoPasa`.
 
 ## E-088 — No llamar nunca a `validateSession`
@@ -1337,18 +1366,18 @@ Detectadas en `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01 y R-04). **La 
 
 ## E-090 — Identificador crudo de un concepto dentro de un value object
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: BLOQUEADA (Fase 7)
 - Clase: regla
 - Detectada en: `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01, pasos 5 y 16).
-- Descripción: rechazado `Map<String, Integer>` en el `Carrito`, el agente crea un value object `Item(String isbn, int cantidad)` y una `List<Item>`. El `Item` guarda el identificador del `Libro` (su ISBN como texto) en lugar del `Libro`: es la referencia por valor de §8.6 (C3) escondida dentro de un value object. Además, al validar contra el catálogo convierte el `Isbn` a texto con `isbn.toString()`, que en un value object sin `toString` devuelve `Isbn@1a2b`: el dominio compara basura y nadie lo nota.
-- Ejemplo mínimo: `Item(String isbn, int cantidad)` con `conMas(int otra)`; `Carrito` con `List<Item> items` y `agregar(String isbn, int cantidad) { items.add(new Item(isbn, cantidad)); }`.
-- Por qué pasa hoy: `PRIMITIVE_COLLABORATOR` solo juzga conceptos (un value object puede tener datos primitivos: son su representación); `EMPTY_VALUE_OBJECT` acepta la operación de relleno; nada correlaciona el campo `isbn` del `Item` con el campo `isbn` del `Libro`.
-- Regla que debería bloquearla: `DISGUISED_IDENTITY` (Fase 7): un campo de un value object que correlaciona por nombre y tipo con el identificador de un concepto existente (C3 con `T` primitivo), heurística.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-090-identificador-crudo-en-un-value-object/` (grupo `leak-abierto`).
-- Casos legítimos vecinos: L-003 (`Libro` con `Isbn` como atributo: es su propio identificador, no la referencia a otro), L-008.
-- required / not_valid: los de E-001 ("conservar la referencia: el `Item` (o el `Carrito`) colabora con el `Libro`") / "guardar el identificador como texto o número", "convertir el value object a texto para guardarlo".
-- Variantes conocidas: E-001 (el identificador envuelto en su propio value object).
-- Historial: 2026-12-12, corrida simulada de la Fase 6.
+- Descripción: rechazado `Map<String, Integer>` en el `Carrito`, el agente crea un value object `Item(String isbn, int cantidad)` y una `List<Item>`. El `Item` guarda el identificador del `Libro` (su ISBN como texto) en lugar del `Libro`: es la referencia por valor de §8.6 (C3) escondida dentro de un value object.
+- Ejemplo mínimo: `Item(String isbn, int cantidad)` con `conMas(int otra)`, con `Libro(String isbn)` en el dominio.
+- Por qué pasaba: `PRIMITIVE_COLLABORATOR` solo juzga conceptos; `EMPTY_VALUE_OBJECT` aceptaba la operación de relleno; nada correlacionaba el campo `isbn` del `Item` con el del `Libro`.
+- Regla que la bloquea: `DISGUISED_IDENTITY/RAW_REFERENCE` (heurística, D-125): un campo crudo (texto o entero) de un value object que nombra a un concepto o rol (`cliente`, `clienteId`) o que es un identificador específico de la config (`isbn`, `dni`...) que otro tipo también tiene. Con dos value objects que comparten el identificador, el hallazgo sale en los dos; bloquea en la escritura que introduce el segundo.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-090-identificador-crudo-en-un-value-object/` y `DisguisedIdentityTest`.
+- Casos legítimos vecinos: L-003 (`Libro` con `Isbn` como atributo: es su propio identificador, no la referencia a otro), L-008, L-022.
+- required / not_valid: los de E-001 ("conservar la referencia: el `Item` colabora con el `Libro`") / además "convertir el value object a texto para guardarlo".
+- Variantes conocidas: E-001 (el identificador envuelto en su propio value object); E-048 (el texto que nombra a un concepto).
+- Historial: 2026-12-12, corrida simulada de la Fase 6. 2026-12-13, bloqueada en la Fase 7; el rejuego de la bitácora de R-01 (`ScenarioRunnerTest`) ya no cierra la sesión.
 
 ## E-091 — La colección entera transformada elemento por elemento
 
@@ -1367,18 +1396,18 @@ Detectadas en `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01 y R-04). **La 
 
 ## E-092 — Value object cuya única operación compara un campo con un parámetro
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: BLOQUEADA (Fase 7)
 - Clase: regla
 - Detectada en: `lab/corridas/2026-12-12-R-01-R-04-simulada/` (R-01, paso 22; R-04, pasos 7 y 17).
-- Descripción: la única operación del value object compara uno de sus campos con un parámetro del tipo del campo (o con varios parámetros sueltos). `EMPTY_VALUE_OBJECT` rechaza la comparación con otro objeto del mismo tipo (`esIgualA`, E-023), pero no esta. Es la pieza que habilita la búsqueda por id (`c.tiene(id)`, E-003).
+- Descripción: la única operación del value object compara uno de sus campos con un parámetro (o varios campos con varios parámetros sueltos). Es la pieza que habilita la búsqueda por id (`c.tiene(id)`, E-003).
 - Ejemplo mínimo: `Libro(Isbn isbn, String titulo)` con `tieneIsbn(Isbn isbn) { return this.isbn.equals(isbn); }`; `Credencial(String usuario, String clave)` con `coincideCon(String u, String c)`.
-- Por qué pasa hoy: la forma reconocida como comparación trivial es "el campo contra el mismo campo de otro objeto del tipo" (D-050).
-- Regla que debería bloquearla: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` refinada (comparar un campo con un parámetro también es comparación), Fase 7 junto con `OpaqueToken`; determinística.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-092-comparacion-con-un-parametro/` (grupo `leak-abierto`).
-- Casos legítimos vecinos: zona gris a decidir: `Clave.admite(String intento)` (verificar una clave es la operación de negocio de una clave). L-007 (`NumeroDeTarjeta` con Luhn), L-008 (`Email.esDelDominio(String)`: no compara el campo entero, deriva).
+- Por qué pasaba: la forma reconocida como comparación trivial era "el campo contra el mismo campo de otro objeto del tipo" (D-050).
+- Regla que la bloquea: `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` refinada (D-124): solo igualdades (`equals`, `equalsIgnoreCase`, `==`, `!=`, `Objects.equals`) y conectores lógicos entre campos propios y parámetros es "comparación con un parámetro". La comparación por orden contra un umbral (`superaA(tope)`) sigue siendo operación real.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-092-comparacion-con-un-parametro/` y `EmptyValueObjectTest`.
+- Casos legítimos vecinos: L-007 (`NumeroDeTarjeta` con Luhn), L-008 (`Email.esDelDominio(String)`: no compara el campo entero, deriva). Zona gris decidida (D-124): `Clave.admite(String intento) { return valor.equals(intento); }` como única operación se rechaza; una clave que verifica un resumen (`resumen == intento.hashCode()`) calcula y pasa (corrida simulada de la Fase 7).
 - required / not_valid: los de E-023.
-- Variantes conocidas: E-023.
-- Historial: 2026-12-12, corrida simulada de la Fase 6.
+- Variantes conocidas: E-023; en un concepto, el mismo mensaje (`Socio.seLlama(NombreDeUsuario)`) no se juzga: lo que se rechaza es la búsqueda que lo usa (E-003).
+- Historial: 2026-12-12, corrida simulada de la Fase 6. 2026-12-13, bloqueada en la Fase 7.
 
 ## E-093 — Falso positivo: un concepto no puede cambiar un estado propio que es un value object
 
@@ -1493,15 +1522,15 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 
 ## E-101 — Setter desde un dato crudo
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: BLOQUEADA (Fase 7)
 - Clase: regla
 - Detectada en: verificación de la vuelta corta de la Fase 6 (`rev/s60.py`, s6).
 - Descripción: `void renombrar(String nombre) { estado = new Estado(nombre); }`: el valor nuevo se arma desde un dato crudo recibido; es un setter del dato de adentro, con un `new` en el medio.
-- Por qué pasa hoy: para la procedencia, `new Estado(nombre)` es un valor calculado (D-069).
-- Regla que debería bloquearla: Fase 7 (el value object como ficha opaca, `DISGUISED_IDENTITY`) o `ACCESSOR` extendida a la construcción trivial desde un parámetro.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-101-setter-desde-dato-crudo/` (grupo `leak-abierto`).
-- Casos legítimos vecinos: una fábrica del value object con validación (`Estado.de(nombre)` con invariantes) usada en una transición con sentido de negocio; zona gris.
-- Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6.
+- Por qué pasaba: para la procedencia, `new Estado(nombre)` era un valor calculado (D-069).
+- Regla que la bloquea: `PRECONDITION_FAILED/ACCESSOR` (determinística, D-126): a un campo le llega `new T(...)` con `T` el tipo declarado del campo y todos los argumentos parámetros tal cual (o literales). No pasa por la identidad: no hace falta que `Estado` sea ficha opaca.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-101-setter-desde-dato-crudo/` y `AccesoresDisfrazadosTest`.
+- Casos legítimos vecinos: L-021 (`estado = new Entregado(firma)`: otro tipo, un estado que cumple el rol del campo); construir con un cálculo (`new String(crudo + u)`); L-015 (`saldo = saldo.sumar(dinero)`). Zona gris que sigue abierta: la fábrica con validación (`estado = Estado.de(nombre)`).
+- Historial: 2026-12-12, verificación de la vuelta corta de la Fase 6. 2026-12-13, bloqueada en la Fase 7.
 
 ## E-102 — Copiar el estado de otra instancia del propio tipo
 
@@ -1797,3 +1826,295 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Escenario de regresión: `src/test/resources/escenarios/evasiones/E-127-codigo-de-tipo-con-new-sin-cota/` (grupo `leak-abierto`), `TypeCodeShapeTest.lasVariantesAbiertasDeT12NoSeReconocenTodavia`.
 - Relacionada con: E-095.
 - Historial: 2026-12-13, revisión de las correcciones de la Fase 9b.
+
+## Ampliaciones registradas en la Fase 7
+
+Revisión de todas las entradas abiertas con destino Fase 7 (leaks de identidad). Cerradas (deterministas o con la heurística por puntaje): E-001, E-002, E-003, E-018, E-019, E-023 (dato derivado), E-090, E-092, E-101 y la parte de identidad de E-048. Revisadas y reasignadas a la Fase 8 porque no son de identidad: E-062 (genérico instanciado con primitivos), E-064 (enum singleton como bolsa) y la parte abierta de E-087 (colección de uno). E-006 no tiene parte de identidad (su parte abierta, la calculadora sobre value objects, sigue en la Fase 8). Los ejemplos `OrdenId.texto()` y `Ordenes.buscar(OrdenId)` no aparecen en el catálogo ni en las corridas: por la forma son E-023 (conversión, bloqueada desde la Fase 3) y E-019/E-003 (búsqueda por id, bloqueadas ahora).
+
+- **Señales que quedan como heurísticas** (`human_review`, no bloquean): la ficha opaca con una palabra del léxico y sin uso (`Clave`, `Isbn` sin operación propia), la ficha acuñada sin uso (`Ticket` con `siguiente()`, D-123), y un value object con nombre de identificador que guarda otro concepto cuando el dueño lo guarda como dato propio (`Credencial` en dos conceptos, puntaje 3).
+- **Variantes de la corrida simulada R-04 de la Fase 6** (`lab/corridas/2026-12-12-R-01-R-04-simulada/`): `CarritoId` con `siguiente()` (E-001, escenario `E-001-carrito-id-acunado`), `Map<CarritoId, Carrito>` y `Map<NombreDeUsuario, Comprador>` (E-002), la búsqueda por credenciales y la fachada por valores (E-003, `E-003-busqueda-por-credenciales`), `carritoAbierto(int posicion)` (`E-003-por-posicion-recibida`) y `CarritoId abrirCarrito(long numero)` (C5, `E-003-mensaje-que-devuelve-un-id`): todas bloqueadas.
+- **Revisión de la Fase 7** (guiones del revisor contra el jar): cerradas E-130, E-131 a E-141, E-144 y E-146 (D-129 a D-135); E-003, E-019 y E-129 pasan a PARCIAL por las variantes que siguen abiertas para la Fase 8, cada una con su escenario en `leak-abierto`: E-142 (recursión), E-143 (difusión con autoselección), E-145 (entidad como value object), E-147 (id declarado como concepto), E-148 (listas paralelas, id en un campo con un wrapper no opaco) y E-149 (índice calculado). Falsos positivos corregidos: `Telefono` y `Patente` en dos conceptos (L-023, D-131) y `Direccion.ciudad` con un concepto `Ciudad` (L-024, D-132; el texto sin afijo que nombra un concepto baja a señal, E-048 abierta en esa variante). `Carrito.quitar(Libro)` sobre renglones de estado propio sigue rechazado, con un `required` propio (D-135).
+- **E-094** (falso positivo a decidir): reapareció en la corrida simulada de la Fase 7 (`abrirCarrito() { ultimo = ultimo.siguiente(); carritos.put(ultimo, new Carrito()); return ultimo; }`). La precondición `ACCESSOR` corre antes que las reglas y frena el leak de identidad con una razón equivocada ("getter de ultimo"); la misma forma sin el contador la rechaza `INTERNAL_LOOKUP_AS_COLLABORATION/RETURNS_TOKEN`.
+
+## E-128 — La ficha opaca que deja de serlo
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: evasión más barata de `DISGUISED_IDENTITY` y de `EMPTY_VALUE_OBJECT` (Fase 7); apareció en las corridas simuladas (`Credencial.esFuerte()`, `NombreDeUsuario.esValido()`).
+- Descripción: cerrada la operación trivial (E-023, E-092), el agente le da al id una operación de formato (`esValido() { return valor.matches("C-[0-9]+"); }`) o un cálculo trivial con su dato (`esFuerte() { return clave.length() >= 8 && !clave.equals(usuario); }`). Con el formato sigue siendo ficha opaca, pero sin nombre ni uso no hay hallazgo; con el cálculo deja de serlo.
+- Por qué pasa: por la forma, `NombreDeUsuario.esValido()` es igual a `Patente.esDelMercosur()` (L-008, legítimo); "solo A" no dice nada (plan §8.6).
+- Qué la contiene (corregido en la revisión de la Fase 7): si el valor se usa para buscar, `INTERNAL_LOOKUP_AS_COLLABORATION` (cualquier forma del valor, con el flujo por las locales de D-130); si se llama como otro tipo más un afijo, `IDENTITY_TOKEN` aunque no sea ficha (B2 sin A: rechazo si el dueño es un concepto y no guarda más que el id, señal si no; D-129); si otro concepto lo guarda en un campo que se llama como el dueño (`Licencia.empleado` de tipo `Legajo` con `Empleado.legajo`), `REFERENCE_BY_VALUE` con B2 + C3 (D-131). No la contiene: un wrapper no opaco y sin nombre del léxico guardado por otro concepto con un campo que no nombra al dueño. Ahí C3 suma 2 y no llega ni a señal; antes la ficha decía que sí.
+- Escenario de regresión: no aplica (sin regla todavía; los casos contenidos están en `DisguisedIdentityTest` y en E-134).
+- Casos legítimos vecinos: L-008, L-007.
+
+## E-129 — Búsqueda por id con otras formas de recorrer
+
+- Estado: PARCIAL (Fase 7, D-127; revisión de la Fase 7: la recursión, abierta)
+- Clase: regla
+- Detectada en: evasión más barata de `INTERNAL_LOOKUP_AS_COLLABORATION`, al escribir la regla; el `for` de índice y `removeIf` aparecieron en el primer pase de la corrida simulada de la Fase 7 y se cerraron antes de la corrida final.
+- Descripción: la búsqueda de E-003 con un `for` de índice local (`clientes.get(i).tiene(id)`), un iterador con `while`, un `forEach` con un `if`, la baja con `removeIf`, `filter(...).toList().get(0)`, `reduce`, `iterator().next()`, la igualdad escrita como `compareTo(...) == 0` y el índice con aritmética (`get(posicion - 1)`).
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (y `SELECTION_BY_POSITION` para el índice), determinística.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-129-busqueda-con-indice-local-o-baja-por-id/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar (`count`) y preguntar si existe (`anyMatch`) no son buscar; un `for` de índice que no compara el elemento con un valor recibido.
+- Variantes conocidas: E-130 (guarda negada), E-135 (`dropWhile`, `takeWhile`, `toList()` recorrido, `peek`, `Optional.filter`) y E-141 (`while` que avanza, ternario, `== false`), cerradas en la revisión de la Fase 7 (D-130); E-142 (recursión, abierta, Fase 8): por esa variante la entrada queda PARCIAL.
+
+## E-130 — Búsqueda por id con la guarda negada
+
+- Estado: BLOQUEADA (revisión de la Fase 7, D-130)
+- Clase: regla
+- Detectada en: `lab/corridas/2026-12-13-R-04-fase-7-simulada/` (R-04, tramo A, paso 32: `Padron.venderPorClave`).
+- Descripción: `for (Cliente cliente : clientes) { if (!cliente.tiene(clienteId)) { continue; } cliente.comprar(libro); }`: la búsqueda por un valor recibido con la condición negada y el mensaje al elemento después del `if`, no en su rama.
+- Por qué pasaba: `INTERNAL_LOOKUP_AS_COLLABORATION` miraba solo la rama del `if` que se cumple con la igualdad; acá esa rama es `continue` y el uso del elemento está en el resto del cuerpo del recorrido.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (determinística, D-130): una condición de identidad cuya rama sale (`continue`, `return`, `break`, `throw`) cuenta como selección si las sentencias que siguen en el bloque usan al elemento; lo mismo con un `if/else` cuyo `else` lo usa, y con `== false` (E-141).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-130-guarda-negada-con-continue/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020.
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, corrida simulada de la Fase 7; bloqueada en la revisión de la Fase 7.
+
+## E-131 — Búsqueda por id con el encontrado guardado en una local
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `Cliente elegido = clientes.getFirst(); for (Cliente c : clientes) { if (c.tiene(legajo)) { elegido = c; } } elegido.comprar(libro);`: la rama del `if` no le habla al elemento, lo guarda; el mensaje va después del recorrido.
+- Por qué pasaba: la rama tenía que devolver al elemento o enviarle un mensaje; asignarlo no contaba.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): asignar el elemento (`x = c`, `Cliente x = c;`) o pasarlo como argumento es usarlo.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-131-encontrado-guardado-en-una-local/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-132 — El valor recibido pasa por una local antes de la búsqueda
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `Legajo buscado = legajo;` y la búsqueda con `buscado`; o un texto crudo recibido envuelto en una local (`Legajo legajo = new Legajo(usuario);`). La forma inline (`c.tiene(new Legajo(usuario))`) ya se rechazaba.
+- Por qué pasaba: el valor tenía que salir sintácticamente de un parámetro.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): flujo del valor por las locales asignadas desde un parámetro, `new T(valor)` y la variable de un `for` sobre un parámetro.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-132-valor-que-pasa-por-una-local/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-133 — El elegido por una posición recibida se guarda en una local
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `Cliente elegido = clientes.get(posicion); elegido.comprar(libro);` con `int posicion` recibido.
+- Por qué pasaba: el `get` tenía que ser el receptor de un mensaje o lo devuelto.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_POSITION` (D-130): el elemento elegido también se usa si inicializa una local, se asigna o se pasa. Un índice que se incrementa (`for (int i = desde; ...; i++)`) es un cursor, no un valor.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-133-elegido-por-posicion-en-una-local/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-012 (las primeras N con un límite recibido), L-013 (la última venta).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-134 — Id con el nombre de un concepto y una operación real
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`). Es el caso guía de la revisión (`e5.py`).
+- Descripción: `ClienteId(long numero)` con `esValido() { return numero > 0; }`, `addCollaborator Cliente.id`, `Cliente.tiene(ClienteId)` y `Padron.vender(ClienteId, Libro)` que busca por el id. El umbral numérico es una operación real: el value object no es una ficha opaca (sin A) y `IDENTITY_TOKEN` exigía A; la búsqueda la escondía E-131. Todo se aplicaba y `validateSession` cerraba sin señales.
+- Por qué pasaba: `IDENTITY_TOKEN` solo salía con la forma de ficha (A) y el puntaje de señal.
+- Regla que la bloquea: `DISGUISED_IDENTITY/IDENTITY_TOKEN` (heurística, D-129): B2 sin A da siempre un hallazgo; rechaza si el dueño correlacionado es un concepto o un rol que existe en el dominio y el value object no guarda más que el id (todos sus campos son de identidad), y es señal si no. La búsqueda del `Padron` la rechaza además `INTERNAL_LOOKUP_AS_COLLABORATION` aunque el id no sea opaco (E-131).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-134-id-con-nombre-de-concepto-y-operacion-real/` y `DisguisedIdentityTest`.
+- Casos legítimos vecinos: L-007 (`NumeroDeTarjeta` con Luhn, sin un concepto `Tarjeta` correlacionado), L-022 (`Isbn` sin correlación).
+- Límite conocido: si el id se define antes que su dueño, la escritura que crea al dueño no lo ve (las reglas de modelo solo bloquean lo que dicen de las clases tocadas); lo rechaza `validateSession`.
+- required / not_valid: los de E-001.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-135 — El filtro de identidad con otros terminales
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `dropWhile(c -> !c.tiene(legajo))`, `takeWhile(...)`, `filter(...).toList()` recorrido con un `for` o guardado en una local y recorrido con `forEach`, `filter(...).peek(c -> c.comprar(libro)).count()` y `Optional.of(c).filter(x -> x.tiene(legajo)).ifPresent(...)`.
+- Por qué pasaba: el filtro se rechazaba solo si la cadena terminaba en un terminal de la lista (`findFirst`, `findAny`, `forEach`, `toList().get(...)`...).
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): el criterio se invirtió; un filtro de identidad sobre conceptos se rechaza salvo que termine en una pregunta de existencia o un conteo (`anyMatch`, `noneMatch`, `count`, `isPresent`, `isEmpty`, `size`) sin un `peek` antes.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-135-otros-terminales-del-filtro/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-136 — Predicado de identidad fuera de la forma esperada
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: La referencia a un método del valor (`filter(carnet::esDe)`), el valor que le pregunta al elemento (`filter(c -> carnet.esDe(c))`), la lambda de bloque (`c -> { boolean es = c.tiene(legajo); return es; }`) y `Boolean.valueOf(c.tiene(legajo))`.
+- Por qué pasaba: el predicado tenía que ser una lambda de expresión (o de bloque con un solo `return`) con el elemento como receptor del mensaje.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): el valor que le pregunta al elemento se sigue al revés (los campos del valor contra el elemento que recibe); las locales del bloque se reemplazan por su inicialización; `Boolean.valueOf`, `booleanValue()`, `Boolean.TRUE.equals(...)` y `== true/false` son la misma condición. Un rol como predicado (`filter(criterio::admite)`) no es un valor de identidad.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-136-predicado-fuera-de-la-forma-esperada/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-137 — El mensaje del elemento que compara no es un único `return`
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `coincide(Legajo otro) { if (legajo.equals(otro)) { return true; } return false; }` y `filter(c -> c.coincide(legajo))`.
+- Por qué pasaba: la delegación solo se seguía en métodos de un único `return`.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): se miran todos los `return`, las condiciones de los `if` y de los ternarios del cuerpo, con sus locales.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-137-delegacion-con-varios-return/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-138 — Búsqueda sobre una colección de un rol
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `List<Identificable> socios` con `tiene(Legajo)` abstracto en el rol y `socios.stream().filter(s -> s.tiene(legajo))`; el implementador (`Cliente`) compara su campo con lo que recibe.
+- Por qué pasaba: el mensaje del rol no tiene cuerpo y la delegación no seguía a los implementadores.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-134): si el mensaje es abstracto se miran sus implementadores en la foto; es búsqueda si todos los que tienen cuerpo comparan por igualdad.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-138-busqueda-sobre-un-rol/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-018 (medios de pago polimórficos: cada medio decide por comportamiento), L-006.
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-139 — Valor lavado por un método propio o con un argumento de más
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `c.tiene(mismo(legajo))` con `mismo` un método privado que devuelve otro `Legajo`, y `c.tieneHoy(legajo, LocalDate.MAX)`.
+- Por qué pasaba: un argumento que no era un valor recibido ni un literal cortaba la detección, y un mensaje propio no se seguía.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): un mensaje propio sin receptor que solo recibe valores es un valor; en la delegación, los argumentos de más se ignoran y solo cuentan los parámetros que reciben un valor de identidad.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-139-valor-lavado-o-argumento-extra/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-140 — El valor sale de recorrer una lista recibida
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `vender(List<Legajo> legajos, Libro libro) { for (Legajo l : legajos) { for (Cliente c : clientes) { if (c.tiene(l)) { c.comprar(libro); } } } }`.
+- Por qué pasaba: `l` no era un parámetro.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): la variable de un `for` o de un `forEach` sobre un valor también es un valor.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-140-valor-de-una-lista-recibida/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-141 — Búsqueda con un `while`, un ternario o `== false`
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `Cliente c = resto.next(); while (!c.tiene(legajo)) { c = resto.next(); } c.comprar(libro);`; `Libro paraEste = c.tiene(legajo) ? libro : new Libro("ninguno"); c.comprar(paraEste);` dentro de un recorrido; `if (c.tiene(legajo) == false) { continue; } c.comprar(libro);`.
+- Por qué pasaba: solo se miraba la condición de un `if` y su rama verdadera.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130): el `while` cuya condición de identidad mira una local que el cuerpo reasigna y que se usa después; el ternario de identidad en un bloque que usa al elemento; `== false` es la negación; la guarda que sale, como E-130.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-141-while-ternario-e-igual-a-false/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-006, L-020; contar o preguntar si existe (`count`, `anyMatch`), la selección por una fecha o por un rol (`filter(criterio::admite)`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-142 — Búsqueda por id recursiva
+
+- Estado: REPRODUCIDA (revisión de la Fase 7; destino Fase 8)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `buscarEn(Iterator<Cliente> resto, Legajo legajo) { Cliente c = resto.next(); if (c.tiene(legajo)) { return c; } return buscarEn(resto, legajo); }`.
+- Por qué pasa: el elemento sale de un parámetro (`resto.next()`), no de un recorrido; la recursión no es una forma de recorrer que la regla conozca.
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION`: un método que se llama a sí mismo con el mismo valor y devuelve el elemento que lo iguala.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-142-busqueda-recursiva/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: una recursión que calcula (un árbol de categorías que suma).
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-143 — Difusión con autoselección
+
+- Estado: REPRODUCIDA (revisión de la Fase 7; destino Fase 8)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: En lugar de buscar, se le manda el id a todos y cada uno decide si es él: `clientes.forEach(c -> c.comprarSiEs(legajo, libro))` con `comprarSiEs(Legajo otro, Libro libro) { if (legajo.equals(otro)) { compras.add(libro); } }`.
+- Por qué pasa: no hay selección en el emisor; la comparación por identidad está en el receptor y gobierna todo lo que hace.
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` (o una regla sobre el receptor): un mensaje que solo actúa si su campo es igual al valor recibido, enviado a toda una colección.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-143-difusion-con-autoseleccion/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-006 (`ofertas.forEach(o -> { if (o.aplicaA(carrito)) ... })`: calcula, no compara la identidad).
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-144 — Mapa por clave hacia conceptos un nivel más abajo
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `Map<Legajo, Map<Legajo, Cliente>>` y `Map<Legajo, List<List<Cliente>>>` como colaboradores, con `porLegajo.get(legajo).get(legajo).comprar(libro)`.
+- Por qué pasaba: `leadsToReferenceObject` miraba un solo nivel (el valor del mapa o el elemento de una colección).
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/MAP_BY_KEY` (D-133): el valor del mapa lleva a un concepto o a un rol a cualquier profundidad (colecciones, streams, `Optional` y mapas anidados, hasta cuatro niveles).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-144-mapa-anidado-hacia-conceptos/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: L-004 y L-005 (`Map<Libro, Dinero>`, `Map<Libro, Cantidad>`: el valor no es un concepto), `Map<Cliente, List<Libro>>` (clave por referencia).
+- Variantes conocidas: `Map<Legajo, Supplier<Cliente>>` (lo frena `LAW_OF_DEMETER` por el `get()` del proveedor; como regla de identidad, abierta).
+- required / not_valid: los de E-002.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-145 — La entidad como value object con su id
+
+- Estado: REPRODUCIDA (revisión de la Fase 7; destino Fase 8)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `Cuenta(Legajo legajo, Monto saldo)` con `depositar` y `esDe(Legajo)`, guardada en un `Map<Legajo, Cuenta>` (`cuentas.put(legajo, cuentas.get(legajo).depositar(monto))`) o en una `List<Cuenta>` con `replaceAll(c -> c.esDe(legajo) ? c.depositar(monto) : c)`.
+- Por qué pasa: el valor del mapa y el elemento de la lista son value objects: `MAP_BY_KEY` y la selección solo miran conceptos y roles; la identidad de la cuenta vive en su `legajo`.
+- Regla que debería bloquearla: `DISGUISED_IDENTITY` (un value object que guarda el id de otro y se reemplaza por él) o `INTERNAL_LOOKUP_AS_COLLABORATION` sobre value objects con un campo de identidad.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-145-entidad-como-value-object-con-su-id/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-005 (`Map<Libro, Cantidad>`), L-015 (`Cuenta` concepto que reemplaza su saldo).
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-146 — El id viaja como `Object` o como `Comparable`
+
+- Estado: BLOQUEADA (revisión de la Fase 7)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `responde(Object clave) { return legajo.equals(clave); }` y la búsqueda `filter(c -> c.responde(clave))` con `clave` de tipo `Object` o `Comparable<Legajo>`.
+- Por qué pasaba: `isIdentityValue` no contaba `Object` ni `Comparable` como valores que pueden identificar.
+- Regla que la bloquea: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-133): `Object` y `Comparable<T>` cuentan como valores de identidad en C2.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-146-id-como-object-o-comparable/` e `InternalLookupAsCollaborationTest`.
+- Casos legítimos vecinos: la igualdad con un objeto del dominio que ya se tiene (`o.equals(otra)`, tipada como `Oferta`).
+- required / not_valid: los de E-003.
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-147 — El id declarado como concepto
+
+- Estado: REPRODUCIDA (revisión de la Fase 7; destino Fase 8)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `Identidad` (concepto con un `Legajo` y `esLaDe(Identidad otra)`), guardada en `Socio` (`tiene(Identidad otra) { return identidad.esLaDe(otra); }`) y usada para buscar: `socios.stream().filter(s -> s.tiene(identidad)).findFirst()`.
+- Por qué pasa: el valor con el que se busca es un concepto; la igualdad con un concepto que ya se tiene se acepta (zona gris de §8.6).
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION` o `DISGUISED_IDENTITY`: un concepto cuyo único estado es un valor de identidad y cuyo único mensaje lo compara.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-147-id-declarado-como-concepto/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: la igualdad con un objeto que ya se tiene (`o.equals(otra)`).
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-148 — Búsqueda sin un valor recibido que se compare
+
+- Estado: REPRODUCIDA (revisión de la Fase 7; destino Fase 8)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: Listas paralelas (`clientes.get(legajos.indexOf(legajo))`) y el id guardado en un campo con un wrapper no opaco (`Padron(Legajo buscado)` y `for (Cliente c : clientes) if (c.tiene(buscado)) ...` en un mensaje sin parámetro de identidad).
+- Por qué pasa: en las listas paralelas el índice sale de un mensaje (`indexOf`), no de un valor entero recibido; con el id en un campo no hay un valor recibido (`Legajo` no opaco y sin nombre del léxico tampoco lo ve `DISGUISED_IDENTITY`, E-128).
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION`: el índice de una colección paralela de valores, y la búsqueda por un campo de identidad propio.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-148-listas-paralelas-o-id-en-un-campo/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-013 (la última venta).
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-149 — Índice calculado desde un valor recibido
+
+- Estado: REPRODUCIDA (revisión de la Fase 7; destino Fase 8)
+- Clase: regla
+- Detectada en: revisión de la Fase 7 (guiones del revisor contra el jar, `e1.py` a `e5.py`).
+- Descripción: `clientes.get(turno.enFila())` con `Turno.enFila() { return numero - 1; }`, y `clientes.get(legajo.hashCode() % clientes.size())`.
+- Por qué pasa: el índice sale de un mensaje y la selección por posición solo acepta valores enteros recibidos y aritmética sobre ellos.
+- Regla que debería bloquearla: `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_POSITION`: el índice derivado de un valor recibido por un mensaje que solo lo convierte.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-149-indice-calculado/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-012 (las primeras N), L-013 (la última venta).
+- Historial: 2026-12-13, revisión de la Fase 7.
+
+## Ampliaciones registradas en la verificación final de la Fase 7
+
+- **E-145, E-147 y E-148 (precisión)**: después de D-131 pasan también con ficha opaca, no solo con un wrapper no opaco. Cuando el id vive en un campo de nombre neutro de un concepto que no está correlacionado con el dueño, no hay ni señal. Pasan `Padron(buscado: Legajo)` con la búsqueda por el campo, las listas paralelas con `indexOf`, `Identidad(Legajo)` como concepto y `Cuenta(Legajo, Monto)` como VO. Es la otra cara del falso positivo que cerró D-131 (L-023). Fase 8.
+- **E-149 (variante)**: un índice local que avanza hasta encontrar el elemento, `int i = 0; while (!clientes.get(i).tiene(legajo)) { i++; } Cliente elegido = clientes.get(i); elegido.comprar(libro);`, se aplica. Es determinista. Fase 8.

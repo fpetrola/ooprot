@@ -28,17 +28,20 @@ import com.github.javaparser.ast.body.TypeDeclaration;
  * fábricas estáticas y los accesores implícitos de un record no son operaciones. Un enum no se juzga acá
  * (un enum usado como código de tipo es de {@code TYPE_DISPATCH}, Fase 8). Determinística.
  *
- * <p><b>Evasión más barata</b> (E-023, abierta): una operación trivial que no compara ni devuelve el campo
- * tal cual ({@code escala()} que devuelve {@code monto.scale()}, {@code longitud()}). La refina la
- * clasificación de fichas opacas ({@code OpaqueToken}) de {@code DISGUISED_IDENTITY} (Fase 7).
+ * <p>Desde la Fase 7 (D-124) tampoco lo son la comparación por igualdad de campos con parámetros ({@code tieneIsbn},
+ * E-092) ni el dato derivado trivial de un campo ({@code longitud()} con {@code codigo.length()}, E-023).
+ *
+ * <p><b>Evasión más barata</b> (E-128, abierta): una operación de formato ({@code esValido()} con {@code matches}) o un
+ * cálculo de relleno con los campos. Por la forma es la de {@code Patente} (L-008); si el valor se usa como id, lo ven
+ * {@code DISGUISED_IDENTITY} e {@code INTERNAL_LOOKUP_AS_COLLABORATION}.
  */
 public final class EmptyValueObject implements ClassRule {
 
     private static final RuleDescription DESCRIPTION = new RuleDescription(new RuleId("EMPTY_VALUE_OBJECT"),
             "Un value object tiene al menos una operación que no es accesor, igualdad, comparación ni conversión a texto.",
             Scope.CLASS, Severity.ERROR, RuleKind.DETERMINISTIC,
-            "E-023: una operación trivial que no compara ni devuelve el campo (escala, longitud); la refina la"
-                    + " clasificación de fichas opacas de DISGUISED_IDENTITY en la Fase 7.");
+            "E-023: cerrada en la Fase 7 (dato derivado y comparación con un parámetro, D-124); queda una operación de"
+                    + " formato (esValido) o un cálculo de relleno, E-128, que por la forma es la de una Patente.");
 
     @Override
     public RuleDescription description() {

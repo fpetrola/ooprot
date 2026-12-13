@@ -131,7 +131,8 @@ public final class Accessor {
                 candidate -> candidate.getOperator() == AssignExpr.Operator.ASSIGN)) {
             Optional<String> field = fieldTarget(assignment).filter(fields::contains);
             if (field.isPresent() && (FieldProvenance.carriesParameter(method, owner, assignment.getValue())
-                    || copiesAnotherInstance(assignment.getValue(), field.get(), fields))) {
+                    || copiesAnotherInstance(assignment.getValue(), field.get(), fields)
+                    || constructsFromParameters(assignment.getValue(), field.get()))) {
                 setting.add(assignment);
                 attributes.add(field.get());
             }
@@ -140,6 +141,38 @@ public final class Accessor {
             return Set.of();
         }
         return attributes;
+    }
+
+    /**
+     * {@code f = new T(p, ...)} con {@code T} el tipo declarado del campo y cada argumento un parámetro tal cual (o un
+     * literal): el setter del dato de adentro, con un {@code new} en el medio (E-101, D-126). Construir otro tipo (un
+     * estado nuevo que cumple el rol del campo: {@code estado = new Entregado(firma)}) o con un cálculo es comportamiento.
+     */
+    private boolean constructsFromParameters(Expression value, String field) {
+        Expression current = value;
+        while (current instanceof com.github.javaparser.ast.expr.EnclosedExpr enclosed) {
+            current = enclosed.getInner();
+        }
+        if (!(current instanceof com.github.javaparser.ast.expr.ObjectCreationExpr creation)
+                || creation.getAnonymousClassBody().isPresent() || creation.getArguments().isEmpty()) {
+            return false;
+        }
+        Optional<String> declared = owner.flatMap(type -> type.getFieldByName(field))
+                .map(found -> found.getVariable(0).getType())
+                .map(written -> written.isClassOrInterfaceType() ? written.asClassOrInterfaceType().getNameAsString()
+                        : written.asString());
+        if (declared.isEmpty() || !declared.get().equals(creation.getType().getNameAsString())) {
+            return false;
+        }
+        boolean someParameter = false;
+        for (Expression argument : creation.getArguments()) {
+            if (argument instanceof NameExpr name && isParameter(name.getNameAsString())) {
+                someParameter = true;
+            } else if (!argument.isLiteralExpr()) {
+                return false;
+            }
+        }
+        return someParameter;
     }
 
     /** {@code f = otro.f} con {@code otro} un parámetro del propio tipo (E-102). */

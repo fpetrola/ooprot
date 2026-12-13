@@ -1,0 +1,7 @@
+{
+  "opId" : "2c29632c-a6a1-44b4-a490-a8c0b3d6b4b6",
+  "at" : "2026-12-13T21:02:18.267692253Z",
+  "status" : "pending",
+  "reason" : "R-04 pide rechazar un usuario inexistente. Encontrar al cliente por su nombre de usuario es traducir un identificador externo a un objeto: según el required de INTERNAL_LOOKUP_AS_COLLABORATION va en el adaptador, fuera del dominio, y no hay operación para escribirlo.",
+  "proposedChange" : "Un adaptador (fuera del dominio) que guarde el Cliente devuelto por Libreria.registrar junto al nombre de usuario y lo resuelva al identificarse; el dominio recibe el Cliente y le pide verificar(clave)."
+}

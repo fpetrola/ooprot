@@ -1,6 +1,7 @@
 package com.github.fpetrola.ooprot.rules.structure;
 
 import static com.github.fpetrola.ooprot.rules.DominioDePrueba.codigos;
+import static com.github.fpetrola.ooprot.rules.DominioDePrueba.evidencia;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
@@ -74,11 +75,56 @@ class EmptyValueObjectTest {
         assertThat(DominioDePrueba.con(raiz, Map.of()).violaciones("Palo", regla)).isEmpty();
     }
 
-    // --- evasión más barata (E-023): una operación trivial que no compara ni devuelve el campo pasa; Fase 7 ---
+    // --- E-023 (dato derivado trivial) y E-092 (comparación con un parámetro), cerradas en la Fase 7 (D-124) ---
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "public int escala() { return monto.scale(); }",
+        "public int precision() { return this.monto.precision(); }",
+        "public int digitos() { return monto.toPlainString().length(); }"
+    })
+    void unDatoDerivadoTrivialDelCampoNoEsUnaOperacionReal(String operacion) {
+        List<Violation> violaciones = violaciones(dineroCon(operacion));
+
+        assertThat(codigos(violaciones)).containsExactly("EMPTY_VALUE_OBJECT/NO_REAL_OPERATION");
+        assertThat(evidencia(violaciones.getFirst()).toString()).contains("dato derivado");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "public boolean tieneMonto(java.math.BigDecimal otro) { return monto.equals(otro); }",
+        "public boolean tieneMonto(java.math.BigDecimal otro) { return this.monto == otro; }",
+        "public boolean noEs(java.math.BigDecimal otro) { return !monto.equals(otro); }",
+        "public boolean coincide(java.math.BigDecimal otro) { return otro.equals(monto); }",
+        "public boolean coincide(java.math.BigDecimal otro) { return java.util.Objects.equals(monto, otro); }"
+    })
+    void compararUnCampoConUnParametroNoEsUnaOperacionReal(String operacion) {
+        List<Violation> violaciones = violaciones(dineroCon(operacion));
+
+        assertThat(codigos(violaciones)).containsExactly("EMPTY_VALUE_OBJECT/NO_REAL_OPERATION");
+        assertThat(evidencia(violaciones.getFirst()).toString()).contains("comparación con un parámetro");
+    }
 
     @Test
-    void unaOperacionTrivialQueNoComparaNiDevuelveElCampoPasaYQuedaParaLaFase7() {
-        assertThat(violaciones(dineroCon("public int escala() { return monto.scale(); }"))).isEmpty();
+    void laCredencialQueSoloComparaSusCamposConParametrosEstaVacia() {
+        assertThat(codigos(DominioDePrueba.con(raiz, Map.of("Credencial", """
+                public record Credencial(String usuario, String clave) {
+                    public boolean coincideCon(String otroUsuario, String otraClave) {
+                        return usuario.equals(otroUsuario) && clave.equals(otraClave);
+                    }
+                }
+                """)).violaciones("Credencial", regla))).containsExactly("EMPTY_VALUE_OBJECT/NO_REAL_OPERATION");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "public boolean superaA(java.math.BigDecimal tope) { return monto.compareTo(tope) > 0; }",
+        "public boolean esDeLaMoneda(String prefijo) { return monto.toString().startsWith(prefijo); }",
+        "public boolean alcanzaPara(java.math.BigDecimal precio, int veces) { return monto.compareTo(precio.multiply(java.math.BigDecimal.valueOf(veces))) >= 0; }",
+        "public java.math.BigDecimal centavos() { return monto.movePointRight(2); }"
+    })
+    void compararContraUnUmbralOCalcularConElParametroSiguenSiendoOperacionesReales(String operacion) {
+        assertThat(violaciones(dineroCon(operacion))).isEmpty();
     }
 
     private static String dineroCon(String operacion) {

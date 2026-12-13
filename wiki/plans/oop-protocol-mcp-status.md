@@ -1,9 +1,9 @@
 # Estado: OOP Protocol MCP
 
 - **Current Phase**: Implementation
-- **Plan Phases**: Fase 9 (adelantada) de 0–11
-- **Last Action**: La verificación de los pasos 8+ encontró que typeLike decide por la forma en que está escrito el nombre (3 casos con applied que cambia el comportamiento) y falsos positivos residuales de T12. El usuario decidió que las constantes cubran el rango.
-- **Next Action**: mad-hatter corrige typeLike y T12; build; commit de la 9b.
+- **Plan Phases**: Fase 7 (fases 0–6 y 9 completas)
+- **Last Action**: Correcciones de la Fase 7 terminadas (1967 tests verificados por el conductor; D-129 a D-135; E-130 a E-141, E-144 y E-146 bloqueadas).
+- **Next Action**: Verificación breve de queen-of-hearts; commit de la Fase 7.
 
 ## Tabla de estado
 
@@ -16,9 +16,9 @@
 | 4 | Modelado y comportamiento (defineConcept, defineValueObject, defineMessage, addCollaborator) | ✅ Aprobada y commiteada (e40c0cc) |
 | 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ✅ Aprobada y commiteada (557529a) |
 | 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ✅ Aprobada y commiteada (27b1731) |
-| 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ⬜ Pendiente |
+| 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ⚠️ Necesita revisión — corrigiendo |
 | 8 | Leaks de forma procedural | ⬜ Pendiente |
-| 9 | Roles y refactorings disponibles | ⚠️ 9a (695c71a) y 9b pasos 1–7 (ffb1d9a) commiteados; 9b pasos 8+ necesitan revisión — corrigiendo (adelantada) |
+| 9 | Roles y refactorings disponibles | ✅ Aprobada y commiteada (9a 695c71a, 9b ffb1d9a y b146913) |
 | 10 | Aprobaciones y frontera (opcional) | ⬜ Pendiente |
 | 11 | Guardas de config y bitácora (opcional) | ⬜ Pendiente |
 

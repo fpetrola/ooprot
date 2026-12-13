@@ -36,9 +36,10 @@ import com.github.javaparser.resolution.types.ResolvedType;
  * lo mismo (mcp1.md §4). Un value object sí puede tener campos primitivos (es su representación); las
  * constantes estáticas no son colaboradores. Una variable de tipo ({@code T}) no se juzga. Determinística.
  *
- * <p><b>Evasión más barata</b> (E-048, abierta): agregarle {@code equals} y campos {@code final} al concepto
+ * <p><b>Evasión más barata</b> (E-048, parcial): agregarle {@code equals} y campos {@code final} al concepto
  * para que su estructura sea la de un value object. La envoltura trivial del primitivo en un value object
- * sin comportamiento la bloquea {@code EMPTY_VALUE_OBJECT}.
+ * sin comportamiento la bloquea {@code EMPTY_VALUE_OBJECT}; si el dato crudo nombra a un concepto, lo ve
+ * {@code DISGUISED_IDENTITY/RAW_REFERENCE} (Fase 7); un mapa hacia un concepto, {@code INTERNAL_LOOKUP_AS_COLLABORATION}.
  */
 public final class PrimitiveCollaborator implements ClassRule {
 

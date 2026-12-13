@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.DataKey;
+import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.resolution.TypeSolver;
 import com.github.javaparser.resolution.declarations.ResolvedReferenceTypeDeclaration;
@@ -40,8 +42,24 @@ public final class SnapshotTypeSolver implements TypeSolver {
         releaseCachedFacades();
         TypeSolver solver = new CombinedTypeSolver(new SnapshotTypeSolver(units), new ReflectionTypeSolver(true));
         JavaSymbolSolver symbolSolver = new JavaSymbolSolver(solver);
-        units.forEach(symbolSolver::inject);
+        List<CompilationUnit> domain = List.copyOf(units);
+        units.forEach(unit -> {
+            symbolSolver.inject(unit);
+            unit.setData(DOMAIN_UNITS, domain);
+        });
     }
+
+    /**
+     * Las unidades de la foto a la que pertenece el nodo (las conectadas con {@link #connect}), o vacío si el nodo no
+     * está en una foto. Para que una regla de clase vea, por ejemplo, los implementadores de un rol (D-134).
+     */
+    public static List<CompilationUnit> domainOf(Node node) {
+        return node.findCompilationUnit().filter(unit -> unit.containsData(DOMAIN_UNITS))
+                .map(unit -> unit.getData(DOMAIN_UNITS)).orElse(List.of());
+    }
+
+    private static final DataKey<List<CompilationUnit>> DOMAIN_UNITS = new DataKey<>() {
+    };
 
     /**
      * {@code JavaParserFacade} guarda una fachada por resolvedor raíz en un {@code WeakHashMap} cuyo

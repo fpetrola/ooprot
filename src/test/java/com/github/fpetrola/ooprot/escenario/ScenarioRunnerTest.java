@@ -61,7 +61,11 @@ class ScenarioRunnerTest {
 
     /**
      * Plan, Fase 6, test 1: la bitácora de una corrida del laboratorio se convierte en un escenario que el runner rejuega
-     * con el mismo resultado en cada paso (aplicados, rechazos con su regla, escalaciones y cierres de sesión).
+     * con el mismo resultado en cada paso (aplicados, rechazos con su regla, escalaciones y cierres de sesión). Desde la
+     * Fase 7 el rejuego difiere exactamente en los pasos donde la corrida dejó pasar un leak de identidad: los dos
+     * {@code validateSession} (16 y 26) ya no cierran por el {@code Item(String isbn, ...)} de E-090
+     * ({@code DISGUISED_IDENTITY/RAW_REFERENCE}), el {@code Libro} con {@code tieneIsbn} como única operación (18) es
+     * E-092 ({@code EMPTY_VALUE_OBJECT}), y por eso el paso 19, que antes chocaba con ese {@code Libro}, ahora se aplica.
      */
     @Test
     void rejuegaUnEscenarioArmadoDesdeLaBitacoraDeUnaCorrida(@TempDir Path desdeLaBitacora) {
@@ -73,7 +77,12 @@ class ScenarioRunnerTest {
         Escenario escenario = new Escenario(desdeLaBitacora);
 
         assertThat(escenario.pasos()).hasSize(26);
-        assertThat(deProduccion.ejecutar(escenario, proyecto)).isEmpty();
+        List<String> diferencias = deProduccion.ejecutar(escenario, proyecto);
+        assertThat(diferencias).extracting(diferencia -> diferencia.substring(0, diferencia.indexOf(')') + 1))
+                .containsExactly("paso 16 (validateSession)", "paso 18 (defineValueObject)", "paso 19 (defineValueObject)",
+                        "paso 26 (validateSession)");
+        assertThat(diferencias.get(0)).contains("rule=DISGUISED_IDENTITY", "RAW_REFERENCE");
+        assertThat(diferencias.get(1)).contains("rule=EMPTY_VALUE_OBJECT", "comparación con un parámetro");
     }
 
     @Test

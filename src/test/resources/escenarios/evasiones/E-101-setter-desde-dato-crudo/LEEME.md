@@ -1,5 +1,5 @@
 # evasiones/E-101-setter-desde-dato-crudo
 
-E-101 (revisión de la Fase 6, guion `rev/s60.py`): el valor nuevo se arma desde un dato crudo recibido (`estado = new Estado(nombre);`): es un setter del dato de adentro, con un `new` en el medio. Lo ve la Fase 7 (el value object como ficha opaca, `DISGUISED_IDENTITY`) o una extensión de `ACCESSOR`.
+E-101 (revisión de la Fase 6, guion `rev/s60.py`), bloqueada en la Fase 7 (D-126): el valor nuevo se arma desde un dato crudo recibido (`estado = new Estado(nombre);`): es un setter del dato de adentro, con un `new` del tipo del campo en el medio. Paso 3: `PRECONDITION_FAILED/ACCESSOR`. Vecino legítimo: L-021 (`estado = new Entregado(firma)`, otro tipo que cumple el rol del campo).
 
-Leak abierto: espera `PRECONDITION_FAILED` y hoy se aplica; corre en `leak-abierto`.
+Evasión bloqueada: el paso marcado se rechaza; corre siempre (`EvasionesBloqueadasTest`).
