@@ -33,7 +33,12 @@ class CloneNormalizerTest {
             + "    public boolean aEsCero(boolean esperado) { return (a == 0) == esperado; }\n"
             + "    public void reiniciarA() { a = 0; }\n    public void reiniciarB() { b = 0; }\n"
             + "    public void sumarA() { a = a + b; }\n    public void restarB() { b = b - a; }\n"
-            + "    public void incrementarUno() { a = a + 1; }\n    public void incrementarDos() { a = a + 2; }\n}\n";
+            + "    public void incrementarUno() { a = a + 1; }\n    public void incrementarDos() { a = a + 2; }\n"
+            + "    public void cargarD() { a = 4; }\n    public void cargarE() { a = 5; }\n    public void cargarF() { a = 6; }\n}\n";
+
+    private static final String REGISTRO = "/** Nombra un registro. */\npublic final class Registro {\n"
+            + "    public static final Registro D = new Registro(2);\n    public static final Registro E = new Registro(3);\n"
+            + "    private final int codigo;\n    public Registro(int codigo) { this.codigo = codigo; }\n}\n";
 
     private static String instruccion(String nombre, String cuerpo) {
         return "/** Un paso. */\npublic final class " + nombre + " implements Instruccion {\n"
@@ -101,6 +106,27 @@ class CloneNormalizerTest {
 
         assertThat(comparacion.isClone()).isFalse();
         assertThat(comparacion.difference()).get().asString().contains("incrementarUno", "un solo segmento");
+    }
+
+    /**
+     * Tramo 12g (D-170): con los registros como objetos, el segmento ya no nombra un campo del receptor sino una
+     * constante de un tipo del dominio ({@code addBToA} / {@code addCToA} con {@code Register.B} y {@code Register.C}):
+     * también es selector paralelo, si los dos segmentos nombran constantes del mismo tipo.
+     */
+    @Test
+    void unSelectorParaleloQueNombraConstantesDeUnMismoTipoDelDominioEsUnHueco() {
+        Map<String, String> clases = Map.of("Registro", REGISTRO, "PasoA", instruccion("PasoA", "cpu.cargarD();"),
+                "PasoB", instruccion("PasoB", "cpu.cargarE();"), "PasoC", instruccion("PasoC", "cpu.cargarF();"));
+        List<Comparison> comparaciones = conDominio(clases, tipos -> {
+            CloneNormalizer normalizador = new CloneNormalizer(tipos.values());
+            return List.of(normalizador.compare((ClassOrInterfaceDeclaration) tipos.get("PasoA"),
+                            (ClassOrInterfaceDeclaration) tipos.get("PasoB")),
+                    normalizador.compare((ClassOrInterfaceDeclaration) tipos.get("PasoA"),
+                            (ClassOrInterfaceDeclaration) tipos.get("PasoC")));
+        });
+
+        assertThat(huecos(comparaciones.get(0))).containsExactly("parallel_selector:cargarD/cargarE");
+        assertThat(comparaciones.get(1).isClone()).as("F no es constante de ningún tipo").isFalse();
     }
 
     @Test

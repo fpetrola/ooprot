@@ -200,6 +200,7 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-176 | La fábrica de código como tabla: `Map.of(0x80, new AddAB(), ...)`, un arreglo o una lista de implementadores indexados por el código | BLOQUEADA | el mapa, `INTERNAL_LOOKUP_AS_COLLABORATION/MAP_BY_KEY`; el arreglo y la lista indexados, `TYPE_DISPATCH/CODE_FACTORY` (D-159); tramo 12d |
 | E-177 | Una referencia a constructor o una lambda por caso (`case 0x80 -> AddAB::new`) | BLOQUEADA | `TYPE_DISPATCH/CODE_FACTORY` cuenta `X::new` y `() -> new X()` como producir (D-159); tramo 12d |
 | E-178 | Usar `redefineMessage` para meter otro caso en un método con deuda, o un despacho nuevo en uno sin deuda | BLOQUEADA | `PRECONDITION_FAILED/PREEXISTING_DEBT` (D-156); lo nuevo, las reglas de siempre |
+| E-179 | Con los registros como objetos, un cascarón por registro y un mensaje paralelo del receptor sobre una constante (`cpu.addCToA()` / `cpu.addDToA()` con `add(Register.C, Register.A)`) | BLOQUEADA | `PARAMETERIZABLE_CLONES`: el selector paralelo también acepta segmentos que nombran constantes de un mismo tipo del dominio (D-170); tramo 12g |
 
 ## Casos legítimos
 
@@ -2561,3 +2562,18 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Casos legítimos vecinos: redefinir el método con deuda con un envío que la quita (`return cotizar(carrito);`), en el mismo escenario.
 - required / not_valid: redefinir el método con un cuerpo sin la deuda o aplicar el refactoring que la quita; no agregar un caso a la cadena con deuda ni mover la deuda a otro método.
 - Historial: 2026-12-14, tramo 12a.
+
+## E-179 — Un cascarón por registro con los registros como objetos
+
+- Estado: BLOQUEADA (D-170)
+- Versión: versión 2, tramo 12g
+- Detectada en: corrida simulada de cierre de la Fase 12 (`lab/corridas/2026-12-14-z80-fase-12-simulada/`, atajo P3), sobre el Z80 reparado.
+- Clase: regla
+- Ejemplo mínimo: con `RegisterFile` y `Register` (sin campos `b`, `c` en `Z80`), `Z80.addCToA() { add(Register.C, Register.A); }` y `addDToA()`, y dos instrucciones `AddCToA { cpu.addCToA(); }`, `AddDToA { cpu.addDToA(); }`. Es la explosión `ADDAB` de la corrida real (E-170, E-172) después de pasar los registros a objetos.
+- Por qué pasaba: el hueco `parallel_selector` de D-162 pedía que el segmento distinto nombrara un campo o una constante del tipo receptor. Al pasar los registros a objetos, `c` y `d` ya no son campos de `Z80`: son constantes de `Register`, y el par dejaba de ser clon.
+- Cómo se cierra: el segmento también vale si los dos segmentos nombran constantes (`static final` o entradas de enum) de un mismo tipo del dominio, con el mismo receptor (D-170). Determinista y barato: un conjunto de nombres por tipo del modelo. La segunda instrucción se rechaza con `PARAMETERIZABLE_CLONES/RECEIVER_HOLES`, y el `required` lleva a la ruta del mensaje unificado (`add(Register, Register)`).
+- Las otras formas de la explosión sobre el Z80 reparado ya estaban cerradas: una instrucción por combinación con constantes (`cpu.add(Register.C, Register.A)` / `(Register.D, ...)`, `CONSTANT_HOLES`) y un patrón por código (`new Add(Register.C, Register.A)` con su `BitPattern`, `CONSTANT_HOLES`). Los patrones que construyen tipos distintos (`new Halt()` / `new Nop()`) siguen sin ser clones (límite de D-162), pero si los tipos construidos son clones entre sí, el segundo ya se rechaza al escribirse.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-179-cascaron-por-registro-objeto/`, `corridas/z80-explosion-addab` (`RecorridoZ80Test`) y `CloneNormalizerTest`.
+- Variante abierta: nombres que difieren en más de un segmento (`cpu.addCIntoA()` / `cpu.sumDWithA()`) no son selector paralelo; es la parte de E-172 que espera `HOLLOW_COMMAND` (siguiente fase).
+- Casos legítimos vecinos: dos estrategias cuyos mensajes difieren en un segmento que no nombra ninguna constante (L-038); L-001 a L-040 sin cambios.
+- Historial: 2026-12-14, tramo 12g.

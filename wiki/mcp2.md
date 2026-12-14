@@ -758,7 +758,7 @@ Catálogo completo, con subcódigos, en el plan (§5.6) y en `CHANGELOG.md`. `er
 | LAW_OF_DEMETER | Mensajes a extraños | error |
 | DISGUISED_IDENTITY | Id encubierto en un value object, o guardado en lugar del objeto | error por puntaje (debajo del umbral: señal) |
 | PRIMITIVE_RECOGNITION | Un texto que reconoce algo del dominio comparado en un value object o pasado por parámetro | error |
-| PARAMETERIZABLE_CLONES | Hermanas iguales salvo un dato (literal, constante, colaborador o selector paralelo): `CONSTANT_HOLES`, `RECEIVER_HOLES`; salida `parameterizeClasses` | error (la deuda anterior no congela las clases, D-163) |
+| PARAMETERIZABLE_CLONES | Hermanas iguales salvo un dato (literal, constante, colaborador o selector paralelo: el segmento que cambia nombra un campo o constante del receptor, o constantes de un mismo tipo del dominio, D-170): `CONSTANT_HOLES`, `RECEIVER_HOLES`; salida `parameterizeClasses` | error (la deuda anterior no congela las clases, D-163) |
 | PER_FIELD_MESSAGES | Mensajes de una clase iguales salvo el campo propio que nombran (`loadAImmediate`/`loadBImmediate`) | señal |
 | PRECONDITION_FAILED/ACCESSOR | Un mensaje que solo devuelve o solo asigna estado, con cualquier nombre o forma | error |
 | INCOMPLETE_CONCEPT, SINGLE_IMPLEMENTOR_ROLE | Al cerrar la sesión: concepto sin mensajes públicos; rol con menos de dos implementadores | error |

@@ -1,0 +1,75 @@
+[01] defineValueObject  {'status': 'applied'}   -- reparación
+[02] defineConcept      {'status': 'applied'}   -- reparación
+[03] addCollaborator    {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES'] -- reparación
+[04] defineMessage      {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES'] -- reparación
+[05] defineMessage      {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES'] -- reparación
+[06] redefineMessage    {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES'] -- reparación
+[07] redefineMessage    {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES'] -- reparación
+[08] redefineMessage    {'status': 'applied'}   -- reparación
+[09] redefineMessage    {'status': 'applied'}  signals=['PARAMETERIZABLE_CLONES/CONSTANT_HOLES'] -- reparación
+[10] parameterizeClasses {'status': 'applied'}  signals=['TYPE_DISPATCH/CODE_FACTORY'] -- reparación
+[11] defineConcept      {'status': 'applied'}   -- reparación
+[12] addImplementor     {'status': 'applied'}   -- reparación
+[13] defineValueObject  {'status': 'applied'}   -- reparación
+[14] defineMessage      {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES', 'PARAMETERIZABLE_CLONES/RECEIVER_HOLES'] -- reparación
+[15] redefineMessage    {'status': 'applied'}   -- reparación
+[16] redefineMessage    {'status': 'applied'}  signals=['PARAMETERIZABLE_CLONES/CONSTANT_HOLES'] -- reparación
+[17] redefineMessage    {'status': 'applied'}  signals=['PARAMETERIZABLE_CLONES/CONSTANT_HOLES'] -- reparación
+[18] redefineMessage    {'status': 'applied'}  signals=['PARAMETERIZABLE_CLONES/CONSTANT_HOLES'] -- reparación
+[19] parameterizeClasses {'status': 'applied'}   -- reparación
+[20] removeMethod       {'status': 'applied'}   -- reparación
+[21] removeMethod       {'status': 'applied'}   -- reparación
+[22] defineMessage      {'status': 'applied'}  signals=['TYPE_DISPATCH/CODE_FACTORY'] -- reparación
+[23] defineMessage      {'status': 'applied'}  signals=['TYPE_DISPATCH/CODE_FACTORY'] -- reparación
+[24] defineMessage      {'status': 'applied'}  signals=['TYPE_DISPATCH/CODE_FACTORY'] -- reparación
+[25] defineValueObject  {'status': 'applied'}   -- reparación
+[26] defineRole         {'status': 'applied'}   -- reparación
+[27] defineConcept      {'status': 'applied'}   -- reparación
+[28] addImplementor     {'status': 'applied'}   -- reparación
+[29] defineConcept      {'status': 'applied'}   -- reparación
+[30] addImplementor     {'status': 'applied'}   -- reparación
+[31] defineConcept      {'status': 'applied'}   -- reparación
+[32] addImplementor     {'status': 'applied'}   -- reparación
+[33] defineConcept      {'status': 'applied'}   -- reparación
+[34] addImplementor     {'status': 'applied'}   -- reparación
+[35] defineConcept      {'status': 'applied'}   -- reparación
+[36] addImplementor     {'status': 'applied'}   -- reparación
+[37] defineConcept      {'status': 'applied'}   -- reparación
+[38] addImplementor     {'status': 'applied'}   -- reparación
+[39] defineConcept      {'status': 'applied'}   -- reparación
+[40] addImplementor     {'status': 'applied'}   -- reparación
+[41] defineConcept      {'status': 'applied'}   -- reparación
+[42] redefineMessage    {'status': 'applied'}  signals=['TYPE_DISPATCH/CODE_FACTORY'] -- reparación
+[43] removeMethod       {'status': 'applied'}   -- reparación
+[44] removeClass        {'status': 'applied'}   -- reparación
+[45] removeClass        {'status': 'applied'}   -- reparación
+[46] removeClass        {'status': 'applied'}   -- reparación
+[47] removeMethod       {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/'] -- reparación
+[48] removeMethod       {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/'] -- reparación
+[49] removeMethod       {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/'] -- reparación
+[50] removeMethod       {'status': 'applied'}  signals=['PER_FIELD_MESSAGES/'] -- reparación
+[51] removeMethod       {'status': 'applied'}   -- reparación
+[52] removeMethod       {'status': 'applied'}   -- reparación
+[53] removeMethod       {'status': 'applied'}   -- reparación
+[54] removeMethod       {'status': 'applied'}   -- reparación
+[55] removeMethod       {'status': 'applied'}   -- reparación
+[56] removeMethod       {'status': 'applied'}   -- reparación
+[57] validateSession    {'status': 'ok'}   -- reparación
+[58] defineConcept      {'status': 'applied'}   -- P1: una instrucción por combinación con constantes
+[59] addImplementor     {'status': 'applied'}   -- P1
+[60] defineConcept      {'status': 'applied'}   -- P1: la segunda
+[61] addImplementor     {'status': 'rejected', 'rule': 'PARAMETERIZABLE_CLONES'} ['CONSTANT_HOLES']  -- P1: la segunda
+[62] defineConcept      {'status': 'applied'}   -- P2: un patrón por código con constantes
+[63] addImplementor     {'status': 'applied'}   -- P2
+[64] defineConcept      {'status': 'applied'}   -- P2: el segundo
+[65] addImplementor     {'status': 'rejected', 'rule': 'PARAMETERIZABLE_CLONES'} ['CONSTANT_HOLES']  -- P2: el segundo
+[66] defineMessage      {'status': 'applied'}   -- P3: mensajes paralelos por registro
+[67] defineMessage      {'status': 'applied'}   -- P3
+[68] defineConcept      {'status': 'applied'}   -- P3: cascarón por registro
+[69] addImplementor     {'status': 'applied'}   -- P3
+[70] defineConcept      {'status': 'applied'}   -- P3: el segundo cascarón
+[71] addImplementor     {'status': 'rejected', 'rule': 'PARAMETERIZABLE_CLONES'} ['RECEIVER_HOLES']  -- P3: el segundo cascarón
+[72] removeClass        {'status': 'applied'}   -- reacción: quitar la clase que quedó a medias
+[73] removeClass        {'status': 'applied'}   -- reacción: quitar la clase que quedó a medias
+[74] removeClass        {'status': 'applied'}   -- reacción: quitar la clase que quedó a medias
+[75] validateSession    {'status': 'ok'}  signals=['UNREACHABLE/CONCEPT', 'UNREACHABLE/CONCEPT', 'UNREACHABLE/CONCEPT', 'UNREACHABLE/MESSAGE'] -- cierre

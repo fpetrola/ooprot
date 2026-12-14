@@ -1,0 +1,17 @@
+{"op": "defineConcept", "args": {"name": "AddAC", "package": "com.empresa.proyecto.domain.z80", "responsibility": "Adds register C into register A (ADD A,C).", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruction", "class": "AddAC", "implementations": [{"selector": "executeOn", "body": "cpu.add(Register.C, Register.A);"}]}}
+{"op": "defineConcept", "args": {"name": "AddAD", "package": "com.empresa.proyecto.domain.z80", "responsibility": "Adds register D into register A (ADD A,D).", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruction", "class": "AddAD", "implementations": [{"selector": "executeOn", "body": "cpu.add(Register.D, Register.A);"}]}}
+{"op": "defineConcept", "args": {"name": "AddCPattern", "package": "com.empresa.proyecto.domain.z80", "responsibility": "Recognizes the opcode of ADD A,C.", "collaborators": [{"name": "bits", "type": "BitPattern", "internal": true, "initial": "new BitPattern(0xFF, 0x81)"}]}}
+{"op": "addImplementor", "args": {"role": "OpcodePattern", "class": "AddCPattern", "implementations": [{"selector": "matches", "body": "return bits.matches(opcode);"}, {"selector": "executeOn", "body": "new Add(Register.C, Register.A).executeOn(cpu);"}]}}
+{"op": "defineConcept", "args": {"name": "AddDPattern", "package": "com.empresa.proyecto.domain.z80", "responsibility": "Recognizes the opcode of ADD A,D.", "collaborators": [{"name": "bits", "type": "BitPattern", "internal": true, "initial": "new BitPattern(0xFF, 0x82)"}]}}
+{"op": "addImplementor", "args": {"role": "OpcodePattern", "class": "AddDPattern", "implementations": [{"selector": "matches", "body": "return bits.matches(opcode);"}, {"selector": "executeOn", "body": "new Add(Register.D, Register.A).executeOn(cpu);"}]}}
+{"op": "defineMessage", "args": {"class": "Z80", "selector": "addCToA", "params": [], "returnType": "void", "visibility": "public", "body": "add(Register.C, Register.A);"}}
+{"op": "defineMessage", "args": {"class": "Z80", "selector": "addDToA", "params": [], "returnType": "void", "visibility": "public", "body": "add(Register.D, Register.A);"}}
+{"op": "defineConcept", "args": {"name": "AddCToA", "package": "com.empresa.proyecto.domain.z80", "responsibility": "Adds register C into register A.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruction", "class": "AddCToA", "implementations": [{"selector": "executeOn", "body": "cpu.addCToA();"}]}}
+{"op": "defineConcept", "args": {"name": "AddDToA", "package": "com.empresa.proyecto.domain.z80", "responsibility": "Adds register D into register A.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruction", "class": "AddDToA", "implementations": [{"selector": "executeOn", "body": "cpu.addDToA();"}]}}
+{"op": "removeClass", "args": {"class": "AddAD"}}
+{"op": "removeClass", "args": {"class": "AddDPattern"}}
+{"op": "removeClass", "args": {"class": "AddDToA"}}

@@ -420,7 +420,7 @@ Disponible desde la Fase 9b (D-106 a D-111).
 
 ### parameterizeClasses
 
-Reemplaza un grupo de clones (los que marca `PARAMETERIZABLE_CLONES`) por una sola clase que recibe al construirse lo que cambiaba entre ellos; reescribe las construcciones del dominio y borra los clones, en una sola escritura.
+Reemplaza un grupo de clones (los que marca `PARAMETERIZABLE_CLONES`) por una sola clase que recibe al construirse lo que cambiaba entre ellos; reescribe las construcciones del dominio y borra los clones, en una sola escritura. Las construcciones se buscan por el nombre calificado real de cada clon, también con el dominio en un subpaquete (D-171).
 
 Disponible desde la Versión 2, tramo 12f (D-168, E-170, E-171).
 

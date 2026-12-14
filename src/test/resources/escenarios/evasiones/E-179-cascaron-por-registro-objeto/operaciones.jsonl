@@ -1,0 +1,4 @@
+{"op": "defineConcept", "args": {"name": "ElegirC", "responsibility": "Elige el registro C.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruccion", "class": "ElegirC", "implementations": [{"selector": "ejecutarEn", "body": "cpu.elegirC();"}]}}
+{"op": "defineConcept", "args": {"name": "ElegirD", "responsibility": "Elige el registro D.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruccion", "class": "ElegirD", "implementations": [{"selector": "ejecutarEn", "body": "cpu.elegirD();"}]}}

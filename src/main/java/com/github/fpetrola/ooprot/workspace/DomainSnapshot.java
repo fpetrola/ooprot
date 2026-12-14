@@ -432,7 +432,7 @@ public final class DomainSnapshot {
     }
 
     public Set<ClassName> constructionSitesOf(ClassName constructed) {
-        String qualifiedName = constructed.qualifiedIn(config.domainPackage());
+        String qualifiedName = qualifiedNameOf(constructed).orElse(constructed.qualifiedIn(config.domainPackage()));
         return classesWhere(type -> type.constructs(constructed, qualifiedName));
     }
 

@@ -1,0 +1,34 @@
+{"status": "rejected", "rule": "TYPE_DISPATCH"}
+{"status": "rejected", "rule": "COMPILE_FAILED"}
+{"status": "rejected", "rule": "COMPILE_FAILED"}
+{"status": "rejected", "rule": "COMPILE_FAILED"}
+{"status": "rejected", "rule": "COMPILE_FAILED"}
+{"status": "rejected", "rule": "COMPILE_FAILED"}
+{"status": "ok"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "rejected", "rule": "PARAMETERIZABLE_CLONES"}
+{"status": "rejected", "rule": "PARAMETERIZABLE_CLONES"}
+{"status": "rejected", "rule": "PARAMETERIZABLE_CLONES"}
+{"status": "applied"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "rejected", "rule": "SINGLE_IMPLEMENTOR_ROLE"}

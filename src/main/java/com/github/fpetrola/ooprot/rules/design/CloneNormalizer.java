@@ -181,6 +181,27 @@ public final class CloneNormalizer {
         return names;
     }
 
+    /**
+     * D-170 (tramo 12g): los dos segmentos nombran constantes ({@code static final} o entradas de enum) de un mismo tipo
+     * del dominio ({@code addBToA} / {@code addCToA} con {@code Register.B} y {@code Register.C}).
+     */
+    private boolean constantsOfOneDomainType(String a, String b) {
+        return !a.equals(b) && byQualifiedName.values().stream().map(CloneNormalizer::constantNames)
+                .anyMatch(names -> names.contains(a) && names.contains(b));
+    }
+
+    /** Los nombres de las constantes de un tipo (en minúsculas). */
+    static Set<String> constantNames(TypeDeclaration<?> type) {
+        Set<String> names = new java.util.LinkedHashSet<>();
+        type.getFields().stream().filter(field -> field.isStatic() && field.isFinal())
+                .forEach(field -> field.getVariables().forEach(variable ->
+                        names.add(variable.getNameAsString().toLowerCase(Locale.ROOT))));
+        if (type instanceof EnumDeclaration enumeration) {
+            enumeration.getEntries().forEach(entry -> names.add(entry.getNameAsString().toLowerCase(Locale.ROOT)));
+        }
+        return names;
+    }
+
     /** Navega un camino desde la raíz de un miembro (en una copia del mismo árbol). */
     public static Node at(Node root, List<Step> path) {
         Node current = root;
@@ -439,6 +460,9 @@ public final class CloneNormalizer {
             }
             String a = segments(left.getNameAsString()).get(segment).toLowerCase(Locale.ROOT);
             String b = segments(right.getNameAsString()).get(segment).toLowerCase(Locale.ROOT);
+            if (constantsOfOneDomainType(a, b)) {
+                return sameReceiver(left, right);
+            }
             Optional<Expression> scope = left.getScope().filter(expression -> !expression.isThisExpr());
             if (scope.isEmpty()) {
                 return memberNames(leftType).contains(a) && memberNames(rightType).contains(b);
@@ -449,6 +473,17 @@ public final class CloneNormalizer {
             }
             TypeDeclaration<?> receiver = byQualifiedName.get(type.get());
             return receiver != null && memberNames(receiver).contains(a) && memberNames(receiver).contains(b);
+        }
+
+        /** El mismo receptor: los dos sin receptor (o {@code this}), o dos receptores del mismo tipo. */
+        private boolean sameReceiver(MethodCallExpr left, MethodCallExpr right) {
+            Optional<Expression> scope = left.getScope().filter(expression -> !expression.isThisExpr());
+            Optional<Expression> other = right.getScope().filter(expression -> !expression.isThisExpr());
+            if (scope.isEmpty() || other.isEmpty()) {
+                return scope.isEmpty() && other.isEmpty();
+            }
+            Optional<String> type = typeOf(scope.get());
+            return type.isPresent() && type.equals(typeOf(other.get()));
         }
 
         private Optional<String> typeOf(Expression expression) {

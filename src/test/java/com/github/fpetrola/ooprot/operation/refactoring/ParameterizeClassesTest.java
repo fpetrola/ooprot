@@ -130,6 +130,36 @@ class ParameterizeClassesTest {
         assertThat(escritor.fuente("SiNoCero")).isEmpty();
     }
 
+    /**
+     * Tramo 12g: el dominio del Z80 vive en un subpaquete ({@code domain.z80}); las construcciones de los clones se
+     * buscan por el nombre calificado real de la clase, no por el del paquete raíz del dominio.
+     */
+    @Test
+    void enUnSubpaqueteTambienSeReescribenLasConstrucciones() {
+        dominios = new Dominios(raiz);
+        for (Map.Entry<String, String> fuente : Map.of("Cpu", CPU, "Octeto", OCTETO, "Condicion", CONDICION).entrySet()) {
+            dominios.conFuente("z80/" + fuente.getKey() + ".java", enZ80(fuente.getValue()));
+        }
+        dominios.conFuente("z80/SiCero.java", enZ80(condicion("SiCero", "Se cumple cuando el registro A vale cero.",
+                        "return cpu.aEsCero(true);").substring(fuente("").length())))
+                .conFuente("z80/SiNoCero.java", enZ80(condicion("SiNoCero", "Se cumple cuando el registro A no vale cero.",
+                        "return cpu.aEsCero(false);").substring(fuente("").length())))
+                .conFuente("z80/Programa.java", enZ80("/**\n * Decide los saltos del programa.\n */\npublic final class Programa {\n\n"
+                        + "    public boolean saltaEn(Cpu cpu) {\n        return new SiCero().cumpleEn(cpu) || new SiNoCero().cumpleEn(cpu);\n    }\n}\n"));
+        abrir();
+
+        Respuesta respuesta = parametrizar(List.of("SiCero", "SiNoCero"), "CeroDeA", List.of(Map.of("name", "esperado")));
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "applied");
+        assertThat(escritor.fuente("z80/Programa"))
+                .contains("new CeroDeA(true).cumpleEn(cpu) || new CeroDeA(false).cumpleEn(cpu)");
+        assertThat(escritor.fuente("z80/SiCero")).isEmpty();
+    }
+
+    private static String enZ80(String codigo) {
+        return "package com.empresa.proyecto.domain.z80;\n\n" + codigo;
+    }
+
     @Test
     void clonesConEstadoYUnaConstantePasanAUnConcepto() {
         String clon = "/**\n * %s\n */\npublic final class %s implements Condicion {\n\n"

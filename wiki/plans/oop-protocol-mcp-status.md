@@ -75,4 +75,4 @@ El usuario aceptó todas las recomendaciones del apartado 8.5 del plan:
 
 - Plan: `wiki/plans/oop-protocol-mcp-plan.md`, sección "Versión 2 — Fase 12" (tramos 12a a 12g).
 - P-30 a P-38: se aplican las recomendaciones del plan como provisorias, pendientes del usuario.
-- 12a (`redefineMessage`): commiteado (5c59858, 2333 tests). 12b+12c commiteados (5ee8b22, 2357 tests). 12d commiteado (aff2ea1, 2403 tests). 12e en curso.
+- 12a (`redefineMessage`): commiteado (5c59858, 2333 tests). 12b+12c commiteados (5ee8b22, 2357 tests). 12d commiteado (aff2ea1, 2403 tests). 12e+12f commiteados (b28b91a, 2449 tests). 12g en curso.

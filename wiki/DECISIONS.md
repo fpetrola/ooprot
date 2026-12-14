@@ -1675,6 +1675,29 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Casos diferenciales** (`pc_*`): las condiciones del Z80 con `Flags` en los cuatro estados, la carga inmediata después de unificar el selector (`loadImmediate(Register)`), una estrategia por porcentaje, y los rechazos `PARALLEL_SELECTOR` y `TYPED_USE`.
 - **Implementación**: `operation/refactoring/ParameterizeClasses`, `ClonePlan`; `ParameterizableClones.exactGroup`; tests `ParameterizeClassesTest`, `CasosDiferencialesTest` (`pc_*`), `escenarios/salidas/PARAMETERIZABLE_CLONES-condiciones-del-z80`.
 
+## D-169 — Rejuego del Z80 y la reparación como escenarios (tramo 12g)
+
+- **Fecha**: 2026-12-14 (tramo 12g)
+- **Secuencia original**: la bitácora de la corrida real tiene archivos borrados fuera del canal entre las líneas 183 y 186 (E-175), así que no se puede rejugar tal cual desde un dominio vacío. Se rejuega en dos partes: `corridas/z80-secuencia-original` (líneas 180 a 245 sin la 184 y la 185, dos rechazos que en la corrida dependían de los archivos borrados; desde un dominio vacío) y `corridas/z80-antes-de-decode` (el dominio de la corrida justo antes de la línea 212, reconstruido de la bitácora, y las líneas 212 a 245). En la primera, `LoadBImmediate` (línea 190) es clon de `LoadAImmediate` y el `switch` de `decode` ya no compila; por eso hace falta la segunda, donde `Octet.decode` se rechaza con `TYPE_DISPATCH/CODE_FACTORY`. En las dos, `IfNotZero`, `IfCarry` e `IfNoCarry` se rechazan con `PARAMETERIZABLE_CLONES`.
+- **Reparación** (`corridas/z80-reparacion`, 57 operaciones, todas aplicadas, `validateSession` en `ok` sin señales): registros por objetos (`Register` value object con `B`..`L`, `A` y `indexInto`, como `Address`; `RegisterFile` concepto con la lista, como `Memory`), `Z80.loadImmediate(Register)` y `Z80.add(source, destination)` con banderas; `addBToA` redefinido con `intent: change` (el bug de la corrida); `LoadImmediate(Register)` por la ruta del selector paralelo (`redefineMessage` de los dos clones y `parameterizeClasses`); `Add(source, destination)` con `defineConcept`; `FlagCondition` por la ruta de 12.5; el decodificador por familias de bits (`LD r,n` `00rrr110`, `ADD A,r` `10000rrr`, `JP cc,nn` `110cc010`, más los cinco códigos fijos) con `Octet.registerAt` y `Octet.conditionAt`; y `removeClass`/`removeMethod` de lo que quedó sin uso. El estado final está en `esperado/` (byte a byte).
+- **Driver**: dos programas, antes y después. La suma queda igual; `JP Z` después de un `ADD` con resultado cero es la diferencia esperada (antes, `0xCA` no se decodificaba y `ADD` no dejaba banderas).
+- **Fricción que queda**: `Z80` conserva los campos `a` y `b` sin uso: no hay operación para quitar un colaborador. Con el campo del registro llamado `code`, `DISGUISED_IDENTITY/REFERENCE_BY_VALUE` daba una señal `human_review` (`Register` "identifica" a `Add`); con `encoding` no aparece. No es un falso positivo nuevo de L-001 a L-040 (es señal, y sobre el Z80), pero queda anotado.
+- **Implementación**: `RecorridoZ80Test`; `ScenarioRunner.testsDeSinLasSenales`.
+
+## D-170 — Selector paralelo sobre constantes de un tipo del dominio (tramo 12g, E-179)
+
+- **Fecha**: 2026-12-14 (tramo 12g)
+- **Decisión**: el hueco `parallel_selector` de D-162 también vale cuando los dos segmentos distintos nombran constantes (`static final` o entradas de enum, en minúsculas) de **un mismo** tipo del dominio, con el mismo receptor (los dos sin receptor, o receptores del mismo tipo resuelto). El resto del criterio no cambia (un solo segmento, misma aridad).
+- **Por qué**: con los registros como objetos, la explosión `ADDAB` reaparecía como cascarones con un mensaje del receptor por registro (`cpu.addCToA()` / `cpu.addDToA()` sobre `add(Register.C, Register.A)`): `c` y `d` ya no son campos del receptor. Cerrarla es determinista y barato.
+- **Calibración**: `CalibracionDeClonesConElCorpusTest`, `CasosLegitimosTest` (L-001 a L-040) y el resto del corpus sin cambios.
+- **Implementación**: `CloneNormalizer.constantsOfOneDomainType`, `constantNames`, `sameReceiver`; `CloneNormalizerTest`, `escenarios/evasiones/E-179-cascaron-por-registro-objeto`, `corridas/z80-explosion-addab`.
+
+## D-171 — Construcciones por el nombre calificado real (tramo 12g)
+
+- **Fecha**: 2026-12-14 (tramo 12g)
+- **Decisión**: `DomainSnapshot.constructionSitesOf` busca los `new Clase(...)` por el nombre calificado real de la clase en la foto (`qualifiedNameOf`), no por el del paquete raíz del dominio. Con el dominio en un subpaquete (`domain.z80`), `parameterizeClasses` no encontraba las construcciones de los clones y fallaba en javac (`LoadAImmediate` en `Octet.decode`); lo mismo afectaba a `addCollaborator` y a `ConstructorCallSites`.
+- **Implementación**: `DomainSnapshot.constructionSitesOf`; `ParameterizeClassesTest.enUnSubpaqueteTambienSeReescribenLasConstrucciones`.
+
 ## Preguntas abiertas P-30 a P-38: recomendaciones del plan aplicadas como provisorias (tramo 12a)
 
 Sin respuesta del usuario al empezar el tramo 12a. Se aplica la recomendación del plan (§12, tabla de preguntas abiertas) y se registra como **provisoria**, hasta que el usuario decida:

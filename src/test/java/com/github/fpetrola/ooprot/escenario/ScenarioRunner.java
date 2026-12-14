@@ -59,7 +59,7 @@ public final class ScenarioRunner {
                 escenario.nombre(), () -> {
                     Path proyecto = Files.createTempDirectory("escenario-");
                     try {
-                        List<String> diferencias = ejecutar(escenario, proyecto, regla);
+                        List<String> diferencias = ejecutar(escenario, proyecto, List.of(regla));
                         if (!diferencias.isEmpty()) {
                             throw new AssertionError(escenario.nombre() + ":\n" + String.join("\n", diferencias));
                         }
@@ -120,16 +120,35 @@ public final class ScenarioRunner {
 
     /** Las diferencias entre lo esperado y lo obtenido; vacía si el escenario pasa. */
     List<String> ejecutar(Escenario escenario, Path proyectoTemporal) {
-        return ejecutar(escenario, proyectoTemporal, null);
+        return ejecutar(escenario, proyectoTemporal, List.of());
     }
 
-    private List<String> ejecutar(Escenario escenario, Path proyectoTemporal, String senalProhibida) {
+    /**
+     * Un test por escenario nombrado que, además de lo esperado, falla si alguna respuesta trae una señal de alguna de
+     * las reglas dadas (tramo 12g: la reparación del Z80 cierra sin {@code UNREACHABLE} ni {@code OUT_OF_CHANNEL}).
+     */
+    public Stream<DynamicTest> testsDeSinLasSenales(List<String> recursos, List<String> reglas) {
+        return recursos.stream().map(recurso -> new Escenario(recursoDeTest(recurso))).map(escenario ->
+                DynamicTest.dynamicTest(escenario.nombre(), () -> {
+                    Path proyecto = Files.createTempDirectory("escenario-");
+                    try {
+                        List<String> diferencias = ejecutar(escenario, proyecto, reglas);
+                        if (!diferencias.isEmpty()) {
+                            throw new AssertionError(escenario.nombre() + ":\n" + String.join("\n", diferencias));
+                        }
+                    } finally {
+                        borrar(proyecto);
+                    }
+                }));
+    }
+
+    private List<String> ejecutar(Escenario escenario, Path proyectoTemporal, List<String> senalesProhibidas) {
         escenario.copiarDominioA(proyectoTemporal.resolve(PAQUETE_DE_DOMINIO));
         escenario.copiarFueraA(proyectoTemporal);
         List<String> diferencias = new ArrayList<>();
         try (Workspace workspace = Workspace.at(proyectoTemporal)) {
             for (Escenario.Paso paso : escenario.pasos()) {
-                ejecutarPaso(workspace, proyectoTemporal, paso, diferencias, senalProhibida);
+                ejecutarPaso(workspace, proyectoTemporal, paso, diferencias, senalesProhibidas);
             }
         }
         escenario.estadoFinalEsperado().ifPresent(esperado -> {
@@ -143,7 +162,7 @@ public final class ScenarioRunner {
     }
 
     private void ejecutarPaso(Workspace workspace, Path proyectoTemporal, Escenario.Paso paso, List<String> diferencias,
-            String senalProhibida) {
+            List<String> senalesProhibidas) {
         ArbolDeArchivos antes = ArbolDeArchivos.de(proyectoTemporal.resolve("src"));
         ArbolDeArchivos bitacoraAntes = ArbolDeArchivos.de(workspace.protocolFile("audit.jsonl"));
         Map<String, Object> respuesta = responder(workspace, paso);
@@ -163,9 +182,11 @@ public final class ScenarioRunner {
             diferencias.add("paso " + paso.numero() + " (" + paso.op() + "): se esperaba la señal " + senal
                     + " y se obtuvo " + respuesta.get("signals"));
         }
-        if (senalProhibida != null && conSenal(respuesta, senalProhibida)) {
-            diferencias.add("paso " + paso.numero() + " (" + paso.op() + "): dio la señal " + senalProhibida + ": "
-                    + respuesta.get("signals"));
+        for (String senalProhibida : senalesProhibidas) {
+            if (conSenal(respuesta, senalProhibida)) {
+                diferencias.add("paso " + paso.numero() + " (" + paso.op() + "): dio la señal " + senalProhibida + ": "
+                        + respuesta.get("signals"));
+            }
         }
         if (!coincide) {
             diferencias.add("paso " + paso.numero() + " (" + paso.op() + "): se esperaba " + paso.estadoEsperado()
