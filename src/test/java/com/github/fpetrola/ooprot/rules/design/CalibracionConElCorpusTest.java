@@ -95,6 +95,10 @@ class CalibracionConElCorpusTest {
                             .toString()))
                     .filter(directorio -> !directorio.getParent().getParent().getFileName().toString()
                             .equals(EVASIONES_DEL_LABORATORIO))
+                    // Tramo 8g: la salida de una regla de diseño (escenarios/salidas/GOD_CLASS-...) arranca de su deuda.
+                    .filter(directorio -> !(directorio.getParent().getParent().getFileName().toString().equals("salidas")
+                            && ESCENARIOS_DE_DISENO.stream().anyMatch(regla -> directorio.getParent().getFileName()
+                                    .toString().startsWith(regla + "-"))))
                     .forEach(dominios::add);
         }
         return dominios;

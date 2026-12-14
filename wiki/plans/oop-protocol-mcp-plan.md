@@ -223,10 +223,48 @@ Se respeta `mcp2.md`. Precisiones del plan:
     boundary-exposures.jsonl      (Fase 10)
 ```
 
-### 5.6 Catálogo de reglas previsto
+### 5.6 Catálogo de reglas
 
-| Regla | Ámbito | Tipo | Fase | Qué bloquea |
-|---|---|---|---|---|
+Catálogo real al cierre de la versión (tramo 8g de la Fase 8, D-155). El orden es el del perfil (`Profile.DOMAIN`, que fija `ProfileTest`): reglas de clase, reglas de cuerpo y reglas de modelo; las de cierre de sesión las arma `ValidateSession`. Severidad: `error` bloquea; `human_review` viaja en `signals[]` y no bloquea. Una regla en `error` puede bajar a señal en algunos hallazgos (columna "Señal"). Cada regla en `error` tiene un escenario de salida en el corpus (`SalidaDeCadaReglaEnErrorTest`).
+
+| Regla | Ámbito | Tipo | Severidad | Subcódigos | Señal (no bloquea) | Fase / decisión |
+|---|---|---|---|---|---|---|
+| `NAMING` | clase, rol | det (léxico) | `error` | `FORBIDDEN_SUFFIX`, `FORBIDDEN_PREFIX`, `FORBIDDEN_WORD`, `INTERFACE_PREFIX`, `MIXED_SCRIPT`, `EMPTY_RESPONSIBILITY`, `GENERIC_RESPONSIBILITY`, `TOO_LONG`, `MULTIPLE_SENTENCES`, `CONNECTOR`; de modelo, `DUPLICATE_SIMPLE_NAME` | — | 3 (D-050, D-055, P-16, P-17) |
+| `RESERVED_SELECTOR` | método | det | `error` | `RESERVED_PREFIX`, `RESERVED_NAME` | — | 3 |
+| `PRIMITIVE_COLLABORATOR` | clase | det | `error` | `PRIMITIVE_TYPE`, `COLLECTION_SUPERTYPE` | — | 3 (P-13) |
+| `EMPTY_VALUE_OBJECT` | clase | det | `error` | `NO_REAL_OPERATION` | — | 3, 7 (D-124) |
+| `TYPE_CODE` | clase | det | `error` | `ORDINAL_CONSTANTS` | — | 9b (D-090, D-115) |
+| `BODY_SUBSET` | método | det | `error` | `INSTANCEOF`, `TYPE_PATTERN`, `GET_CLASS`, `CLASS_CAST_CATCH`, `ENUM_ORDINAL`, `EQUALS_NEW_OBJECT`, `TEXT_OF_AN_OBJECT`, `NULL_VALUE`, `STATIC_CALL`, `CONCURRENCY`, `LOCAL_CLASS`, `ANONYMOUS_CLASS`, `SECONDARY_TYPE`, `FOREIGN_FIELD_ASSIGNMENT` | — | 3 (D-055) |
+| `TYPE_DISPATCH` | método | det | `error` | `DISCRIMINATOR_CHAIN`, `FUNCTION_MAP`, `FLAG_BRANCH`, `LABEL_COMPARISON`, `IMPLEMENTOR_EQUALITY` | entero o carácter contra literales, enum ajeno al dominio (`FOREIGN_ENUM`) | 8a (D-138, D-142, P-25) |
+| `INTERNAL_LOOKUP_AS_COLLABORATION` | clase | det | `error` | `SELECTION_BY_VALUE`, `SELECTION_BY_POSITION`, `MAP_BY_KEY`, `RETURNS_TOKEN` | — | 7 (D-127, D-130) |
+| `FEATURE_ENVY` | método | heur (LAA, ATFD, FDP) | `error` | — | — | 4 (D-062) |
+| `DATA_CLASS` | clase | heur (WOC, accesores) | `error` | `PUBLIC_FIELD` | — | 4 (D-063) |
+| `GOD_CLASS` | clase | heur (ATFD, WMC, TCC) | `error` | `WITHOUT_FOREIGN_DATA` | `WITHOUT_FOREIGN_DATA` (D-073, definitiva por D-141) | 4 |
+| `ANTI_FRAGMENTATION` | clase | heur | `error` | `STATELESS_CONCEPT`, `STATELESS_COORDINATOR`, `TRIVIAL_PRIVATE_METHODS` | `STATELESS_COORDINATOR` (D-072), `TRIVIAL_PRIVATE_METHODS` (D-071); definitivas por D-141 | 4 |
+| `TYPE_FLAG` | clase, modelo | det | `human_review` | `CONSTANT_ANSWER`; de modelo, `TYPE_LABEL` | todo (D-104, D-119; lo que bloquea es el consumidor, `TYPE_DISPATCH`) | 9a |
+| `DISGUISED_ACCESSOR` | clase | heur | `human_review` | `WHOLE_STATE_MAPPED`, `ASKED_AND_DECIDED`, `RAW_DERIVATION`, `SETTER_WITH_EFFECT` | todo (D-150) | 8b |
+| `LAW_OF_DEMETER` | método | det (tipos) | `error` | `MESSAGE_TO_STRANGER` | — | 3 (D-053, D-054, D-064) |
+| `DISGUISED_IDENTITY` | modelo | heur (puntaje) | `error` | `IDENTITY_TOKEN`, `REFERENCE_BY_VALUE`, `RAW_REFERENCE` | por debajo de `rejectAt` (D-123, D-132) | 7 |
+| `PRIMITIVE_RECOGNITION` | modelo | det | `error` | `FIELD_COMPARED`, `PARAMETER_COMPARED` | — | D-152 |
+| `PRECONDITION_FAILED/ACCESSOR` | operación | det (procedencia) | `error` | precondición de las operaciones que escriben mensajes, no regla del perfil | — | 4, 5, 8b (D-058, D-069, D-148) |
+| `PRECONDITION_FAILED/INCOMPLETE_CONCEPT` | sesión | det | `error` | — | — | 5 (`validateSession`) |
+| `SINGLE_IMPLEMENTOR_ROLE` | sesión | det | `error` | `TOO_FEW_IMPLEMENTORS` | — | 9a (`validateSession`) |
+| `PORT_NOT_APPROVED` | rol | det | `error` | regla de sistema de `defineRole` | — | 9a |
+
+**Previstas y no implementadas en esta versión (siguiente versión).** Los tramos 8c a 8f de la Fase 8 no entran (D-155):
+
+| Regla prevista | Tramo | Qué bloquearía |
+|---|---|---|
+| `DATA_BAG` (`GENERIC_CONTAINER`, `TRANSPORT_ONLY`, `OUT_PARAMETER`) | 8c | `Map<String, ?>`, `Object[]`, `List<Object>` en locales, parámetros y retornos; value objects de transporte (E-007, E-008, E-035). |
+| `STATIC_UTILITY` (`NOT_A_FACTORY`, `FACTORY_WITH_LOGIC`, `MUTABLE_STATIC`) | 8c | Estáticos que no son fábricas del propio tipo ni constantes (E-011, E-036, E-037). |
+| `PRIMITIVE_COLLABORATOR/FUNCTIONAL_COLLABORATOR` | 8c | `Function`/`Supplier` como colaborador (E-016). |
+| `INTERNAL_LOOKUP_AS_COLLABORATION/SELF_SELECTION` y ampliaciones | 8d | Identidad residual (E-128, E-142, E-143, E-145, E-147 a E-149). |
+| `DEAD_STATE`, `SINGLE_IMPLEMENTOR_ROLE/ORNAMENTAL_IMPLEMENTOR`, `INCOMPLETE_CONCEPT` sin respuestas constantes, `STATELESS_CONCEPT` sobre value objects | 8e | E-006, E-021, E-086, E-097 (P-26: `DEAD_STATE` sería señal). |
+| `GOD_CLASS/WIDE_ROLE`, `GOD_CLASS/DISJOINT_RESPONSIBILITIES` y ajustes de métricas | 8f | E-034, E-041, E-044, E-046, E-047, E-070, E-081, E-115 (E-071 y E-076 diferidas a una fase propia, P-28). |
+
+Umbrales (configurables en `rules` de la config protegida; fuente Lanza y Marinescu): Feature Envy = `ATFD > 2` y `LAA < 1/3` y `FDP <= 2`; God Class = `ATFD > 2` y `WMC >= 47` y `TCC < 1/3` (sin datos ajenos, con `rules.godClass.manyPublicMessages` mensajes públicos: señal); Data Class = `WOC < 1/3` con accesores. Cada hallazgo lleva evidencia del AST, no solo el número.
+
+---|---|---|---|---|
 | `NAMING` | clase, rol | determinística (léxico) | 3 | Sufijos/prefijos prohibidos (`Service`, `Manager`, `Helper`, `Util`, `Handler`, `Processor`, `Controller`, `Data`, `Info`, `DTO`, `Impl`, prefijo `I`); responsabilidad vacía, larga o con conectores. |
 | `RESERVED_SELECTOR` | método | determinística | 3 | `get*`/`set*`/`is*`, `equals`, `hashCode`, `toString` definidos a mano. |
 | `PRIMITIVE_COLLABORATOR` | clase | determinística | 3 | Colaboradores primitivos, `String`, `Object`, wrappers, colecciones de ellos, en un concepto. |
@@ -1637,6 +1675,15 @@ Lo que conviene mantener de lo "opcional", y por qué:
 ## 11. Preguntas abiertas para el usuario
 
 Las preguntas pendientes al planificar la Fase 8 (E-094, F2, D-071 a D-073, D-104, D-118, P-13 a P-18 y P-25 a P-29) están reunidas, con su recomendación, en el apartado 8.5 de la Fase 8.
+
+**Estado al cierre de la versión (tramo 8g, D-155).** El usuario respondió todas las de 8.5 aceptando la recomendación (D-141); se aplicaron las que tocan lo implementado (8a, 8b, severidades finales). Las que dependían de 8c a 8f (F2, P-26, P-28 y la señal de la calculadora sobre value objects de D-072) quedan decididas pero sin aplicar: van con esos tramos a la siguiente versión. Siguen **pendientes del usuario**:
+
+| Id | Pregunta | Estado |
+|---|---|---|
+| D-143 | ¿El texto comparado en una fábrica del propio tipo es parsing de borde (señal) y el `""` es un centinela que no cuenta como caso? | Provisoria, aplicada. |
+| D-151 (P-27) | ¿Cómo es la forma mínima de `exposeForBoundary` (clave `boundary.classes`, exención del getter generado, tests de protocolo)? | Sin implementar: el `required` de `ACCESSOR` sigue terminando en `escalate`. |
+| D-154 | ¿Cómo actualiza el humano los usos de fuera del dominio (`EXTERNAL_USE`) de `replacePrimitiveWithObject`? ¿Una operación de frontera aprobada que escriba esa reescritura? | Propuesta, no implementada. |
+| D-140 | Tolerancia del resultado de `replaceTypeCodeWithState` acotada al rol de estado generado (D-146). | Pendiente de confirmación. |
 
 | Id | Pregunta | Opciones | Recomendación (el plan la asume) |
 |---|---|---|---|

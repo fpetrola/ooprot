@@ -88,6 +88,9 @@ class ServidorDeProduccionPorStdioTest {
             // Fase 9a: la guía enseña el polimorfismo y el patrón State con las operaciones de roles.
             assertThat(guia).contains("defineRole", "addImplementor", "generalizeCollaborator", "removeMethod",
                     "estado = estado.siguiente()", "SINGLE_IMPLEMENTOR_ROLE");
+            // Tramo 8g (D-155): la guía está al día con el catálogo real de la versión.
+            assertThat(guia).contains("replaceTypeCodeWithState", "replaceConditionalWithPolymorphism",
+                    "replacePrimitiveWithObject", "TYPE_DISPATCH", "PRIMITIVE_RECOGNITION", "human_review");
             assertThat(guia).doesNotContain("exposeForBoundary");
         });
     }

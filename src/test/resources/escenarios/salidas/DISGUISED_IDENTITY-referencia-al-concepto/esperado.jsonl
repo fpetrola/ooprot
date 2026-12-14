@@ -1,0 +1,5 @@
+{"status": "applied"}
+{"status": "applied", "signal": "DISGUISED_IDENTITY/IDENTITY_TOKEN"}
+{"status": "applied"}
+{"status": "rejected", "rule": "DISGUISED_IDENTITY"}
+{"status": "applied"}

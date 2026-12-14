@@ -6,7 +6,7 @@ Servidor MCP por stdio, en Java 25, que es el único canal de escritura sobre el
 - Plan de implementación: [`wiki/plans/oop-protocol-mcp-plan.md`](wiki/plans/oop-protocol-mcp-plan.md)
 - Operaciones: [`wiki/OPERACIONES.md`](wiki/OPERACIONES.md) · Decisiones: [`wiki/DECISIONS.md`](wiki/DECISIONS.md) · Evasiones: [`wiki/EVASIONS.md`](wiki/EVASIONS.md)
 
-**Estado: Fase 2 (métricas y consultas).** El servidor habla MCP por stdio y publica las tres consultas de solo lectura: `describeModel` (conceptos, responsabilidades, colaboradores y mensajes del dominio), `readSource` (el código de una clase del dominio) y `smells` (hallazgos de las reglas activas, todavía ninguna, y las métricas TCC, WOC, WMC, ATFD, LAA y FDP de la clase). El pipeline de escritura (parseo seguro de fragmentos, precondiciones, transformación AST en memoria, métricas antes y después, javac en memoria, escritura atómica y bitácora) está completo y probado con una operación de prueba de los tests; las reglas llegan con la Fase 3 y las operaciones de escritura del protocolo con la Fase 4.
+**Estado: versión 1 cerrada** (Fases 0 a 7, 9a, 9b y los tramos 8a, 8b y 8g de la Fase 8). Operaciones disponibles, reglas, decisiones pendientes del usuario y cómo usar el jar: [`CHANGELOG.md`](CHANGELOG.md). Lo que sigue de esta página describe la construcción y el arranque; la sección "Estructura del código" es de las primeras fases.
 
 ## Requisitos
 

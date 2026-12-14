@@ -1,0 +1,8 @@
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied"}
+{"status": "applied", "signal": "TYPE_FLAG"}
+{"status": "applied"}
+{"status": "applied", "signal": "TYPE_FLAG"}
+{"status": "rejected", "rule": "TYPE_DISPATCH"}
+{"status": "rejected", "rule": "TYPE_DISPATCH"}

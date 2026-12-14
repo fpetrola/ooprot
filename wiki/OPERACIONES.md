@@ -15,7 +15,7 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 | [defineValueObject](#definevalueobject) | modelado | Fase 4 |
 | [addCollaborator](#addcollaborator) | modelado | Fase 4 |
 | [defineMessage](#definemessage) | comportamiento | Fase 4 |
-| [exposeForBoundary](#exposeforboundary) | frontera | Fase 10 (opcional) |
+| [exposeForBoundary](#exposeforboundary) | frontera | Fase 10 (opcional); no está en esta versión (D-151, pendiente del usuario) |
 | [defineRole](#definerole) | polimorfismo | Fase 9a |
 | [addImplementor](#addimplementor) | polimorfismo | Fase 9a |
 | [generalizeCollaborator](#generalizecollaborator) | refactoring | Fase 9a |
@@ -27,7 +27,7 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 | [replaceTypeCodeWithState](#replacetypecodewithstate) | refactoring | Fase 9b |
 | [validateSession](#validatesession) | control | Fase 5 |
 | [escalate](#escalate) | control | Fase 5 |
-| [requestApproval](#requestapproval) | control | Fase 10 (opcional) |
+| [requestApproval](#requestapproval) | control | Fase 10 (opcional); no está en esta versión |
 
 ---
 
@@ -176,7 +176,7 @@ Lista los problemas de una clase y el refactoring que resuelve cada uno, con las
 - **Entrada**: `class` — string — obligatorio — nombre simple de una clase del paquete de dominio.
 - **Salida**: `ok` con:
   - `class`: nombre calificado;
-  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. Desde la Fase 3, los de las reglas base del perfil de dominio (`NAMING`, `RESERVED_SELECTOR`, `PRIMITIVE_COLLABORATOR`, `EMPTY_VALUE_OBJECT`, `LAW_OF_DEMETER`, `BODY_SUBSET`; definiciones en D-050, refinadas en D-054 y D-055), uno por violación, en el orden de las reglas; desde la Fase 4, también las de diseño (`FEATURE_ENVY`, `DATA_CLASS`, `GOD_CLASS`, `ANTI_FRAGMENTATION`; D-061 a D-063); desde la Fase 6, `TYPE_CODE` (D-090). Los léxicos y listas salen de la sección `rules` de la config protegida (D-048);
+  - `smells[]`: un hallazgo por regla activa que detecta algo: `smell` (la regla), `subcode`, `member` (`selector/aridad`, o `""` si es la clase), `evidence[]`, `reason`, `suggestion{refactoring, target, hint}`. Desde la Fase 3, los de las reglas base del perfil de dominio (`NAMING`, `RESERVED_SELECTOR`, `PRIMITIVE_COLLABORATOR`, `EMPTY_VALUE_OBJECT`, `LAW_OF_DEMETER`, `BODY_SUBSET`; definiciones en D-050, refinadas en D-054 y D-055), uno por violación, en el orden de las reglas; desde la Fase 4, también las de diseño (`FEATURE_ENVY`, `DATA_CLASS`, `GOD_CLASS`, `ANTI_FRAGMENTATION`; D-061 a D-063); desde la Fase 6, `TYPE_CODE` (D-090); desde la Fase 7, `INTERNAL_LOOKUP_AS_COLLABORATION` y `DISGUISED_IDENTITY`; desde la Fase 9a, `TYPE_FLAG`; desde el tramo 8a, `TYPE_DISPATCH`; desde el tramo 8b, `DISGUISED_ACCESSOR` (solo señales); desde D-152, `PRIMITIVE_RECOGNITION`. El catálogo completo de esta versión, con severidades y subcódigos, está en el plan, §5.6, y en `CHANGELOG.md`. Los léxicos y listas salen de la sección `rules` de la config protegida (D-048);
   - `metrics` (agregado respecto de `mcp2.md`): `tcc`, `woc`, `wmc`, `atfd` de la clase y `methods[{member, cyclo, atfd, laa, fdp, foreignData[{class, attribute}]}]`, con `member` = `selector/aridad` (o `medir/1(int)` si hay sobrecargas de igual aridad) (definiciones en [D-036](DECISIONS.md#d-036--definición-reproducible-de-las-métricas); `null` = no aplica).
 - **Rechazos típicos**: `INVALID_INPUT` (clase inexistente o fuera del dominio; `AMBIGUOUS_CLASS_NAME` si el nombre simple está en dos subpaquetes, D-045); `UNRESOLVED_TYPE` (la clase usa un símbolo que el analizador no resuelve; el `required` no afirma si falta un tipo o es un límite del analizador). Un enum o una interfaz local no deja la consulta en error interno: es el hallazgo `BODY_SUBSET/LOCAL_CLASS` (D-052).
 
@@ -296,6 +296,8 @@ Agrega un mensaje (método) a una clase. El cuerpo pasa por toda la validación.
 ```
 
 ### exposeForBoundary
+
+> **No está en esta versión** (cierre del tramo 8g, D-155): no se registra y no aparece en `tools/list`. Su forma mínima quedó pendiente del usuario (D-151, P-27). Mientras tanto, un dato que tiene que salir por la frontera se pide con `escalate`.
 
 Genera un accesor `getX()` solo en una clase de frontera aprobada (`boundary.classes`). Registra la exposición para revisión humana.
 
@@ -463,6 +465,8 @@ Pide revisión humana cuando el protocolo no alcanza. Registra la propuesta y no
 ```
 
 ### requestApproval
+
+> **No está en esta versión**: no se registra. Los puertos y los nombres aprobados se aprueban editando la config protegida a mano (`roles.approvedPorts`, `rules.naming.approvedNames`); el agente los pide con `escalate`. No hay clases de frontera.
 
 Pide un permiso: una excepción a una regla, un puerto aprobado o una clase de frontera. Nunca concede por sí misma: rige solo si el usuario lo confirma en el diálogo del cliente (elicitation) o con `approve` en la terminal.
 

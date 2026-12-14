@@ -2,8 +2,8 @@
 
 - **Current Phase**: Implementation
 - **Plan Phases**: Fase 8 (fases 0–7 y 9 completas)
-- **Last Action**: 8b commiteado (9d53604, 2211 tests, sin revisión para ahorrar cupo).
-- **Next Action**: tramo pedido por el usuario a partir de su corrida en ~/oop-prueba-9 (Ciudad como String).
+- **Last Action**: Tramo Ciudad commiteado (bc6db03, 2286 tests).
+- **Next Action**: mad-hatter implementa el 8g (severidades, corrida simulada, cierre documental).
 
 ## Tabla de estado
 
@@ -17,7 +17,7 @@
 | 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ✅ Aprobada y commiteada (557529a) |
 | 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ✅ Aprobada y commiteada (27b1731) |
 | 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ✅ Aprobada y commiteada (6d7176d) |
-| 8 | Leaks de forma procedural | 🔄 8a (edc0e7c) y 8b (9d53604) commiteados; tramo Ciudad (texto como identidad + replacePrimitiveWithObject) implementando |
+| 8 | Leaks de forma procedural | 🔄 8a (edc0e7c) y 8b (9d53604) commiteados; tramo Ciudad (bc6db03) commiteado; 8g en curso; 8c a 8f diferidos a la próxima versión (decisión del usuario) |
 | 9 | Roles y refactorings disponibles | ✅ Aprobada y commiteada (9a 695c71a, 9b ffb1d9a y b146913) |
 | 10 | Aprobaciones y frontera (opcional) | ⬜ Pendiente |
 | 11 | Guardas de config y bitácora (opcional) | ⬜ Pendiente |

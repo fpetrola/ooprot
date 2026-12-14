@@ -37,7 +37,7 @@ Bases conceptuales:
 7. Nunca se debilita una regla para que pase un test. Si una regla rechaza un caso OOP legítimo, se refina la regla y el caso se agrega a los tests.
 8. Simplicidad. El servidor no hace commits, no usa Maven y no corre los tests del usuario (D-046). Valida, compila en memoria y escribe. El control final lo hace el CI con el comando check, que vuelve a validar todo el dominio.
 
-Las decisiones están registradas en DECISIONS.md (D-001 a D-049).
+Las decisiones están registradas en DECISIONS.md (D-001 a D-155; el cierre de esta versión es D-155).
 
 ## Cómo funciona
 
@@ -283,6 +283,8 @@ Respuesta:
 ```
 
 #### exposeForBoundary
+
+No está en esta versión: no se registra (D-151, pendiente del usuario; D-155). Lo que sigue es el diseño previsto para la Fase 10.
 
 Genera un accesor getX() solo en una clase de frontera aprobada (boundary.classes). Registra la exposición para revisión humana.
 
@@ -619,6 +621,8 @@ Respuesta:
 
 #### requestApproval
 
+No está en esta versión: no se registra (Fase 10). Lo que sigue es el diseño previsto.
+
 Pide un permiso: una excepción a una regla, para un objetivo, un puerto aprobado o una clase de frontera. Nunca concede por sí misma: rige solo si el usuario lo confirma en el diálogo del cliente o con approve en la terminal.
 
 Entrada:
@@ -644,11 +648,37 @@ Respuesta:
 { "op": "requestApproval", "status": "already_approved", "id": "...", "kind": "port" }
 ```
 
+## Reglas de esta versión
+
+Catálogo completo, con subcódigos, en el plan (§5.6) y en `CHANGELOG.md`. `error` bloquea; `human_review` viaja en signals.
+
+| Regla | Qué rechaza | Severidad |
+|---|---|---|
+| NAMING | Sufijos, prefijos y palabras de servicio (`Service`, `Manager`, `Helper`, `Impl`, `I`...); responsabilidad vacía, genérica, larga o con conectores; nombres simples repetidos | error |
+| RESERVED_SELECTOR | `get*`/`set*`/`is*`, `equals`, `hashCode`, `toString` escritos a mano | error |
+| PRIMITIVE_COLLABORATOR | Colaboradores primitivos, `String`, `Object`, wrappers, mapas o colecciones de ellos en un concepto | error |
+| EMPTY_VALUE_OBJECT | Value object sin una operación real (solo comparar, convertir o derivar trivialmente) | error |
+| TYPE_CODE | Value object que es un código de tipo (constantes enteras que se comparan) | error |
+| BODY_SUBSET | `instanceof`, patrones, casts, `getClass`, `null`, `System.*`, estáticas fuera de la lista, clases locales o anónimas, concurrencia | error |
+| TYPE_DISPATCH | Despacho por tipo: cadena de comparaciones de un discriminador, mapa de funciones, ramificar sobre una bandera o una etiqueta de un rol, igualdad con un implementador | error (entero o carácter contra literales, enum ajeno: señal) |
+| INTERNAL_LOOKUP_AS_COLLABORATION | Buscar un objeto del dominio por un valor, una posición o una clave, o devolver una ficha para buscarlo después | error |
+| FEATURE_ENVY, DATA_CLASS, GOD_CLASS | Métricas de Lanza y Marinescu (ATFD, LAA, FDP, WOC, WMC, TCC) | error (clase dios sin datos ajenos: señal) |
+| ANTI_FRAGMENTATION | Concepto sin estado que calcula con datos sueltos (Service renombrado) | error (coordinador sin estado y privados triviales: señal) |
+| TYPE_FLAG | El lado del rol de una bandera o etiqueta de tipo | señal |
+| DISGUISED_ACCESSOR | Getters y setters disfrazados que la precondición no ve (lado del lector) | señal |
+| LAW_OF_DEMETER | Mensajes a extraños | error |
+| DISGUISED_IDENTITY | Id encubierto en un value object, o guardado en lugar del objeto | error por puntaje (debajo del umbral: señal) |
+| PRIMITIVE_RECOGNITION | Un texto que reconoce algo del dominio comparado en un value object o pasado por parámetro | error |
+| PRECONDITION_FAILED/ACCESSOR | Un mensaje que solo devuelve o solo asigna estado, con cualquier nombre o forma | error |
+| INCOMPLETE_CONCEPT, SINGLE_IMPLEMENTOR_ROLE | Al cerrar la sesión: concepto sin mensajes públicos; rol con menos de dos implementadores | error |
+
+No entran en esta versión (siguiente versión, tramos 8c a 8f): DATA_BAG, STATIC_UTILITY, DEAD_STATE, el colaborador funcional, la identidad residual y los ajustes de clase dios y métricas.
+
 ## Qué queda fuera del servidor
 
 - Código fuera del dominio, como adaptadores, infraestructura y la traducción de ids externos a objetos. Lo escribe el agente con sus herramientas normales.
 - Tests y commits. Los hacen el usuario, el IDE o el CI.
 - Config protegida: reglas, umbrales y excepciones. Solo la edita un humano.
-- CI. El comando `java -jar oopprotocol.jar check` vuelve a validar todo el dominio y falla si algo no cumple.
+- CI. El comando `java -jar oopprotocol.jar check` (previsto, Fase 11; en esta versión el jar solo tiene `serve`) volvería a validar todo el dominio y fallaría si algo no cumple.
 
 Más detalle y ejemplos de cada operación: [OPERACIONES.md](OPERACIONES.md).

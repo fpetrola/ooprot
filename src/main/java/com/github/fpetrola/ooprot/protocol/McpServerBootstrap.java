@@ -35,28 +35,35 @@ public final class McpServerBootstrap {
             (hallazgos y métricas).
             2. Modelar: defineValueObject para valores con operaciones reales; defineConcept para objetos con \
             responsabilidad, colaboradores y mensajes; addCollaborator para darle estado a un concepto existente; \
-            defineMessage para agregar comportamiento. No hay getters ni setters: pedirle al objeto que haga el trabajo.
+            defineMessage para agregar comportamiento. No hay getters ni setters: pedirle al objeto que haga el trabajo. \
+            Un objeto conoce a otro por referencia, no por un id, un texto o una posición: no buscar objetos por un \
+            valor recibido. Un texto que reconoce algo del dominio (una ciudad, un código) es un value object con esa \
+            regla, no un String comparado (PRIMITIVE_RECOGNITION).
             3. Polimorfismo: cuando el comportamiento cambia según el caso (medios de pago, estados de un envío), \
             defineRole con los mensajes que varían y un implementador por caso con addImplementor (un concepto, sin \
             colaboradores si no tiene datos). Para el patrón State, el dueño guarda el estado como colaborador interno \
             del tipo del rol (initial: new EstadoInicial()) y lo cambia con estado = estado.siguiente(). No preguntar \
-            el tipo (instanceof, códigos, banderas): mandar el mensaje. generalizeCollaborator pasa un colaborador de \
-            la clase concreta al rol; removeMethod quita un método que nadie envía. Si ya hay un código de tipo (un \
-            value object con constantes enteras que se comparan), replaceTypeCodeWithState lo reemplaza por un rol de \
-            estado con un implementador por constante en una sola llamada, o dice qué impide hacerlo sin cambiar el \
-            comportamiento. Un instanceof, un switch por patrón o una bandera sobre un colaborador cuyo tipo es un rol: \
-            replaceConditionalWithPolymorphism lo pasa a un mensaje del rol con una versión por implementador.
-            4. Cerrar: validateSession reevalúa lo tocado en la sesión y la cierra; un concepto sin mensajes públicos \
+            el tipo (instanceof, códigos, textos o enums comparados en cadena, banderas como esTarjeta()): mandar el \
+            mensaje; TYPE_DISPATCH rechaza el despacho por tipo. generalizeCollaborator pasa un colaborador de \
+            la clase concreta al rol; removeMethod quita un método que nadie envía.
+            4. Refactorings sobre código existente: replaceTypeCodeWithState reemplaza un código de tipo (un value \
+            object con constantes que se comparan) por un rol de estado con un implementador por constante; \
+            replaceConditionalWithPolymorphism pasa un instanceof, un switch por patrón o una bandera sobre un \
+            colaborador cuyo tipo es un rol a un mensaje del rol con una versión por implementador; \
+            replacePrimitiveWithObject reemplaza un campo de texto por un value object en todo el dominio. Los tres \
+            se aplican en una sola llamada o dicen qué impide hacerlo sin cambiar el comportamiento.
+            5. Cerrar: validateSession reevalúa lo tocado en la sesión y la cierra; un concepto sin mensajes públicos \
             no cierra (INCOMPLETE_CONCEPT), ni un rol con menos de 2 implementadores que no sea un puerto aprobado \
             (SINGLE_IMPLEMENTOR_ROLE). describeModel y cada applied traen session (open, pending: cuántas clases \
             tocadas faltan validar): el trabajo no está terminado mientras la sesión esté abierta.
-            5. Si el protocolo no alcanza, escalate deja una propuesta para revisión humana; no toca código.
+            6. Si el protocolo no alcanza (por ejemplo, un dato que tiene que salir por la frontera), escalate deja \
+            una propuesta para revisión humana; no toca código.
 
-            Respuestas: applied (se escribió; signals trae avisos que no bloquean), ok (consulta o sesión cerrada), \
-            rejected (no se escribió nada). Un rechazo explica la regla (rule), la evidencia, el motivo (reason), qué \
-            hacer (required) y qué atajos no sirven (not_valid): seguir required, no buscar otra forma del mismo atajo. \
-            moveMethod y extractClass responden NOT_AVAILABLE_IN_PHASE: su evidencia dice cómo lograr el efecto con \
-            las operaciones disponibles.""";
+            Respuestas: applied (se escribió; signals trae avisos de severidad human_review que no bloquean pero \
+            una persona va a revisar), ok (consulta o sesión cerrada), rejected (no se escribió nada). Un rechazo \
+            explica la regla (rule), la evidencia, el motivo (reason), qué hacer (required) y qué atajos no sirven \
+            (not_valid): seguir required, no buscar otra forma del mismo atajo. moveMethod y extractClass responden \
+            NOT_AVAILABLE_IN_PHASE: su evidencia dice cómo lograr el efecto con las operaciones disponibles.""";
 
     private final OperationCatalog catalog;
     private final Workspace workspace;

@@ -29,4 +29,13 @@ class EscenariosDeSalidaTest {
     Stream<DynamicTest> laDeudaDeReconocimientoPorTextoTieneSalida() {
         return EscenariosDelLaboratorio.runner().testsDelGrupo("/escenarios/reglas/PRIMITIVE_RECOGNITION");
     }
+
+    /**
+     * Tramo 8g: la salida de las reglas en {@code error} anteriores a la Fase 8, cuyos escenarios de la Fase 3 solo
+     * fijaban el rechazo (los recorre {@link SalidaDeCadaReglaEnErrorTest}).
+     */
+    @TestFactory
+    Stream<DynamicTest> lasReglasEnErrorAnterioresTienenSalida() {
+        return EscenariosDelLaboratorio.runner().testsDelGrupo("/escenarios/salidas");
+    }
 }
