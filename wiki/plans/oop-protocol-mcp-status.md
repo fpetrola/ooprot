@@ -64,3 +64,9 @@ El usuario aceptó todas las recomendaciones del apartado 8.5 del plan:
 - **P-27**: se adelanta una versión mínima de `exposeForBoundary` después de 8b.
 - **P-28**: E-071 y E-076 se difieren.
 - **P-29**: un parámetro funcional del JDK se rechaza solo cuando recibe un campo propio tal cual.
+
+## Decisiones del usuario (2026-12-14, corrida del Z80)
+
+1. `redefineMessage` entra en la siguiente versión, con controles: las mismas reglas que una escritura nueva, sin cambiar firma ni rol, y un `intent` que es refactor o cambio.
+2. `TYPE_DISPATCH/CODE_FACTORY` es `error` aunque el discriminador sea entero (revisa D-118/D-155 para ese caso).
+3. `PARAMETERIZABLE_CLONES` es `error` (rechazo) desde el inicio, con `parameterizeClasses` como salida.
