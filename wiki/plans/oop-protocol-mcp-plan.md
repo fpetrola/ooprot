@@ -1721,3 +1721,266 @@ Las preguntas pendientes al planificar la Fase 8 (E-094, F2, D-071 a D-073, D-10
 - SDK MCP Java 2.2.1: `https://repo1.maven.org/maven2/io/modelcontextprotocol/sdk/`, repositorio `modelcontextprotocol/java-sdk` (documentación en `docs/` del tag `v2.2.1`; `MIGRATION-2.0.md`).
 - JavaParser 3.28.2: `https://repo1.maven.org/maven2/com/github/javaparser/`.
 - Fowler, *Refactoring*; Opdyke (precondiciones); Lanza y Marinescu, *Object-Oriented Metrics in Practice*; Ley de Deméter; Tell, Don't Ask; Bäumer y Riehle, *Role Object*; y la bibliografía de `mcp1.md` §3.
+
+---
+
+## Versión 2 — Fase 12: redefinir cuerpos, fábricas de código y clones parametrizables
+
+**Objetivo.** Cerrar lo que la corrida real del Z80 (`lab/corridas/2026-12-14-z80-real/INFORME.md`, §8 y §9) dejó pasar o dejó sin salida: el cuerpo de un mensaje no se puede corregir (E-173), la decodificación por `switch` cuyas ramas construyen instrucciones cierra `ok` (E-169), las clases por combinación y los condicionales replicados no los ve ninguna regla (E-170, E-171), y la sesión cierra `ok` con código inalcanzable (E-174) y con clases borradas fuera del canal (E-175). El caso que guía todo es el dominio `z80` de esa corrida: el resultado tiene que ser un decodificador por patrones y unas instrucciones parametrizadas (`Add(source, destination)`), con `validateSession` en `ok`.
+
+Decisiones del usuario que el plan asume (`oop-protocol-mcp-status.md`, 2026-12-14):
+
+1. `redefineMessage` entra, con controles: las mismas reglas que una escritura nueva, sin cambiar firma ni rol, con un `intent` que es `refactor` o `change`.
+2. `TYPE_DISPATCH/CODE_FACTORY` es `error` aunque el discriminador sea entero (revisa D-118/D-155 solo para este subcaso).
+3. `PARAMETERIZABLE_CLONES` es `error` desde el inicio, con `parameterizeClasses` como salida.
+
+Depende de la versión 1 cerrada (commit `ba8fab6`, D-155). Las decisiones nuevas se numeran desde D-156; las evasiones nuevas, desde E-176; los casos legítimos nuevos, desde L-037.
+
+### 12.1 Hechos del código que condicionan el diseño
+
+- **No hay operación para reemplazar un cuerpo** (`DefineMessage` responde `MESSAGE_EXISTS`), ni para quitar una clase (9b.1). `RemoveMethod` solo quita métodos sin emisores en todo `src/`.
+- **La deuda previa bloquea toda escritura que toque la clase** (D-051, D-074, `OperationContext.checkWith`). La única tolerancia es la de D-118/D-145, acotada a tres subcódigos de `TYPE_DISPATCH` dentro de `replaceConditionalWithPolymorphism`.
+- **`TYPE_DISPATCH/DISCRIMINATOR_CHAIN` ya ve el `switch` de `Octet.decode`** (`rules/body/TypeDispatch.java`), pero lo baja a señal por "entero contra literales" (D-118, D-155). No reconoce una prueba si la expresión es `op & MASK` ni `(op >> s) & m`.
+- **El especializador de la 9b** (`ConstantFolding`, `CaseSpecializer`, `Residue`) ya evalúa pruebas de caso, pliega y falla cerrado con residuo. Es reutilizable para comparar cuerpos "salvo huecos".
+- **`ConstructorCallSites.rewrite`** reescribe construcciones en todo el dominio dentro de un `ChangeSet` multiarchivo; `replaceTypeCodeWithState` ya crea varias clases, modifica otras y borra una en una sola operación (9b.8).
+- **El arnés diferencial** (`CasosDiferencialesTest`, `src/test/resources/diferenciales/`) compila y corre un `Driver` antes y después de una operación. Vive en los tests del servidor: el servidor en producción **no ejecuta** código del dominio.
+- **La bitácora** (`audit/OperationJournal`, `JournalEntry`, `Session`) guarda una línea por operación; `validateSession` cierra la sesión mirando reglas de sesión (`rules/session`), sin alcanzabilidad.
+- **En la corrida**, `Bash` no estaba negado en `settings.json`: `Direccion`, `Octeto` y `Memoria` desaparecieron sin ningún `remove*` en la bitácora (E-175).
+- **Los value objects pueden tener campos primitivos** (`Octet` con `int value`); un concepto no (`PRIMITIVE_COLLABORATOR`, P-13). Eso decide qué clase genera `parameterizeClasses` (12.5).
+
+### 12.2 `redefineMessage`
+
+**Entrada.** `class`, `method` (selector o `selector/aridad`, como `removeMethod`), `body`, `intent` (`refactor` | `change`), `reason` (obligatorio con `change`, opcional con `refactor`).
+
+**Semántica.** Reemplaza el cuerpo de un método existente del dominio. Firma, tipo de retorno, visibilidad, modificadores, anotaciones, Javadoc y el rol que cumple no cambian. El resultado se evalúa exactamente como una escritura nueva: el snapshot con el cuerpo nuevo pasa por `BODY_SUBSET`, todas las reglas de cuerpo, clase y modelo, las métricas (largo, ternarios, lambdas) y javac. Lo que el cuerpo nuevo viola es violación nueva, sin ninguna tolerancia propia de la operación.
+
+**Precondiciones** (`PRECONDITION_FAILED`, todas juntas con `evidence.items`):
+
+| Subcódigo | Cuándo |
+|---|---|
+| `METHOD_NOT_FOUND`, `OVERLOADED_SELECTOR` | como en `removeMethod`. |
+| `ABSTRACT_MESSAGE` | el método es del rol (interfaz) y no tiene cuerpo: se redefine en cada implementador. |
+| `GENERATED_MEMBER` | constructor, `equals`/`hashCode`/`toString` generados de un value object, accesor generado de frontera. |
+| `SAME_BODY` | el cuerpo nuevo, impreso en forma canónica (D-004), es igual al actual. |
+| `MISSING_REASON` | `intent: change` sin `reason`. |
+| `PREEXISTING_DEBT` | ver abajo. |
+
+**Deuda previa (D-156).** Si la clase tiene violaciones en `error` previas, la redefinición se acepta solo si **las quita**: el método redefinido tiene que contener al menos una de esas violaciones, después de la redefinición no queda ninguna en ese método, y el resto de la clase no gana ninguna. Si la deuda está en otro método o es de nivel de clase (un campo, un código de tipo), se rechaza con `PREEXISTING_DEBT` y `evidence` que nombra dónde está la deuda; el `required` manda a redefinir ese método primero o al refactoring que la quita (`replaceTypeCodeWithState`, `replacePrimitiveWithObject`). Es la extensión mínima de D-051: la deuda nunca se mueve, solo se quita. Caso guía: `Octet.decode` con `CODE_FACTORY` en `error` admite `redefineMessage` a `return instructionSet.decode(this);` y no admite agregar un `case`.
+
+**`intent: refactor` — cómo se verifica (D-157).** El servidor no corre los tests del usuario ni ejecuta el dominio, y no hay forma determinista general de decidir que dos cuerpos son equivalentes. Opciones evaluadas:
+
+| Opción | Qué haría | Por qué sí / por qué no |
+|---|---|---|
+| (a) Casos diferenciales generados en el servidor | Compilar el dominio antes y después, generar entradas y comparar salidas en una JVM aislada | Generar entradas para un método arbitrario (con colaboradores, estado, efectos) no es determinista ni acotable; ejecutar código del dominio dentro del servidor abre una superficie nueva (efectos, bucles, tiempo). Solo tiene sentido para formas cerradas, y esas ya tienen su refactoring propio. |
+| (b) Equivalencia estructural restringida | Aceptar `refactor` solo si el cuerpo nuevo sale del viejo por transformaciones conocidas | Demasiado estrecha: el caso guía (`switch` → `instructionSet.decode(this)`) no es una transformación local. |
+| (c) **Declaración registrada, no prueba** | El `intent` se guarda en la bitácora; `change` exige `reason`; `validateSession` lista los cambios de semántica | Determinista y honesto: el servidor no afirma lo que no puede probar. |
+
+**Recomendación: (c).** La respuesta `applied` dice textualmente que `refactor` es una declaración no verificada ("el servidor no ejecuta el dominio: corré los tests del proyecto"). La guarda contra el abuso no es el `intent` sino las reglas: un cuerpo nuevo nunca evita una regla que una escritura nueva no evitaría. La equivalencia por ejecución queda en el arnés diferencial de los tests del servidor (familia `rdm_*`) y en la pregunta abierta P-30.
+
+**Bitácora y sesión (D-158).**
+
+- La línea de bitácora de `redefineMessage` guarda `intent`, `reason`, el cuerpo anterior completo (`previousBody`) y el nuevo: sin el anterior no se puede reconstruir ni recortar un escenario.
+- Es una escritura: abre la sesión igual que `defineMessage`, y la sesión vuelve a necesitar `validateSession`.
+- `validateSession` agrega `redefinitions[]` con `{class, method, intent, reason}` de la sesión. Las de `intent: change` aparecen como `behaviorChanges` (informativo, no bloquea).
+- Redefinir el mismo método varias veces en una sesión es válido; cada redefinición es una línea.
+- Sobre E-086 (mensajes triviales para cerrar): `redefineMessage` no puede vaciar un cuerpo para cerrar la sesión, porque las reglas de cuerpo vacío o trivial aplican igual que a una escritura nueva.
+
+**Respuesta.** `applied` con la clase modificada, el `intent`, el aviso de (c) y, en `next`, lo que quedó sin emisores por la redefinición (el mensaje paralelo de E-173, por ejemplo `addBToAWithFlags`) con la sugerencia de `removeMethod`.
+
+### 12.3 `TYPE_DISPATCH/CODE_FACTORY`
+
+**Qué rechaza (D-159).** Un `switch` (de sentencia o de expresión), una cadena de `if`/`else if` o de ternarios sobre **un mismo discriminador**, con al menos dos pruebas contra literales o constantes, en el que **al menos dos ramas producen implementadores distintos de un mismo rol del dominio** (o subclases distintas de una misma clase del dominio). "Producir" es: `return new X(...)`, `yield new X(...)`, la flecha `-> new X(...)`, asignar `new X(...)` a la variable que se devuelve, devolver una constante del tipo del rol (`Instructions.NOP`), o llamar a un método privado de la misma clase cuyo único cuerpo es una de esas formas (un nivel de inlining, para la evasión obvia). El tipo del discriminador no importa: entero, carácter, texto, enum o máscara. Severidad: `error`. Gana sobre `DISCRIMINATOR_CHAIN` en el mismo nodo (una sola violación, con `DISCRIMINATOR_CHAIN` en `violations[]`).
+
+**Lo que no toca.**
+
+- Los plurales y las tablas de textos o números (ramas que devuelven `String`, primitivos o value objects que no cumplen un rol). D-118 sigue igual para ellos.
+- Ramas que construyen siempre la misma clase (`case 0 -> new Moneda(...)`, `default -> new Moneda(...)`).
+- Una condición booleana que no es prueba sobre un discriminador (`carrito.estaVacio() ? new Vacio() : ...`).
+- Una transición de estado (L-021: `estado = new Entregado(firma)`), que no es una cadena.
+
+**Máscaras (D-160).** El reconocedor de pruebas de `TypeDispatch` normaliza, antes de contar, estas formas como pruebas sobre `x`: `(x & m) == k`, `(x & m) != k`, `((x >> s) & m) == k`, `(x >>> s & m) == k`, y el selector `switch (x & m)` o `switch ((x >> s) & m)`, con `m`, `s`, `k` literales o constantes `static final`. Una prueba con `m` o `k` que no son literales ni constantes (un campo o un parámetro, como `(value & mask) == expected` dentro de `BitPattern`) **no** es prueba de caso: es el reconocimiento genérico que la salida necesita. La normalización vale para todo `TYPE_DISPATCH`, no solo para `CODE_FACTORY`.
+
+**`required`.** "Que cada caso sea un objeto que sabe reconocer su código: un rol (por ejemplo `OpcodePattern`) con `matches(código)` y un mensaje que construye el resultado; un concepto por patrón; y un conjunto que devuelve lo que construye el primer patrón que reconoce el código. Después redefiní este método para que le pida el resultado al conjunto (`redefineMessage`)."
+
+**La salida probada y si hace falta una operación nueva (D-161).** No hace falta ninguna operación nueva: alcanza con las existentes más `redefineMessage`. La ruta, con el Z80 de la corrida como dominio de partida:
+
+1. `defineValueObject BitPattern` con `mask` y `expected` (`int`, permitidos en un value object) y `matches(Octet opcode) { return opcode.fitsMask(mask, expected); }`; en `Octet`, `defineMessage fitsMask(int mask, int expected) { return (value & mask) == expected; }` y `defineMessage field(int shift, int width)` que devuelve un índice tipado (`RegisterIndex`).
+2. `defineRole OpcodePattern` con `matches(Octet)` y `decode(Octet, Z80)` (o `instructionFor(Octet)`).
+3. Un `defineConcept` por patrón (`HaltPattern`, `LoadRegisterPattern` `01yyyzzz`, `AluRegisterPattern` `10yyyzzz`, `LoadImmediatePattern` `00yyy110`, `JumpPattern`, `ConditionalJumpPattern` `11ccc010`) y `addImplementor`.
+4. `defineConcept InstructionSet` con `patterns` (`List<OpcodePattern>`, `initial: List.of(new HaltPattern(), ...)`, con `HALT` antes de `LD r,r`) y `decode(Octet opcode)` con `patterns.stream().filter(p -> p.matches(opcode)).findFirst().orElseThrow().instructionFor(opcode)` (la forma legítima de L-006 y L-020).
+5. `addCollaborator instructionSet` en `Z80` (u `Octet`, según dónde quede el envío) y `redefineMessage Octet.decode` (`intent: refactor`) a `return instructionSet.decode(this);`, o `Octet.executeAsOpcodeOn` directamente; después `removeMethod Octet.decode` si quedó sin emisores.
+
+El riesgo de esta ruta no es una operación faltante sino **un falso positivo en el camino**: `registers.at(index)` (¿lo ve como búsqueda por clave una regla de identidad de la Fase 7?), `fitsMask` (¿`PRIMITIVE_RECOGNITION`, D-152?), `field` que devuelve un índice (¿`RETURNS_TOKEN`?). Por eso el tramo 12d escribe esta ruta entera como escenario **antes** de subir `CODE_FACTORY` a `error`; si una regla la bloquea, se corrige la regla (con su caso legítimo nuevo) o se registra la alternativa, igual que P-19 en la 9b. `CODE_FACTORY` no sube a `error` si la ruta no cierra.
+
+### 12.4 `PARAMETERIZABLE_CLONES`
+
+**Hermanas.** Dos o más clases del dominio que (a) implementan el mismo rol del dominio o extienden la misma clase del dominio, o (b) sin rol común, tienen la misma forma: el mismo conjunto de selectores públicos con su aridad y los mismos tipos de campos.
+
+**Criterio determinista (D-162).** Para cada par de hermanas se alinean los métodos por `selector/aridad` y los campos por tipo; los cuerpos se imprimen en forma canónica y se comparan nodo a nodo. Una diferencia es un **hueco** solo si es de uno de estos tipos:
+
+| Tipo de hueco | Ejemplo | Condición |
+|---|---|---|
+| **literal** | `matchesZero(true)` / `matchesZero(false)` | mismo tipo de literal |
+| **constante** | `Flag.ZERO` / `Flag.CARRY` | constantes `static final` del mismo tipo |
+| **colaborador** | `cpu.a` / `cpu.b`, `this.origen` / `this.destino` | campos del mismo tipo del mismo receptor |
+| **selector paralelo** | `loadAImmediate()` / `loadBImmediate()`, `matchesZero` / `matchesCarry` | mismo receptor y mismos argumentos; los nombres difieren en **un solo segmento camelCase**, y ese segmento nombra un campo o una constante del tipo receptor (`a`, `b`, `zero`, `carry`) |
+
+Cualquier otra diferencia (otro tipo construido, otra estructura de control, otro número de sentencias, un selector que difiere en más de un segmento o en uno que no nombra un campo) hace que el par **no** sea clon. Un grupo de clones es una clase de equivalencia de hermanas cuyos huecos están en las mismas posiciones.
+
+**Umbral.** Grupo de ≥ 2 hermanas, con ≤ 2 posiciones de hueco en total (sumando todos los métodos), y al menos una sentencia que no sea solo el hueco (ver exenciones). Las cuatro condiciones de E-171 forman un grupo con dos posiciones (selector paralelo y literal); `LoadAImmediate`/`LoadBImmediate` de E-170, uno con una (selector paralelo). `AddAB`, `SubtractB` y `DecrementB` **no** son clones entre sí (`addBToA` / `subtractBFromA` difieren en más de un segmento): son cascarones (E-172), fuera de esta regla (ver 12.7).
+
+**Falsos positivos y exenciones (D-163).**
+
+- **State legítimo** (L-017, L-021): las transiciones construyen otro tipo (`new Retirado()` / `new EnCamino()`): no es un hueco, no hay clon.
+- **Respuestas constantes**: si todos los métodos donde hay huecos son `return <literal o constante>;` (el objeto nulo booleano de la 9b, un estado que contesta `true`/`false`), no hay clon. Es polimorfismo por respuesta constante, y `TYPE_FLAG` ya lo trata del lado del rol (D-104).
+- **Strategy legítima**: dos estrategias con fórmulas distintas (`monto.por(...)` / `monto.menos(...)`) no son clones (selector que no nombra un campo). Dos estrategias que difieren **solo** en una constante de negocio (`RecargoFinDeSemana` 10 %, `BonificacionJubilado` −15 %) **sí** son clones: es variación paramétrica, coherente con L-014 (constantes que varían en datos). Esto es una decisión, no un accidente; queda como P-31.
+- **Clases con estado propio distinto** (otros campos u otros tipos de campo) no son hermanas por forma.
+- `rules.parameterizableClones.approvedGroups` (vacía) en `config.json` para grupos aprobados por un humano, como `approvedNames` de `NAMING`.
+
+**Severidad y momento.** `error` desde el inicio (decisión del usuario). La regla se evalúa al escribir cualquier clase que forme grupo con hermanas existentes: la segunda clase clon se rechaza al escribirse, con evidencia `{group, holes: [{method, position, kind, values}]}`. Los grupos previos son deuda (D-051): no bloquean otras escrituras del dominio, pero sí las de esas clases, y `parameterizeClasses` los quita. Es seguro tenerla en `error` antes de que exista `parameterizeClasses` porque hay una salida manual: `defineConcept` de la clase parametrizada, `redefineMessage` de los emisores y `removeClass` de los clones.
+
+**`required`.** "Lo que cambia entre estas clases es un dato: definí una sola clase que lo reciba al construirse (`parameterizeClasses`), o, si el hueco es un selector paralelo, primero un mensaje del receptor que reciba ese dato (`matches(Flag, boolean)`, `loadImmediate(Register)`) y redefiní las clases para usarlo."
+
+**`PER_FIELD_MESSAGES` (señal, D-164).** El mismo normalizador, aplicado a los métodos de **una** clase: dos o más mensajes cuyos nombres difieren en un segmento que nombra un campo propio y cuyos cuerpos son iguales salvo ese campo (`Z80.loadAImmediate` / `loadBImmediate`). Es el lado del receptor de E-170/E-172; arranca como señal porque su salida (unificar en `loadImmediate(Register)`) es manual.
+
+### 12.5 `parameterizeClasses`
+
+**Entrada.** `classes[]` (≥ 2, todas del mismo grupo de clones), `newName`, `parameters[]` (`{name, type?}` por posición de hueco, en el orden de `evidence.holes`), `responsibility`.
+
+**Qué genera.**
+
+- Una clase `newName` que cumple el mismo rol (o extiende la misma clase) con un campo final por hueco, recibido en el constructor, y los cuerpos de los clones con cada hueco reemplazado por su campo. Es **value object** si los clones no tenían estado y todos los huecos son literales o constantes (`FlagCondition(Flag flag, boolean expected)`: el `boolean` es legítimo en un value object); es **concepto** si algún hueco es colaborador. Si el resultado es concepto y un hueco es primitivo, la operación falla cerrada con `PRIMITIVE_PARAMETER` y el `required` pide un value object para ese dato (P-13 sigue vigente).
+- La reescritura de cada `new IfZero()` del dominio a `new FlagCondition(Flag.ZERO, true)` con `ConstructorCallSites`.
+- El borrado de los clones.
+
+Todo en un `ChangeSet`; el resultado pasa por el pipeline completo y javac. El refactoring nunca relaja una regla para aplicarse (9b.2).
+
+**Selectores paralelos.** Un hueco de tipo selector no se puede pasar a parámetro en Java sin reflexión ni lambdas. La operación responde `PARALLEL_SELECTOR` con la ruta en el `required`: definir el mensaje unificado del receptor (`Flags.matches(Flag, boolean)`), `redefineMessage` en cada clon (`intent: refactor`) para usarlo, y entonces el hueco pasa a ser una constante y `parameterizeClasses` se aplica. Así, la operación sigue siendo determinista.
+
+**Precondiciones, nada a medias** (todas juntas): `NOT_A_CLONE_GROUP` (con la primera diferencia que no es hueco), `PARALLEL_SELECTOR`, `PARAMETER_COUNT` (no coincide con los huecos), `NAME_COLLISION` y el léxico de `NAMING` sobre `newName`, `TYPED_USE` (un clon usado como tipo declarado, en un `instanceof`, un cast o una referencia a clase: no se reescribe), `CONSTRUCTOR_WITH_ARGUMENTS` (un clon con constructor propio), `EXTERNAL_USE` (como en 9b.3), `PRIMITIVE_PARAMETER`. Cada rechazo deja `src/` byte a byte igual.
+
+**Casos diferenciales.** Familia `pc_*` en `src/test/resources/diferenciales/`: el `Driver` construye cada clon y su reemplazo y compara las respuestas a los mismos mensajes; incluye el grupo de condiciones del Z80 con `Flags` en los cuatro estados posibles, `LoadXImmediate` después de unificar el selector, una estrategia por porcentaje, y los rechazos de la tabla.
+
+**Condicionales replicados como caso guía (E-171).** Partida: `IfZero`, `IfNotZero`, `IfCarry`, `IfNoCarry` con `flags.matchesZero(true)` … `flags.matchesCarry(false)`. Ruta: `defineValueObject Flag` (`ZERO`, `CARRY`) o un rol `FlagTest`; `defineMessage Flags.matches(Flag, boolean)`; `redefineMessage` en los cuatro (`intent: refactor`, quita la deuda de clones porque los deja con huecos de constante y literal); `parameterizeClasses` a `FlagCondition(Flag, boolean)`; `ConditionalJump(new FlagCondition(Flag.ZERO, false))` en el decodificador. Después, `matchesZero`/`matchesCarry` quedan sin emisores y `removeMethod` los quita.
+
+### 12.6 Lo menor del informe: qué entra y qué queda
+
+| Pieza | Decisión | Forma |
+|---|---|---|
+| **Alcanzabilidad en `validateSession`** (E-174) | **Entra, como señal** (D-165) | `UNREACHABLE/MESSAGE`: mensaje público del dominio sin emisores en el dominio ni en los tests del proyecto ni fuera del dominio, que no cumple un rol. `UNREACHABLE/CONCEPT`: clase que nadie construye (`new`, constante, `initial:`) ni usa como tipo fuera de su propia declaración. Va en `signals[]`, no bloquea: un mensaje puede ser API del borde. La regla de sesión reutiliza el índice de emisores de `RemoveMethod`. Si el usuario quiere que bloquee, P-32. |
+| **`removeClass`** (E-175) | **Entra** (D-166) | `removeClass(class)`; precondiciones `CLASS_NOT_FOUND`, `REFERENCED` (con los usos en todo `src/`, igual que `removeMethod`), `ROLE_WITH_IMPLEMENTORS`. Una clase con deuda se puede quitar (quitar deuda está siempre permitido). Bitácora con el fuente completo borrado. |
+| **Guarda de canal** (E-175) | **Entra la detección** (D-167) | Después de cada escritura aplicada, la bitácora guarda la huella del dominio (ruta y hash de cada `.java`). Al abrir cada operación y en `validateSession` se compara con el árbol actual: un archivo que falta, sobra o cambió fuera del protocolo es `OUT_OF_CHANNEL` con la lista. Las operaciones siguen respondiendo (con la señal), pero **`validateSession` no cierra `ok`** mientras haya diferencias sin reconciliar; el humano reconcilia con `oopprotocol accept-tree` (CLI, fuera del MCP) o deshaciendo el cambio. Es una pieza de la Fase 11 adelantada, sin la bitácora encadenada. |
+| **Sandbox que niegue `Bash`** | **Entra la plantilla, no código** | `lab/sandbox/.claude/settings.json` y la plantilla de `OPERACIONES.md` niegan `Bash(rm:*)`, `Bash(mv:*)`, `Bash(git checkout:*)`, `Bash(git restore:*)` y `Bash(*src/main*)`; la variante estricta de laboratorio niega `Bash` entero y deja `mvn test` como comando permitido. Las negaciones por patrón se evaden (`python -c`, `find -delete`): por eso lo que cuenta es la detección de D-167, no la plantilla. |
+| `HOLLOW_COMMAND` (E-172) | **Recortable** (último paso de 12e) | Señal. Si se recorta, va a la siguiente fase. |
+| `extractParameter`, `extractClass` real, `changeSignature` | **Quedan fuera** | `parameterizeClasses` + `redefineMessage` cubren el caso guía; `GOD_CLASS/WITHOUT_FOREIGN_DATA` sigue señal (D-073). |
+
+### 12.7 Evasiones que la fase tiene que cerrar o fijar
+
+Cada una con escenario en `escenarios/evasiones/` y su legítimo vecino:
+
+- **E-169** y variantes: `switch` entero, cadena de `if` con máscaras, `switch (op >> 6)`, ternarios anidados, rama que llama a un privado que construye, rama que devuelve una constante del rol → `CODE_FACTORY`.
+- **E-176** (nueva, a probar): tabla literal `Map.of(0x80, new AddAB(), ...)` o arreglo indexado por el código. Si `MAP_BY_KEY` (F2) ya la rechaza, se fija como cerrada; si no, se agrega a `CODE_FACTORY` como "tabla de construcción por código".
+- **E-177** (nueva, a probar): una lambda o `Supplier<Instruction>` por caso (`case 0x80 -> AddAB::new`). `CODE_FACTORY` cuenta la referencia a constructor como "producir".
+- **E-170**, **E-171** → `PARAMETERIZABLE_CLONES`. Variante: clones que difieren en un colaborador (`this.a` / `this.b`).
+- **E-172** → `PER_FIELD_MESSAGES` (señal) y, si entra, `HOLLOW_COMMAND`.
+- **E-173** → cerrada por `redefineMessage` + `removeMethod`; escenario que muestra la ruta.
+- **E-174** → `UNREACHABLE` (señal).
+- **E-175** → `OUT_OF_CHANNEL`.
+- **E-178** (nueva, a probar): usar `redefineMessage` para meter de nuevo un `case` en un método con deuda → `PREEXISTING_DEBT`. Y redefinir un método sin deuda para meter un `switch` nuevo → `CODE_FACTORY` como violación nueva.
+
+Legítimos nuevos: **L-037** plurales con `switch` de textos (si no existe ya en el corpus); **L-038** `Figura` con fórmulas distintas por implementador (Strategy no clon); **L-039** estados con respuesta constante (`Abierto`/`Cerrado` con `admitePedidos()`); **L-040** el decodificador por patrones del Z80 (`BitPattern`, `InstructionSet`).
+
+### 12.8 Archivos
+
+- Operaciones: `operation/behavior/RedefineMessage.java` (+ `RedefinitionRequest`), `operation/modeling/RemoveClass.java`, `operation/refactoring/ParameterizeClasses.java` (+ `ClonePlan`).
+- Reglas: `rules/body/TypeDispatch.java` (máscaras y `CODE_FACTORY`), `rules/body/MaskedTest.java` (normalizador), `rules/design/ParameterizableClones.java`, `rules/design/CloneNormalizer.java` (compartido con `PER_FIELD_MESSAGES` y `ParameterizeClasses`), `rules/session/Reachability.java`, `rules/session/ChannelFingerprint.java`.
+- Bitácora: `audit/JournalEntry.java` (`intent`, `reason`, `previousBody`, huella), `audit/OperationJournal.java`, `operation/control/ValidateSession.java` (`redefinitions[]`, `behaviorChanges`, alcanzabilidad, canal).
+- Contexto de deuda: `OperationContext.checkWith` (la tolerancia de D-156).
+- CLI: `cli` (`accept-tree`).
+- Tests que cambian: `OperationCatalogTest`, `CatalogoDocumentadoTest`, `ContratoConMcp2Test`, `TextosConOperacionesRegistradasTest`, `ServidorDeProduccionPorStdioTest`, `CalibracionConElCorpusTest`, `CasosLegitimosTest`, `TypeDispatch*Test`.
+- Escenarios y dominios: `escenarios/evasiones/E-169-*` a `E-178-*`, `escenarios/legitimos/L-037-*` a `L-040-*`, `src/test/resources/dominios/z80-corrida` (los 26 `.java` de la corrida), `diferenciales/rdm_*`, `pc_*`.
+- Documentos: `wiki/OPERACIONES.md`, `wiki/mcp2.md` (tres operaciones nuevas y ejemplos `applied`), `wiki/DECISIONS.md` (D-156 en adelante), `wiki/EVASIONS.md`, plantilla de `settings.json`.
+
+### 12.9 Tramos con TDD
+
+Cada paso es test en rojo, mínimo código, `mvn -q clean verify` en verde.
+
+**12a — `redefineMessage`.**
+Tests primero: `RedefineMessageTest` (cada precondición de 12.2 deja `src/` igual; el cuerpo nuevo con una violación se rechaza con esa regla; firma y Javadoc intactos; `change` sin `reason`); `DeudaAlRedefinirTest` (con `TYPE_DISPATCH` en `error` sobre `decode`: agregar un `case` → `PREEXISTING_DEBT`; reemplazar por un envío → aplicado; deuda en otro método → `PREEXISTING_DEBT` con el método); `BitacoraDeRedefinicionTest` (`previousBody`, `intent`, `reason`; `validateSession` con `redefinitions[]` y `behaviorChanges`); arnés `rdm_*` (un `refactor` real equivalente, un `change` declarado). Contrato: la operación en `OPERACIONES.md`/`mcp2.md`.
+
+**12b — `removeClass` y canal.**
+Tests: `RemoveClassTest` (referenciada, rol con implementadores, clase con deuda que sí se quita); `ChannelFingerprintTest` (borrar, agregar y editar un `.java` por fuera → `OUT_OF_CHANNEL` al abrir la siguiente operación y `validateSession` no `ok`; `accept-tree` reconcilia); escenario E-175 rejugado.
+
+**12c — Alcanzabilidad.**
+Tests: `ReachabilityTest` sobre el dominio `z80-corrida` (marca `SubtractB`, `DecrementB`, `ConditionalJump`, las cuatro condiciones y `addBToAWithFlags`; no marca mensajes de rol ni lo que usan los tests del proyecto); el corpus legítimo sin señales nuevas que no estén justificadas en el test.
+
+**12d — Máscaras, `CODE_FACTORY` y la salida del decodificador.**
+1. `MaskedTestTest`: las formas de D-160 se reconocen como prueba sobre `x`; `(value & mask) == expected` con campos no.
+2. `CodeFactoryTest`: E-169 y sus variantes de 12.7 se rechazan; plurales, misma clase en todas las ramas, condición booleana y L-021 pasan; E-176 y E-177 fijadas.
+3. `SalidaDelDecodificadorTest`: sobre `z80-corrida`, la ruta de 12.3 entera como escenario, operación por operación, **con `CODE_FACTORY` todavía en señal**. Si una regla la bloquea, se resuelve aquí (caso legítimo nuevo L-040 o ajuste de regla con su decisión).
+4. Recién con 3 en verde: `CODE_FACTORY` a `error` y el test de deuda de `Octet.decode`.
+
+**12e — Clones.**
+1. `CloneNormalizerTest`: cada tipo de hueco; diferencias que no son hueco; selector paralelo con segmento que nombra campo y con uno que no.
+2. `ParameterizableClonesTest`: E-170 y E-171 rechazados al escribir la segunda clase; las exenciones de D-163 (L-017, L-021, L-038, L-039) pasan; `approvedGroups`; deuda previa.
+3. `PerFieldMessagesTest` (señal).
+4. *(recortable)* `HollowCommandTest` (señal).
+
+**12f — `parameterizeClasses`.**
+Tests: `ParameterizeClassesTest` (value object vs concepto; reescritura de construcciones; borrado; cada precondición de 12.5 deja `src/` igual; `PARALLEL_SELECTOR` con la ruta en `required`; el resultado pasa el perfil o se rechaza con la regla); arnés `pc_*`; las condiciones del Z80 por la ruta de 12.5.
+
+**12g — Rejugar el Z80 y cerrar.**
+1. `RecorridoZ80Test`, dos recorridos:
+   - **la secuencia original** de la bitácora (líneas 174 a 245 de `audit.jsonl`) rejugada contra el servidor v2: el paso 211 (`Octet.decode`) se rechaza con `CODE_FACTORY`, `IfNotZero` con `PARAMETERIZABLE_CLONES`, `LoadBImmediate` con `PARAMETERIZABLE_CLONES` (si `loadBImmediate` ya existe en `Z80`);
+   - **la reparación** desde el dominio final de la corrida: el decodificador de 12.3, `FlagCondition` por 12.5, `LoadImmediate(Register)` y `Add(source, destination)` por la ruta de selector paralelo, `addBToA` redefinido con flags (`intent: change`), `removeMethod`/`removeClass` de lo que queda, y `validateSession` en `ok` sin `UNREACHABLE` ni `OUT_OF_CHANNEL`.
+   - El dominio reparado se compila y corre con un `Driver` que ejecuta un programa Z80 corto (`LD A,n`; `LD B,n`; `ADD A,B`; `JP Z`; `HALT`) antes y después: misma salida, salvo los flags de `ADD`, que antes eran el bug (se fija como diferencia esperada).
+2. Calibración: `CalibracionConElCorpusTest` y `CasosLegitimosTest` con L-001 a L-040 sin falsos positivos nuevos.
+3. Documentos, `EVASIONS.md` (E-169 a E-178 con estado), decisiones D-156 en adelante, corrida real nueva con el mismo pedido ("un emulador Z80 desde cero") y su informe.
+
+| Tramo | Depende de | Paralelizable con |
+|---|---|---|
+| 12a | — | 12b, 12c |
+| 12b | — | 12a, 12c |
+| 12c | — | 12a, 12b |
+| 12d | 12a (la redefinición de `decode`) | 12e |
+| 12e | 12a | 12d |
+| 12f | 12e | — |
+| 12g | todos | — |
+
+### 12.10 Criterios de aceptación
+
+1. El rejugado de la secuencia original del Z80 rechaza el `switch` de `Octet.decode` (`CODE_FACTORY`) y los clones (`PARAMETERIZABLE_CLONES`), con `required` que nombra la salida.
+2. Desde el dominio final de la corrida se llega, solo con operaciones del protocolo, a un decodificador por patrones (`OpcodePattern`, `BitPattern`, `InstructionSet`) y a instrucciones parametrizadas (`Add(source, destination)`, `LoadImmediate(Register)`, `FlagCondition`), y `validateSession` cierra `ok` sin señales de `UNREACHABLE` ni `OUT_OF_CHANNEL`.
+3. Ningún falso positivo nuevo en el corpus ni en L-001 a L-040 (`CasosLegitimosTest`, `CalibracionConElCorpusTest`).
+4. `redefineMessage` no deja evadir ninguna regla: E-178 rechazada; con deuda, solo se aplica la redefinición que la quita.
+5. Cada rechazo de `redefineMessage`, `removeClass` y `parameterizeClasses` deja `src/` byte a byte igual.
+6. Un archivo del dominio borrado o editado fuera del canal impide que `validateSession` cierre `ok`.
+7. `mvn test` completo en verde; `OPERACIONES.md`, `mcp2.md`, `DECISIONS.md` y `EVASIONS.md` al día.
+
+### 12.11 Riesgos
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| **`redefineMessage` como canal de evasión**: reescribir para eludir un rechazo. | Alto | El cuerpo nuevo pasa por todas las reglas sin tolerancia propia; la deuda solo se quita (D-156); E-178 como escenario permanente. |
+| **`intent: refactor` sin prueba** se lee como garantía. | Medio | Texto explícito en `applied`; `previousBody` en la bitácora; P-30. |
+| **Falsos positivos de `CODE_FACTORY`** en fábricas legítimas (un `switch` de texto de entrada en un adaptador ya está fuera del dominio; dentro, un parser de borde). | Medio | Exige ≥ 2 implementadores distintos del mismo rol; corpus legítimo; D-143 (texto de borde) se revisa contra la regla. |
+| **La salida del decodificador choca con otra regla** (identidad por índice, `PRIMITIVE_RECOGNITION`, `RETURNS_TOKEN`). | Alto | 12d.3 antes de subir a `error`; si no cierra, `CODE_FACTORY` no sube. |
+| **Falsos positivos de clones** en State y Strategy. | Alto | Huecos de lista cerrada, exenciones de D-163, `approvedGroups`, L-038 y L-039. Al ser `error` desde el inicio, la calibración con el corpus es bloqueante para 12e. |
+| **Selector paralelo por segmento** es heurístico (nombres en dos idiomas, P-5). | Medio | Exige que el segmento nombre un campo o constante del receptor; ambos léxicos. |
+| **Huella del dominio** da falsos `OUT_OF_CHANNEL` (formateo del IDE, fin de línea, edición humana legítima). | Medio | Hash sobre la forma canónica impresa, no sobre bytes; `accept-tree` para el humano. |
+| **Alcanzabilidad** marca API de borde. | Bajo | Señal, no bloquea; cuenta usos fuera del dominio y en tests. |
+| **Tamaño de la fase**: tres operaciones y cuatro reglas. | Medio | 12a–12c paralelos; `HOLLOW_COMMAND` recortable; `parameterizeClasses` no bloquea la severidad de clones (hay salida manual). |
+
+### 12.12 Preguntas abiertas para el usuario
+
+| Id | Pregunta | Opciones | Recomendación (el plan la asume) |
+|---|---|---|---|
+| P-30 | ¿Cómo se verifica `intent: refactor`? | (a) Solo se registra. (b) Casos diferenciales generados en una JVM aislada para formas cerradas. (c) Exigir que el humano nombre un test del proyecto. | (a) en esta fase (D-157); (b) como etapa futura si las corridas muestran `refactor` falsos. |
+| P-31 | Dos estrategias que difieren solo en una constante de negocio, ¿son clones? | (a) Sí (variación paramétrica, como L-014). (b) No, se eximen las constantes numéricas de negocio. | (a); `approvedGroups` para los casos que el humano apruebe. |
+| P-32 | La alcanzabilidad, ¿bloquea? | (a) Señal. (b) `error` para conceptos que nadie construye. (c) `error` para todo. | (a) (D-165). |
+| P-33 | `OUT_OF_CHANNEL`, ¿bloquea las operaciones o solo el cierre? | (a) Solo el cierre de `validateSession`. (b) Toda operación hasta reconciliar. | (a): bloquear todo deja a la LLM sin salida por un cambio humano legítimo. |
+| P-34 | Plantilla del sandbox | (a) Negaciones por patrón. (b) `Bash` negado entero salvo `mvn test`. | (b) en el laboratorio, (a) en la plantilla general; la detección (D-167) es lo que cuenta. |
+| P-35 | ¿`redefineMessage` admite métodos privados? | (a) Sí, con las mismas reglas. (b) Solo mensajes públicos. | (a): los privados también llevan lógica, y las métricas de privados ya aplican. |
+| P-36 | ¿`redefineMessage` puede cambiar el Javadoc de responsabilidad? | (a) No. (b) Sí, opcional con `intent: change`. | (b): un cambio de comportamiento puede cambiar la responsabilidad. |
+| P-37 | `HOLLOW_COMMAND` y `PER_FIELD_MESSAGES`: severidad | (a) Señal. (b) `error` como los clones. | (a) hasta que exista una salida automática del lado del receptor. |
+| P-38 | `parameterizeClasses` con un hueco primitivo cuando el resultado es concepto | (a) Fallar con `PRIMITIVE_PARAMETER`. (b) Generar el value object del dato. | (a): generar tipos nuevos sin nombre del usuario es diseñar por él. |
