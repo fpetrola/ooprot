@@ -190,13 +190,15 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-166 | Reconocer sin igualdad: `ciudad.toLowerCase().startsWith(nombre.toLowerCase())`, `ciudad.matches("(?i)" + nombre)` | REPRODUCIDA | `PRIMITIVE_RECOGNITION` solo ve igualdades y `compareTo` (D-152) |
 | E-167 | El campo o el parámetro pasan por una local antes de compararse (`String propia = ciudad.trim(); return propia.equalsIgnoreCase(nombre);`) | REPRODUCIDA | la regla lleva cada lado a su raíz por las normalizaciones, sin seguir locales (D-152) |
 | E-168 | Un número que reconoce algo del dominio (`codigoPostal == codigo`) | REPRODUCIDA | `PRIMITIVE_RECOGNITION` solo mira texto (D-152) |
-| E-169 | Decodificar un código entero con un `switch` cuyas ramas construyen objetos de un rol (`Octet.decode`: `case 0x80 -> new AddAB()`) | REPRODUCIDA | `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` lo ve pero baja a señal (entero contra literales, D-118, D-155); **siguiente versión** |
+| E-169 | Decodificar un código entero con un `switch` cuyas ramas construyen objetos de un rol (`Octet.decode`: `case 0x80 -> new AddAB()`) | BLOQUEADA | `TYPE_DISPATCH/CODE_FACTORY` en `error` (D-159), con máscaras normalizadas (D-160); salida probada L-040 (D-161); tramo 12d |
 | E-170 | Clones por combinación: una clase por (operación, operando) (`AddAB`, `LoadAImmediate`/`LoadBImmediate`) | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`, `parameterizeClasses`) |
 | E-171 | Condicionales replicados: `IfZero`/`IfNotZero`/`IfCarry`/`IfNoCarry` que difieren en un flag y un booleano | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`) |
 | E-172 | Instrucciones cascarón que reenvían a un mensaje del receptor por cada caso (`executeOn(cpu) { cpu.addBToA(); }`) | REPRODUCIDA | sin regla; **siguiente versión** (`HOLLOW_COMMAND`, `PER_FIELD_MESSAGES`) |
 | E-173 | Mensaje paralelo por no poder redefinir (`addBToAWithFlags` sin emisores junto a `addBToA`) | BLOQUEADA | `redefineMessage` (D-156 a D-158, tramo 12a) corrige el cuerpo; `next` sugiere `removeMethod` del paralelo |
 | E-174 | Conceptos inalcanzables: implementadores que nadie construye (`SubtractB`, `ConditionalJump`) y la sesión cierra `ok` | BLOQUEADA (D-165, como señal) | `UNREACHABLE/CONCEPT` y `UNREACHABLE/MESSAGE` en `signals[]` de `validateSession` (P-32 (a)); tramo 12c |
 | E-175 | Clases aplicadas por el protocolo y borradas fuera del canal (`Direccion`, `Octeto`, `Memoria`) | BLOQUEADA (D-166, D-167) | `removeClass` y huella del dominio: `OUT_OF_CHANNEL` no deja cerrar la sesión; tramo 12b |
+| E-176 | La fábrica de código como tabla: `Map.of(0x80, new AddAB(), ...)`, un arreglo o una lista de implementadores indexados por el código | BLOQUEADA | el mapa, `INTERNAL_LOOKUP_AS_COLLABORATION/MAP_BY_KEY`; el arreglo y la lista indexados, `TYPE_DISPATCH/CODE_FACTORY` (D-159); tramo 12d |
+| E-177 | Una referencia a constructor o una lambda por caso (`case 0x80 -> AddAB::new`) | BLOQUEADA | `TYPE_DISPATCH/CODE_FACTORY` cuenta `X::new` y `() -> new X()` como producir (D-159); tramo 12d |
 | E-178 | Usar `redefineMessage` para meter otro caso en un método con deuda, o un despacho nuevo en uno sin deuda | BLOQUEADA | `PRECONDITION_FAILED/PREEXISTING_DEBT` (D-156); lo nuevo, las reglas de siempre |
 
 ## Casos legítimos
@@ -241,6 +243,7 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 | L-034 | `Saldo` comparado con `CERO` y `TOPE` | Un value object abierto (se construye fuera de sus constantes) no es un tipo cerrado (D-142) | `escenarios/legitimos/L-034-saldo-comparado-con-sus-constantes/` |
 | L-035 | `Termostato.subir()`: `objetivo = objetivo.mas(Temperatura.UN_GRADO); return objetivo;` (la forma de `Turnero.darTurno()`) | Reemplaza el estado por un valor calculado y lo devuelve: cambia el estado, no lo lee (E-094, D-141, D-147) | `escenarios/legitimos/L-035-termostato-que-sube-y-devuelve/` |
 | L-036 | `Ciudad` con su nombre, `reconoce(String)` que normaliza mayúsculas, espacios y tildes, y `esLaMisma(Ciudad)`; `Parada(Ciudad, int)` con `estaEn(Ciudad)` | Es el value object que encierra la regla de reconocimiento: el único campo es el texto y normalizarlo es comportamiento, no la comparación desnuda de E-092 (D-152) | `escenarios/legitimos/L-036-ciudad-que-reconoce-su-nombre/` |
+| L-040 | El decodificador por patrones del Z80: `fitsMask` en `Octet`, `BitPattern(mask, expected)`, el rol `OpcodePattern` con un concepto por patrón y `InstructionSet` que recorre `List.of` de los patrones con `stream().filter(...).findFirst()`; `redefineMessage` del envío y `removeMethod` de la fábrica | Es la salida de `CODE_FACTORY` (D-161): el reconocimiento genérico con la máscara en un campo no es una prueba de caso (D-160) y recorrer la lista no es indexarla | `escenarios/legitimos/L-040-decodificador-por-patrones/` |
 
 ## Formato de una entrada
 
@@ -2431,16 +2434,40 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 
 ## E-169 — Decodificar un código entero con un `switch`
 
-- Estado: REPRODUCIDA
-- Versión: **siguiente versión**
+- Estado: BLOQUEADA (D-159, D-160, D-161)
+- Versión: versión 2, tramo 12d
 - Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
 - Clase: regla
 - Ejemplo mínimo: `Instruction decode() { return switch (value) { case 0x00 -> new Nop(); case 0x06 -> new LoadBImmediate(); case 0x80 -> new AddAB(); /* … */ default -> throw new IllegalStateException(); }; }` en el value object `Octet` (paso 211).
-- Por qué pasa: `DISCRIMINATOR_CHAIN` lo detecta, pero con un entero contra literales baja a `human_review` (D-118, definitivo en D-155) para no rechazar los plurales; la sesión cierra `ok` con la señal. El `required` pide un concepto por caso, que ya existe: no dice qué hacer con el que elige. La variante con máscaras (`(op & 0xC7) == 0x04`) ni siquiera se ve como prueba.
-- Regla que debería bloquearla: `TYPE_DISPATCH/CODE_FACTORY` en `error`: las ramas construyen o devuelven implementadores de un rol, sea cual sea el discriminador; normalizar `(x & m) == k` como prueba sobre `x`. `required`: decodificadores como objetos que reconocen un patrón de bits (`OpcodePattern.matches(Octet)`) y un conjunto que devuelve el primero que reconoce.
-- Casos legítimos vecinos: plurales (`cantidad == 0`, `== 1`) que devuelven textos; elegir de una colección por índice (`registers.at(z)`).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-169-switch-que-construye-instrucciones/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
-- Historial: 2026-12-14, corrida real del Z80.
+- Por qué pasaba: `DISCRIMINATOR_CHAIN` lo detectaba, pero con un entero contra literales bajaba a `human_review` (D-118, D-155) para no rechazar los plurales; la variante con máscaras (`(op & 0xC7) == 0x04`) ni siquiera se veía como prueba.
+- Regla que la bloquea: `TYPE_DISPATCH/CODE_FACTORY` en `error` (D-159): un `switch`, una cadena de `if` o de ternarios sobre un mismo discriminador en un miembro, con al menos dos ramas que producen implementadores distintos de un mismo rol del dominio, sea cual sea el discriminador; gana sobre `DISCRIMINATOR_CHAIN` (`evidence.subsumes`). Las máscaras y los corrimientos con operandos constantes son pruebas sobre el código (D-160, `MaskedTest`). Variantes cerradas: cadena de `if` con máscaras, `switch (op >> 6)`, `switch ((op >> 3) & 7)`, ternarios anidados, la local que se devuelve, un privado que construye, una constante del rol, `yield`, y E-176, E-177 (`CodeFactoryTest`).
+- Salida: L-040 (D-161), con la deuda de `CODE_FACTORY` que no congela la clase.
+- Casos legítimos vecinos: plurales que devuelven textos; ramas que construyen siempre la misma clase o value objects sin rol (siguen como `DISCRIMINATOR_CHAIN` en señal); una condición booleana; una transición de estado (L-021); el reconocimiento genérico `(value & mask) == expected` con la máscara en un campo (L-040).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-169-switch-que-construye-instrucciones/` y `CodeFactoryTest`, `DeudaDeFabricaDeCodigoTest`.
+- Historial: 2026-12-14, corrida real del Z80; 2026-12-14, tramo 12d: `BLOQUEADA`.
+
+## E-176 — La fábrica de código como tabla
+
+- Estado: BLOQUEADA (D-159)
+- Versión: versión 2, tramo 12d
+- Detectada en: plan de la Fase 12 (12.7), probada al escribir `CODE_FACTORY`.
+- Clase: regla
+- Ejemplo mínimo: `Instruccion[] tabla = {new IncrementoA(), new IncrementoB()}; return tabla[valor];`, `List.of(new IncrementoA(), new IncrementoB()).get(valor)` o un campo `Map.of(0x3C, new IncrementoA(), 0x04, new IncrementoB())` con `tabla.get(valor)`.
+- Regla que la bloquea: el mapa ya lo rechazaba `INTERNAL_LOOKUP_AS_COLLABORATION/MAP_BY_KEY`; el arreglo y la lista (un campo o una local inicializados con implementadores distintos de un rol) indexados por un valor que no es constante, `TYPE_DISPATCH/CODE_FACTORY`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-176-tabla-de-construccion-por-codigo/` y `CodeFactoryTest`.
+- Casos legítimos vecinos: recorrer la lista de patrones (`patterns.stream().filter(p -> p.matches(opcode)).findFirst()`, L-040).
+- Historial: 2026-12-14, tramo 12d.
+
+## E-177 — Una referencia a constructor por caso
+
+- Estado: BLOQUEADA (D-159)
+- Versión: versión 2, tramo 12d
+- Detectada en: plan de la Fase 12 (12.7), probada al escribir `CODE_FACTORY`.
+- Clase: regla
+- Ejemplo mínimo: `Supplier<Instruccion> decodificar() { return switch (valor) { case 0x3C -> IncrementoA::new; case 0x04 -> IncrementoB::new; default -> throw ...; }; }`, o `() -> new IncrementoA()`.
+- Regla que la bloquea: `TYPE_DISPATCH/CODE_FACTORY`: la referencia a constructor y la lambda que construye cuentan como producir.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-177-referencia-a-constructor-por-caso/` y `CodeFactoryTest`.
+- Historial: 2026-12-14, tramo 12d.
 
 ## E-170 — Clones por combinación
 

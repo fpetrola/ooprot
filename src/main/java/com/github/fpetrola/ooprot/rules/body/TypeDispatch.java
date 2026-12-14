@@ -30,7 +30,13 @@ import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
+import com.github.javaparser.ast.body.VariableDeclarator;
+import com.github.javaparser.ast.expr.ArrayAccessExpr;
+import com.github.javaparser.ast.expr.ArrayCreationExpr;
+import com.github.javaparser.ast.expr.ArrayInitializerExpr;
 import com.github.javaparser.ast.expr.Expression;
+import com.github.javaparser.ast.expr.FieldAccessExpr;
+import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.MethodReferenceExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
@@ -107,6 +113,14 @@ public final class TypeDispatch implements ClassRule {
             + " rol con una versión por implementador, de a un método por vez (la deuda de las otras decisiones se tolera"
             + " mientras tanto, D-118); después, removeMethod quita el mensaje que quedó sin emisores.";
 
+    /** La severidad de {@code CODE_FACTORY} (D-159, decisión del usuario: {@code error} aunque el discriminador sea entero). */
+    private static final Severity CODE_FACTORY_SEVERITY = Severity.ERROR;
+    private static final String CODE_FACTORY_REQUIRED = "Que cada caso sea un objeto que sabe reconocer su código: un"
+            + " rol (por ejemplo OpcodePattern) con matches(código) y un mensaje que construye el resultado; un concepto"
+            + " por patrón (defineConcept y addImplementor); y un conjunto (defineConcept con una lista de patrones) que"
+            + " devuelve lo que construye el primer patrón que reconoce el código. Después redefiní este método para que"
+            + " le pida el resultado al conjunto (redefineMessage, intent refactor).";
+
     @Override
     public RuleDescription description() {
         return DESCRIPTION;
@@ -124,6 +138,7 @@ public final class TypeDispatch implements ClassRule {
             violations.addAll(flagBranches(body));
             violations.addAll(implementorEqualities(body));
             violations.addAll(localFunctionMaps(body));
+            violations.addAll(constructionTables(body));
         }
         Set<DispatchShape.Test> labelled = Collections.newSetFromMap(new IdentityHashMap<>());
         violations.addAll(labelComparisons(tests, labelled));
@@ -150,17 +165,35 @@ public final class TypeDispatch implements ClassRule {
         }
         List<Violation> violations = new ArrayList<>();
         byKey.forEach((key, group) -> {
-            Map<Node, Set<String>> decisions = new IdentityHashMap<>();
-            Set<String> constants = new LinkedHashSet<>();
-            for (DispatchShape.Test test : group) {
-                decisions.computeIfAbsent(test.decision(), decision -> new TreeSet<>()).add(test.constant());
-                constants.add(test.constant());
+            if (!isChain(group)) {
+                return;
             }
-            if (new HashSet<>(decisions.values()).size() >= 2 && constants.size() >= 2) {
-                violations.add(chain(type, key, group, constants));
+            List<DispatchShape.Test> rest = new ArrayList<>(group);
+            Map<String, List<DispatchShape.Test>> byMember = new LinkedHashMap<>();
+            group.forEach(test -> byMember.computeIfAbsent(test.body().member(), member -> new ArrayList<>()).add(test));
+            byMember.values().forEach(inMember -> codeFactory(inMember, constantsOf(inMember)).ifPresent(factory -> {
+                violations.add(factory);
+                rest.removeAll(inMember);
+            }));
+            if (rest.size() == group.size() || isChain(rest)) {
+                violations.add(chain(type, key, rest, constantsOf(rest)));
             }
         });
         return violations;
+    }
+
+    private static boolean isChain(List<DispatchShape.Test> group) {
+        Map<Node, Set<String>> decisions = new IdentityHashMap<>();
+        for (DispatchShape.Test test : group) {
+            decisions.computeIfAbsent(test.decision(), decision -> new TreeSet<>()).add(test.constant());
+        }
+        return new HashSet<>(decisions.values()).size() >= 2 && constantsOf(group).size() >= 2;
+    }
+
+    private static Set<String> constantsOf(List<DispatchShape.Test> group) {
+        Set<String> constants = new LinkedHashSet<>();
+        group.forEach(test -> constants.add(test.constant()));
+        return constants;
     }
 
     private static Violation chain(InspectedType type, String key, List<DispatchShape.Test> group, Set<String> constants) {
@@ -195,6 +228,142 @@ public final class TypeDispatch implements ClassRule {
                 .suggesting(typeCode ? "replaceTypeCodeWithState" : "defineRole", type.simpleName(),
                         "Un rol con lo que cambia de un caso a otro y un implementador por caso.");
         return decides ? violation : violation.withSeverity(Severity.HUMAN_REVIEW);
+    }
+
+    // --- CODE_FACTORY ---
+
+    /**
+     * D-159: la cadena (las pruebas de un mismo miembro, para que una fábrica nueva no se esconda en la deuda de otra)
+     * cuyas ramas producen al menos dos implementadores distintos de un mismo rol del dominio (o
+     * subclases distintas de una misma clase del dominio) es una fábrica de código, sea cual sea el discriminador. Gana
+     * sobre {@code DISCRIMINATOR_CHAIN}: una sola violación, que lo nombra en {@code evidence.subsumes}.
+     */
+    private static Optional<Violation> codeFactory(List<DispatchShape.Test> group, Set<String> constants) {
+        Map<String, Set<String>> bySupertype = new LinkedHashMap<>();
+        for (DispatchShape.Test test : group) {
+            CodeProduct.ofBranch(test.decision()).ifPresent(product -> product.domainSupertypes()
+                    .forEach(supertype -> bySupertype.computeIfAbsent(supertype, found -> new LinkedHashSet<>())
+                            .add(product.identity())));
+        }
+        Optional<Map.Entry<String, Set<String>>> role = bySupertype.entrySet().stream()
+                .filter(entry -> entry.getValue().size() >= 2).findFirst();
+        if (role.isEmpty()) {
+            return Optional.empty();
+        }
+        DispatchShape.Test first = group.getFirst();
+        String simpleRole = simple(role.get().getKey());
+        String subject = Discriminator.root(first.subject()).toString();
+        Set<String> members = new LinkedHashSet<>();
+        group.forEach(test -> members.add(test.body().member()));
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put("discriminator", subject);
+        evidence.put("constants", List.copyOf(constants));
+        evidence.put("members", List.copyOf(members));
+        evidence.put("role", simpleRole);
+        evidence.put("products", role.get().getValue().stream().map(TypeDispatch::simple).toList());
+        evidence.put("subsumes", "DISCRIMINATOR_CHAIN");
+        Violation violation = first.body().violationAt(DESCRIPTION, first.node(), "Elige qué " + simpleRole
+                        + " construir comparando '" + subject + "' contra sus casos (" + String.join(", ", constants)
+                        + "): es una fábrica de código. Cada caso es un código que se pregunta, no un objeto que sabe"
+                        + " reconocerlo.")
+                .withSubcode("CODE_FACTORY").withEvidence(evidence)
+                .requiring(CODE_FACTORY_REQUIRED)
+                .requiringWhenPreexisting(CODE_FACTORY_REQUIRED)
+                .notValid("cambiar el switch por una cadena de if, ternarios, máscaras o un mapa de constructores",
+                        "pasar la construcción a un privado o a referencias a constructor (X::new)",
+                        "agregar un caso más a la fábrica")
+                .suggesting("defineRole", simpleRole, "Un rol de patrones con matches(código) y un mensaje que"
+                        + " construye el " + simpleRole + "; un concepto por patrón y un conjunto que los recorre.");
+        return Optional.of(CODE_FACTORY_SEVERITY == Severity.ERROR ? violation
+                : violation.withSeverity(CODE_FACTORY_SEVERITY));
+    }
+
+    /**
+     * E-176 (tramo 12d): la tabla de construcción por código, un arreglo o una lista de implementadores distintos de un
+     * rol indexada por un valor ({@code tabla[codigo]}, {@code tabla.get(codigo)}). Recorrer la lista
+     * ({@code patterns.stream().filter(...)}) no es indexarla. El mapa ya lo rechaza {@code MAP_BY_KEY}.
+     */
+    private static List<Violation> constructionTables(CodeBody body) {
+        List<Violation> violations = new ArrayList<>();
+        for (Node node : body.nodes()) {
+            Expression table;
+            Expression index;
+            if (node instanceof ArrayAccessExpr access) {
+                table = access.getName();
+                index = access.getIndex();
+            } else if (node instanceof MethodCallExpr call && call.getNameAsString().equals("get")
+                    && call.getArguments().size() == 1 && call.getScope().isPresent()) {
+                table = call.getScope().get();
+                index = call.getArgument(0);
+            } else {
+                continue;
+            }
+            if (Discriminator.constant(index, false, Optional.empty()).isPresent()) {
+                continue;
+            }
+            Map<String, Set<String>> bySupertype = new LinkedHashMap<>();
+            tableElements(table, body).forEach(element -> CodeProduct.ofElement(element).ifPresent(product -> product
+                    .domainSupertypes().forEach(supertype -> bySupertype.computeIfAbsent(supertype,
+                            found -> new LinkedHashSet<>()).add(product.identity()))));
+            bySupertype.entrySet().stream().filter(entry -> entry.getValue().size() >= 2).findFirst()
+                    .ifPresent(role -> {
+                        Map<String, Object> evidence = new LinkedHashMap<>();
+                        evidence.put("discriminator", Discriminator.root(index).toString());
+                        evidence.put("table", table.toString());
+                        evidence.put("role", simple(role.getKey()));
+                        evidence.put("products", role.getValue().stream().map(TypeDispatch::simple).toList());
+                        Violation violation = body.violationAt(DESCRIPTION, node, "Elige qué " + simple(role.getKey())
+                                        + " usar indexando la tabla '" + table + "' con '" + index + "': es una fábrica"
+                                        + " de código escrita como tabla.")
+                                .withSubcode("CODE_FACTORY").withEvidence(evidence)
+                                .requiring(CODE_FACTORY_REQUIRED).requiringWhenPreexisting(CODE_FACTORY_REQUIRED)
+                                .notValid("cambiar la tabla por un switch, una cadena de if o un mapa",
+                                        "indexar la tabla desde un privado")
+                                .suggesting("defineRole", simple(role.getKey()), "Un rol de patrones con"
+                                        + " matches(código); un concepto por patrón y un conjunto que los recorre.");
+                        violations.add(CODE_FACTORY_SEVERITY == Severity.ERROR ? violation
+                                : violation.withSeverity(CODE_FACTORY_SEVERITY));
+                    });
+        }
+        return violations;
+    }
+
+    /** Los elementos de la tabla: escrita ahí mismo, o con que se inicializa un campo propio o una local. */
+    private static List<Expression> tableElements(Expression table, CodeBody body) {
+        Expression value = Discriminator.unwrapped(table);
+        String name = value instanceof NameExpr simpleName ? simpleName.getNameAsString()
+                : value instanceof FieldAccessExpr access && access.getScope().isThisExpr() ? access.getNameAsString()
+                        : null;
+        if (name == null) {
+            return elementsOf(value);
+        }
+        Optional<Expression> initializer = table.findAncestor(CallableDeclaration.class)
+                .flatMap(callable -> callable.findFirst(VariableDeclarator.class, local -> local.getNameAsString()
+                        .equals(name)))
+                .or(() -> body.owner().getFieldByName(name).map(field -> field.getVariable(0)))
+                .flatMap(VariableDeclarator::getInitializer);
+        return initializer.map(TypeDispatch::elementsOf).orElse(List.of());
+    }
+
+    /** Los elementos de {@code {...}}, {@code new T[] {...}}, {@code List.of(...)} o {@code Arrays.asList(...)}. */
+    private static List<Expression> elementsOf(Expression written) {
+        Expression init = Discriminator.unwrapped(written);
+        if (init instanceof ArrayCreationExpr creation && creation.getInitializer().isPresent()) {
+            return creation.getInitializer().get().getValues();
+        }
+        if (init instanceof ArrayInitializerExpr array) {
+            return array.getValues();
+        }
+        if (init instanceof MethodCallExpr call && (call.getNameAsString().equals("of")
+                || call.getNameAsString().equals("asList")) && call.getScope().map(Expression::toString)
+                        .filter(scope -> scope.endsWith("List") || scope.endsWith("Arrays")).isPresent()) {
+            return call.getArguments();
+        }
+        return List.of();
+    }
+
+    private static String simple(String qualified) {
+        return qualified.substring(qualified.lastIndexOf('.') + 1);
     }
 
     /** Qué pedir cuando la cadena ya estaba en el dominio: {@code replaceTypeCodeWithState} solo si aplica (D-145). */

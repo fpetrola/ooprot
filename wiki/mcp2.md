@@ -230,7 +230,7 @@ Entrada:
 - type - string - obligatorio - mismas reglas que en defineConcept.
 - constructorArgs - {dueño: expresión} - opcional - argumento para cada punto de llamada; la clave es la clase (o el archivo) que contiene el new.
 - internal - boolean - opcional - estado propio, sin parámetro de constructor.
-- initial - string - opcional - solo con internal sobre un tipo del dominio (Tipo.CONSTANTE o new Tipo(literales)).
+- initial - string - opcional - solo con internal sobre un tipo del dominio (Tipo.CONSTANTE o new Tipo(literales)); en una colección, List.of(...) o Set.of(...) de esos valores (D-161).
 
 Salida: applied con la clase y los archivos de los puntos de llamada. Rechazos típicos: PRIMITIVE_COLLABORATOR, PRECONDITION_FAILED (falta constructorArgs), COMPILE_FAILED.
 

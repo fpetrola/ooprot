@@ -37,6 +37,10 @@ import com.github.javaparser.ast.stmt.WhileStmt;
  * booleano ({@code == true}, {@code != false}); y es rama, además de la condición de un {@code if}, un ternario, un bucle
  * o una guarda, el cortocircuito cuyo otro lado tiene efectos ({@code bandera && lista.add(x)}) y el predicado de un
  * filtro ({@code Optional.filter(Rol::bandera)}).
+ *
+ * <p>Desde el tramo 12d (D-160), una máscara o un corrimiento con operandos constantes ({@code (op & 0xC0) == 0x40},
+ * {@code switch ((op >> 3) & 7)}) es una prueba sobre {@code op}, con la máscara como parte de la constante; con la
+ * máscara en un campo o un parámetro no es prueba de caso ({@link MaskedTest}).
  */
 final class DispatchShape {
 
@@ -100,15 +104,26 @@ final class DispatchShape {
         }
         Discriminator.Constant constant = first.orElseGet(second::get);
         Expression subject = first.isPresent() ? other : one;
-        return Optional.of(new Test(body, node, decisionOf(node), subject, constant.text(), constant.kind()));
+        if (MaskedTest.isGeneric(subject)) {
+            return Optional.empty();
+        }
+        Optional<MaskedTest.Masked> masked = MaskedTest.of(subject);
+        return Optional.of(new Test(body, node, decisionOf(node), masked.map(MaskedTest.Masked::subject).orElse(subject),
+                masked.map(found -> found.mask() + "=").orElse("") + constant.text(), constant.kind()));
     }
 
     private static List<Test> cases(CodeBody body, Expression selector, List<SwitchEntry> entries) {
         List<Test> tests = new ArrayList<>();
+        if (MaskedTest.isGeneric(selector)) {
+            return tests;
+        }
+        Optional<MaskedTest.Masked> masked = MaskedTest.of(selector);
+        Expression subject = masked.map(MaskedTest.Masked::subject).orElse(selector);
+        String mask = masked.map(found -> found.mask() + "=").orElse("");
         for (SwitchEntry entry : entries) {
             for (Expression label : entry.getLabels()) {
                 Discriminator.constant(label, true, Optional.of(selector)).ifPresent(constant -> tests.add(new Test(body,
-                        label, entry, selector, constant.text(), constant.kind())));
+                        label, entry, subject, mask + constant.text(), constant.kind())));
             }
         }
         return tests;

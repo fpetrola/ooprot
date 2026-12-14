@@ -109,13 +109,22 @@ public final class RuleVerdict {
     }
 
     /**
+     * D-161 (tramo 12d): la deuda que no congela la clase. La salida de {@code TYPE_DISPATCH/CODE_FACTORY} necesita
+     * agregarle a la clase que decodifica el mensaje que reconoce un patrón y redefinir el envío que usa la fábrica; una
+     * escritura que deja ese hallazgo igual (el mismo, en el mismo lugar) se acepta con la deuda como advertencia, y
+     * redefinir el método de la fábrica sigue exigiendo quitarla (D-156). {@code validateSession} no la tolera.
+     */
+    public static final Set<String> DEBT_THAT_DOES_NOT_FREEZE = Set.of("TYPE_DISPATCH/CODE_FACTORY");
+
+    /**
      * D-156: con este veredicto como el de la clase antes de redefinir un miembro y {@code after} como el de después,
      * {@code PRECONDITION_FAILED/PREEXISTING_DEBT} si la clase tenía deuda que bloquea y la redefinición no la quita:
      * porque el miembro redefinido no tenía deuda (la de la clase está en otro lado y no se puede quitar desde acá) o
      * porque sigue con alguna. Sin deuda anterior, nada: lo nuevo lo juzgan las reglas como en cualquier escritura.
      */
     public Optional<Rejection> debtNotRemovedFrom(String qualifiedClass, String member, RuleVerdict after) {
-        List<Violation> debt = debtOf(qualifiedClass);
+        List<Violation> debt = debtOf(qualifiedClass).stream().filter(violation -> violation.member().equals(member)
+                || !DEBT_THAT_DOES_NOT_FREEZE.contains(violation.finding())).toList();
         if (debt.isEmpty()) {
             return Optional.empty();
         }

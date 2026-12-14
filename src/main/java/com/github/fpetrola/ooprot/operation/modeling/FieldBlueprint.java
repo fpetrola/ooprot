@@ -41,7 +41,8 @@ final class FieldBlueprint {
             .withRequiredText("name", "Nombre del campo (minúscula inicial).")
             .withRequiredText("type", "Tipo del dominio, java.time.* o colección de ellos.")
             .withOptionalFlag("internal", "Estado propio: no es parámetro del constructor.")
-            .withOptionalText("initial", "Solo con internal sobre un tipo del dominio: Tipo.CONSTANTE o new Tipo(literales).");
+            .withOptionalText("initial", "Solo con internal sobre un tipo del dominio: Tipo.CONSTANTE o new Tipo(literales); en una"
+                    + " colección, List.of(...) o Set.of(...) de esos valores.");
 
     private static final Map<String, String> EMPTY_COLLECTIONS = Map.ofEntries(Map.entry("Map", "HashMap"),
             Map.entry("HashMap", "HashMap"), Map.entry("LinkedHashMap", "LinkedHashMap"), Map.entry("SortedMap", "TreeMap"),
@@ -95,7 +96,8 @@ final class FieldBlueprint {
         }
         String raw = type.typeName().toString().replaceAll("<.*", "");
         Optional<Expression> initializer = initial.map(expression -> isBasicType(raw) && expression.copy().isLiteralExpr()
-                        ? expression.copy() : constantOrLiteralCreation(request, expression))
+                        ? expression.copy() : EMPTY_COLLECTIONS.containsKey(raw)
+                                ? collectionOfInitials(request, expression) : constantOrLiteralCreation(request, expression))
                 .or(() -> Optional.ofNullable(EMPTY_COLLECTIONS.get(raw)).filter(concrete -> !concrete.isEmpty())
                         .map(concrete -> new GeneratedCode("new " + concrete + "<>()").expression()));
         if (initializer.isEmpty()) {
@@ -103,7 +105,7 @@ final class FieldBlueprint {
                     "un valor inicial (Tipo.CONSTANTE o new Tipo(literales)) para el estado interno de tipo " + type.typeName())
                     .exception();
         }
-        return new FieldBlueprint(name, type, true, initializer, initial.isPresent());
+        return new FieldBlueprint(name, type, true, initializer, initial.isPresent() && !EMPTY_COLLECTIONS.containsKey(raw));
     }
 
     /** Primitivos, sus envoltorios y String (lo que PRIMITIVE_COLLABORATOR rechaza en un concepto, P-13). */
@@ -118,6 +120,32 @@ final class FieldBlueprint {
      */
     private static boolean isBasicType(String raw) {
         return BASIC_TYPES.contains(raw);
+    }
+
+    /**
+     * Una colección interna con valores iniciales (D-161, tramo 12d): {@code List.of(...)} o {@code Set.of(...)} cuyos
+     * elementos son cada uno {@code Tipo.CONSTANTE} o {@code new Tipo(literales)}: el conjunto de patrones de un
+     * decodificador ({@code List.of(new HaltPattern(), new NopPattern())}). Sigue {@code final}.
+     */
+    private static Expression collectionOfInitials(OperationRequest request, ParsedExpression initial) {
+        Expression expression = initial.copy();
+        boolean listOf = expression instanceof com.github.javaparser.ast.expr.MethodCallExpr call
+                && call.getNameAsString().equals("of") && call.getScope()
+                        .filter(scope -> java.util.Set.of("List", "Set").contains(scope.toString())).isPresent()
+                && call.getArguments().stream().allMatch(FieldBlueprint::isConstantOrLiteralCreation);
+        if (!listOf) {
+            throw new InvalidArgument(request.pathOf("initial"), initial.toString(),
+                    "List.of(...) o Set.of(...) con Tipo.CONSTANTE o new Tipo(literales)").exception();
+        }
+        return expression;
+    }
+
+    private static boolean isConstantOrLiteralCreation(Expression expression) {
+        boolean constant = expression.isFieldAccessExpr() && expression.asFieldAccessExpr().getScope().isNameExpr();
+        boolean literalCreation = expression instanceof ObjectCreationExpr creation
+                && creation.getAnonymousClassBody().isEmpty() && creation.getScope().isEmpty()
+                && creation.getArguments().stream().allMatch(Expression::isLiteralExpr);
+        return constant || literalCreation;
     }
 
     private static Expression constantOrLiteralCreation(OperationRequest request, ParsedExpression initial) {

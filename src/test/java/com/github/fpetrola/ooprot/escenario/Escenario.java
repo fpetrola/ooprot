@@ -53,9 +53,11 @@ final class Escenario {
             if (!Files.isDirectory(dominio)) {
                 return;
             }
-            try (Stream<Path> fuentes = Files.list(dominio)) {
-                for (Path fuente : fuentes.toList()) {
-                    Files.copy(fuente, paqueteDeDominio.resolve(fuente.getFileName().toString()));
+            try (Stream<Path> fuentes = Files.walk(dominio)) {
+                for (Path fuente : fuentes.filter(Files::isRegularFile).toList()) {
+                    Path destino = paqueteDeDominio.resolve(dominio.relativize(fuente).toString());
+                    Files.createDirectories(destino.getParent());
+                    Files.copy(fuente, destino);
                 }
             }
         } catch (IOException e) {

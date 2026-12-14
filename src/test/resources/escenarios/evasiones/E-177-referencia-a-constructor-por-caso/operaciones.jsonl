@@ -1,0 +1,1 @@
+{"op": "defineMessage", "args": {"class": "Octeto", "selector": "decodificar", "params": [], "returnType": "java.util.function.Supplier<Instruccion>", "visibility": "public", "body": "return switch (valor) {\n    case 0x3C -> IncrementoA::new;\n    case 0x04 -> IncrementoB::new;\n    default -> throw new IllegalStateException();\n};"}}

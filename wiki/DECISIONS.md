@@ -1586,6 +1586,34 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   - `next` sugiere `removeMethod` para cada método del dominio que el cuerpo anterior enviaba, el nuevo no, y quedó sin ningún emisor (resuelto antes y después; no se sugieren métodos de rol, `@Override` ni ante la duda): el mensaje paralelo de E-173.
 - **Responsabilidad (P-36, provisoria (b))**: con `intent: change`, `responsibility` opcional reemplaza el Javadoc de la clase y pasa por las reglas de nombres; con `refactor` es `INVALID_INPUT`.
 
+## D-159 — `TYPE_DISPATCH/CODE_FACTORY` en `error` (tramo 12d, E-169, E-176, E-177)
+
+- **Fecha**: 2026-12-14 (versión 2, Fase 12, tramo 12d)
+- **Decisión** (decisión del usuario 2 del plan; revisa D-118/D-155 solo para este subcaso): las pruebas de un mismo discriminador **dentro de un miembro** que forman una cadena (las de `DISCRIMINATOR_CHAIN`) y cuyas ramas producen al menos dos implementadores distintos de un mismo rol del dominio (o subclases distintas de una misma clase del dominio) son `CODE_FACTORY`, en `error` sea cual sea el discriminador (entero, carácter, texto, enum o máscara). Producir: `return`/`yield`/flecha con `new X(...)`, la asignación de `new X(...)` a la local que el método devuelve, una constante `static` del tipo de un rol del dominio, `X::new` o una lambda que construye (E-177), y un privado sin parámetros de la misma clase cuyo único cuerpo es `return` de una de esas formas (un nivel). Gana sobre `DISCRIMINATOR_CHAIN`: una sola violación con `evidence.subsumes: "DISCRIMINATOR_CHAIN"` (y `role`, `products`); si en el mismo discriminador quedan pruebas de otros miembros que siguen formando una cadena, esas van como `DISCRIMINATOR_CHAIN`.
+- **Por miembro**: con un campo como discriminador, las pruebas de todo el tipo se juntan para `DISCRIMINATOR_CHAIN`; para `CODE_FACTORY` se separan por miembro, para que una fábrica nueva en otro método no quede escondida en el mismo hallazgo que la deuda de la primera (lo encontró `DeudaDeFabricaDeCodigoTest`).
+- **Tabla (E-176)**: un arreglo o una lista (campo o local, inicializados con `{...}`, `new T[] {...}`, `List.of` o `Arrays.asList`) con implementadores distintos de un rol, indexados por un valor que no es constante (`tabla[codigo]`, `tabla.get(codigo)`), también es `CODE_FACTORY`. El mapa ya lo rechaza `MAP_BY_KEY`.
+- **No toca**: ramas que devuelven textos o primitivos (plurales), que construyen siempre la misma clase o value objects sin rol (siguen como `DISCRIMINATOR_CHAIN`, con la severidad de D-138), una condición booleana que no prueba un discriminador, una transición de estado (L-021).
+- **`required`**: el de 12.3 del plan (un rol con `matches(código)`, un concepto por patrón, un conjunto que devuelve lo del primer patrón que reconoce, y `redefineMessage`).
+- **Orden**: se subió a `error` recién con la ruta de salida en verde (L-040, D-161), como pedía el plan.
+- **Implementación**: `rules/body/TypeDispatch` (`codeFactory`, `constructionTables`), `rules/body/CodeProduct`; tests `CodeFactoryTest`, `DeudaDeFabricaDeCodigoTest`.
+
+## D-160 — Máscaras como pruebas sobre el código (tramo 12d)
+
+- **Fecha**: 2026-12-14 (tramo 12d)
+- **Decisión**: el reconocedor de pruebas de `TYPE_DISPATCH` (`DispatchShape`) normaliza antes de contar `(x & m)`, `((x >> s) & m)`, `(x >>> s & m)` y `(x >> s)` (como lado de una igualdad o como selector de un `switch`) a una prueba sobre `x`, con `m` y `s` literales enteros o constantes `static final` enteras; la máscara forma parte de la constante del caso (`&0xC7=0x04`). Con `m` o `s` que no son constantes (un campo o un parámetro: `(value & mask) == expected` en `BitPattern` u `Octet.fitsMask`) no es prueba de caso: es el reconocimiento genérico de la salida. Vale para todo `TYPE_DISPATCH`. Las máscaras con constantes sobre un entero siguen el resto de las reglas: una cadena de máscaras que no produce implementadores es `DISCRIMINATOR_CHAIN` en señal (entero, D-138).
+- **Implementación**: `rules/body/MaskedTest`; `MaskedTestTest`.
+
+## D-161 — La salida del decodificador y la deuda de `CODE_FACTORY` que no congela la clase (tramo 12d, L-040)
+
+- **Fecha**: 2026-12-14 (tramo 12d)
+- **Decisión**: no hace falta una operación nueva. La ruta, escrita como escenario sobre el dominio de la corrida (`L-040`, `SalidaDelDecodificadorTest`), con `CODE_FACTORY` primero en señal y después en `error`: `defineMessage Octet.fitsMask(int, int)`; `defineValueObject BitPattern(mask, expected)` con `matches(Octet)`; `defineRole OpcodePattern` con `matches(Octet)` y `executeOn(Octet, Z80)`; un `defineConcept` por patrón con `bits` interno (`initial: new BitPattern(0xFF, 0x76)`) y `addImplementor`; `defineConcept InstructionSet` con `patterns` interno (`initial: List.of(new HaltPattern(), ...)`) y `execute(Octet, Z80)` que recorre con `stream().filter(...).findFirst()`; `redefineMessage Octet.executeAsOpcodeOn` (`refactor`) a `new InstructionSet().execute(this, cpu)`; `removeMethod Octet.decode`; `validateSession` `ok`.
+- **Lo que la bloqueaba y cómo se resolvió**:
+  1. **La deuda previa congelaba `Octet`** (D-051): con `CODE_FACTORY` en `error`, `fitsMask` se rechazaba por la fábrica de `decode`, y no hay ruta que no toque `Octet` antes de quitarla (los patrones necesitan reconocer el código, y redefinir `decode` para que delegue deja `executeAsOpcodeOn` con un mensaje a un extraño, `LAW_OF_DEMETER`). Ajuste: la deuda de `TYPE_DISPATCH/CODE_FACTORY` **no congela la clase** (`RuleVerdict.DEBT_THAT_DOES_NOT_FREEZE`): una escritura que deja ese hallazgo igual (mismo miembro, mismo lugar) se acepta con la deuda como advertencia, y redefinir el método que tiene la fábrica sigue exigiendo quitarla (D-156, E-178). `validateSession` no la tolera. Es la misma forma que la tolerancia de D-118, para la deuda cuya salida necesita tocar la clase.
+  2. **`initial` no admitía una lista** (`Tipo.CONSTANTE` o `new Tipo(literales)`): ahora una colección interna admite `List.of(...)` o `Set.of(...)` de esos valores, y sigue `final`.
+  3. `instructionFor` que devuelve un colaborador es un getter (`ACCESSOR`, correcto) y `pattern.instructionFor(op).executeOn(cpu)` desde otra clase es `LAW_OF_DEMETER` (correcto): por eso el rol tiene `executeOn(Octet, Z80)` y no `instructionFor`.
+  4. `registers.at(index)`, `field(shift, width)` y `RegisterIndex` no se probaron: el dominio de la corrida no tiene registros. Los patrones son uno por código (siete conceptos casi iguales, que 12e verá como `PARAMETERIZABLE_CLONES`); las familias por bits quedan para 12e/12f.
+- **`refactor` no verificado (D-157)**: la equivalencia de la ruta no la prueba el servidor.
+
 ## D-165 — Alcanzabilidad en `validateSession`, como señal (tramo 12c, E-174)
 
 - **Fecha**: 2026-12-14 (tramo 12c). La numeración sigue la del plan (§12.6): D-159 a D-164 quedan para los tramos 12d a 12f.

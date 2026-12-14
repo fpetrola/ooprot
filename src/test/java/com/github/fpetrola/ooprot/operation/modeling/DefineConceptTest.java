@@ -389,6 +389,31 @@ class DefineConceptTest {
         assertThat(escritor.fuente("Caja")).contains("private Dinero cobrado = Dinero.CERO;", "private final Libro libro;");
     }
 
+    /** D-161 (tramo 12d): una colección interna puede empezar con List.of de constantes o creaciones con literales. */
+    @Test
+    void unaColeccionInternaPuedeEmpezarConUnaListaDeValoresIniciales() {
+        Respuesta respuesta = escritor.ejecutar(new DefineConcept(), Map.of("name", "Caja",
+                "responsibility", "Acumula lo cobrado en el día.",
+                "collaborators", List.of(Map.of("name", "cobros", "type", "List<Dinero>", "internal", true,
+                        "initial", "List.of(Dinero.CERO, Dinero.CERO)")),
+                "messages", List.of(Map.of("selector", "cobrados", "params", List.of(), "returnType", "int",
+                        "body", "return cobros.size();"))));
+
+        assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "applied");
+        assertThat(escritor.fuente("Caja")).contains("private final List<Dinero> cobros = List.of(Dinero.CERO, Dinero.CERO);");
+    }
+
+    @Test
+    void unaListaInicialConElementosArbitrariosNoSeAcepta() {
+        Respuesta respuesta = escritor.ejecutar(new DefineConcept(), Map.of("name", "Caja",
+                "responsibility", "Acumula lo cobrado en el día.",
+                "collaborators", List.of(Map.of("name", "cobros", "type", "List<Dinero>", "internal", true,
+                        "initial", "List.of(Dinero.CERO.sumar(Dinero.CERO))")),
+                "messages", List.of()));
+
+        assertThat(respuesta.campos()).containsEntry("rule", "INVALID_INPUT");
+    }
+
     @Test
     void unaColeccionInternaSigueSiendoFinal() {
         escritor.ejecutar(new DefineConcept(), catalogo());

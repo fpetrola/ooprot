@@ -1,0 +1,2 @@
+{"op": "defineMessage", "args": {"class": "Octeto", "selector": "decodificar", "params": [], "returnType": "Instruccion", "visibility": "public", "body": "Instruccion[] tabla = {new IncrementoA(), new IncrementoB()};\nreturn tabla[valor];"}}
+{"op": "defineMessage", "args": {"class": "Octeto", "selector": "decodificar", "params": [], "returnType": "Instruccion", "visibility": "public", "body": "return java.util.List.of(new IncrementoA(), new IncrementoB()).get(valor);"}}

@@ -149,6 +149,7 @@ final class OperationContext<I> {
         evaluatedBefore.addAll(touched.keySet());
         Map<String, RuleVerdict> previously = before.inspectQualified(evaluatedBefore, rules::evaluate);
         Set<String> toleratedDebt = new LinkedHashSet<>(changes.toleratedDebt());
+        toleratedDebt.addAll(RuleVerdict.DEBT_THAT_DOES_NOT_FREEZE);
         changes.debtConfinement().ifPresent(confined -> {
             RuleVerdict debt = previously.getOrDefault(confined.qualifiedClass(), RuleVerdict.clean());
             debt.debtNotRemovedFrom(confined.qualifiedClass(), confined.member(),

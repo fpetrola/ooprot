@@ -73,12 +73,35 @@ class ReachabilityTest {
         }
     }
 
+    /** Desde el tramo 12d, el Z80 de la corrida no cierra solo por la fábrica de {@code Octet.decode} (D-159). */
+    @Test
+    void validateSessionNoCierraElZ80SoloPorLaFabricaDeCodigo() throws IOException {
+        try (Workspace workspace = z80()) {
+            Files.writeString(workspace.protocolFile("audit.jsonl"), "{ilegible\n");
+        }
+        try (Workspace workspace = Workspace.at(raiz)) {
+            Respuesta respuesta = Respuesta.de(new ValidateSession(Profile.DOMAIN.rulesWith(RuleSettings.defaults()))
+                    .execute(workspace, new OperationRequest(Map.of())));
+
+            assertThat(respuesta.lista("violations").stream().filter(violacion -> "error".equals(violacion.get("severity")))
+                    .map(violacion -> violacion.get("rule") + "/" + violacion.get("subcode")))
+                    .containsOnly("TYPE_DISPATCH/CODE_FACTORY");
+        }
+    }
+
+    /** Sin la fábrica (un {@code decode} que no elige), la sesión cierra y la alcanzabilidad viaja como señal. */
     @Test
     void validateSessionLasDaComoSenalYCierra() throws IOException {
         try (Workspace workspace = z80()) {
             Files.writeString(workspace.protocolFile("audit.jsonl"), "{ilegible\n");
         }
+        Path octet = raiz.resolve(Dominios.DIRECTORIO_DEL_DOMINIO).resolve("z80/Octet.java");
+        String fuente = Files.readString(octet);
+        int desde = fuente.indexOf("return switch(value)");
+        Files.writeString(octet, fuente.substring(0, desde) + "return new Nop();"
+                + fuente.substring(fuente.indexOf("};", desde) + 2));
         try (Workspace workspace = Workspace.at(raiz)) {
+            Files.writeString(workspace.protocolFile("audit.jsonl"), "{ilegible\n");
             Respuesta respuesta = Respuesta.de(new ValidateSession(Profile.DOMAIN.rulesWith(RuleSettings.defaults()))
                     .execute(workspace, new OperationRequest(Map.of())));
 
