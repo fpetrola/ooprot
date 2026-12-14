@@ -21,6 +21,7 @@ import com.github.fpetrola.ooprot.rules.structure.TypeCode;
 import com.github.fpetrola.ooprot.rules.structure.TypeFlag;
 import com.github.fpetrola.ooprot.rules.structure.TypeLabel;
 import com.github.fpetrola.ooprot.rules.structure.PrimitiveCollaborator;
+import com.github.fpetrola.ooprot.rules.structure.PrimitiveRecognition;
 
 /**
  * Un perfil de reglas: qué reglas rigen en un área del proyecto, con los léxicos y umbrales de la
@@ -39,7 +40,7 @@ public enum Profile {
                     new InternalLookupAsCollaboration(), new FeatureEnvy(settings), new DataClass(settings), new GodClass(settings), new AntiFragmentation(settings),
                     new TypeFlag(), new DisguisedAccessor()),
                     List.of(new LawOfDemeter(settings), bodySubset),
-                    List.of(new UniqueSimpleNames(), new TypeLabel(), new DisguisedIdentity(settings)));
+                    List.of(new UniqueSimpleNames(), new TypeLabel(), new DisguisedIdentity(settings), new PrimitiveRecognition()));
         }
     };
 

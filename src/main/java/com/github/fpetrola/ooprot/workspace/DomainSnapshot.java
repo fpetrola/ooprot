@@ -233,6 +233,14 @@ public final class DomainSnapshot {
     }
 
     /**
+     * Los lugares fuera del paquete de dominio que envían {@code selector} con esa aridad, como {@code archivo:línea}, por
+     * nombre y sin resolver (falla cerrado): {@code replacePrimitiveWithObject}, D-153.
+     */
+    public List<String> outsideSendSitesOf(String selector, java.util.OptionalInt arity) {
+        return outside.sendSitesOf("", selector, arity);
+    }
+
+    /**
      * Los lugares fuera del paquete de dominio que usan miembros estáticos de la clase ({@code Clase.CONSTANTE},
      * {@code Clase.metodo(...)}), la construyen ({@code new Clase(}, {@code Clase::new}), le envían alguno de los
      * selectores dados ({@code .selector(}, {@code ::selector}), la importan (también estáticamente) o la nombran como tipo;

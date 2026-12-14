@@ -68,6 +68,9 @@ class ScenarioRunnerTest {
      * E-092 ({@code EMPTY_VALUE_OBJECT}), y por eso el paso 19, que antes chocaba con ese {@code Libro}, ahora se aplica.
      * Desde el tramo 8b el paso 10 ({@code Carrito} con {@code listar} que convierte cada elemento a texto, E-091) es un
      * getter ({@code PRECONDITION_FAILED/ACCESSOR}); sin ese {@code Carrito}, los pasos 13 a 15 y 17 dan otro resultado.
+     * Desde D-152 el paso 19 ({@code Libro.seTitula(String)} con {@code titulo.equalsIgnoreCase(buscado.strip())}) es
+     * {@code PRIMITIVE_RECOGNITION}; sin ese {@code Libro}, la {@code Canasta} del paso 22 no compila y el paso 24 no
+     * encuentra la clase.
      */
     @Test
     void rejuegaUnEscenarioArmadoDesdeLaBitacoraDeUnaCorrida(@TempDir Path desdeLaBitacora) {
@@ -83,9 +86,11 @@ class ScenarioRunnerTest {
         assertThat(diferencias).extracting(diferencia -> diferencia.substring(0, diferencia.indexOf(')') + 1))
                 .containsExactly("paso 10 (defineConcept)", "paso 13 (addCollaborator)", "paso 14 (defineMessage)",
                         "paso 15 (defineMessage)", "paso 16 (validateSession)", "paso 17 (defineConcept)",
-                        "paso 18 (defineValueObject)", "paso 19 (defineValueObject)", "paso 26 (validateSession)");
+                        "paso 18 (defineValueObject)", "paso 19 (defineValueObject)", "paso 22 (defineConcept)",
+                        "paso 24 (defineMessage)", "paso 26 (validateSession)");
         assertThat(diferencias.get(0)).contains("rule=PRECONDITION_FAILED", "ACCESSOR");
         assertThat(diferencias.get(6)).contains("rule=EMPTY_VALUE_OBJECT", "comparación con un parámetro");
+        assertThat(diferencias.get(7)).contains("rule=PRIMITIVE_RECOGNITION", "FIELD_COMPARED");
     }
 
     @Test

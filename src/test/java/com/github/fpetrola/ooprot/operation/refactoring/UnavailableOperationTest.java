@@ -61,11 +61,7 @@ class UnavailableOperationTest {
                         Map.of("sourceClass", "Carrito", "newName", "Renglones", "fields", List.of("cantidades"),
                                 "methods", List.of("agregar"),
                                 "responsibility", "Conoce cuántas unidades de cada libro hay en el carrito."),
-                        List.of("sourceClass", "newName", "fields", "methods", "responsibility")),
-                Arguments.of(new ReplacePrimitiveWithObject(), "replacePrimitiveWithObject",
-                        Map.of("class", "Cantidad", "field", "unidades", "valueObjectName", "Unidades",
-                                "operatorMapping", Map.of("+", "sumar")),
-                        List.of("class", "field", "valueObjectName")));
+                        List.of("sourceClass", "newName", "fields", "methods", "responsibility")));
     }
 
     @ParameterizedTest(name = "{1}")
@@ -130,12 +126,9 @@ class UnavailableOperationTest {
                 "sourceClass", "com.empresa.Cajero", "method", "total", "targetClass", "Carrito"))));
         Respuesta selectorInvalido = Respuesta.de(new MoveMethod().execute(workspace, new OperationRequest(Map.of(
                 "sourceClass", "Cajero", "method", "total(); }", "targetClass", "Carrito"))));
-        Respuesta campoInvalido = Respuesta.de(new ReplacePrimitiveWithObject().execute(workspace, new OperationRequest(Map.of(
-                "class", "Cantidad", "field", "unidades actuales", "valueObjectName", "Unidades"))));
 
         assertThat(calificado.campos()).containsEntry("rule", "INVALID_INPUT");
         assertThat(selectorInvalido.campos()).containsEntry("rule", "INVALID_INPUT");
-        assertThat(campoInvalido.campos()).containsEntry("rule", "INVALID_INPUT");
     }
 
     @Test

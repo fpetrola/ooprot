@@ -490,7 +490,36 @@ El último elemento de `next` (`{"assumption": "NON_NULL_DISCRIMINATOR", "discri
 
 Queda `Cajero.cobrar` en `return medio.cobrar(carrito, envio);`; `MedioDePago` declara `Dinero cobrar(Carrito carrito, Dinero envio)` (el campo `final` que el cuerpo leía pasa como parámetro) y `Tarjeta.cobrar` devuelve `this.conRecargo(carrito.total())`, lo que hacía la rama de `medio instanceof Tarjeta tarjeta`.
 
-Las tres operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate, y la evidencia del rechazo lo repite (operation, alternative). Validan la entrada antes de rechazar: un argumento que falta, que sobra o un nombre que no parsea es INVALID_INPUT.
+#### replacePrimitiveWithObject
+
+Reemplaza el campo de texto de una clase (concepto o value object) por un value object existente (cuyo único campo es el texto) o nuevo, en todo el dominio y en una sola escritura (D-153). Es la salida de la deuda de PRIMITIVE_RECOGNITION (D-152).
+
+Entrada: class - string - obligatorio; field - string (campo privado de texto) - obligatorio; valueObjectName - string - obligatorio; operatorMapping - {operador: selector} - opcional (claves equals, equalsIgnoreCase, compareTo, compareToIgnoreCase, contentEquals, ==, !=; cada comparación del campo necesita la suya).
+
+Salida: applied con las clases tocadas en files y next (validateSession y los supuestos WRAPPED_VALUES, GUARD_MOVED y COMPARISON_DELEGATED); o rejected con PRECONDITION_FAILED y todos los impedimentos juntos (UNMAPPED_COMPARISON, MAPPING_MISMATCH, UNTRANSLATABLE_USE, MESSAGE_EXISTS, EXTERNAL_USE, entre otros; OPERACIONES.md los detalla). Reescribe el constructor y cada construcción del dominio, traslada cada comparación del campo al mensaje del value object, cambia los parámetros de texto comparados y propaga el tipo a los emisores que solo pasan el texto; donde el texto se usa para otra cosa, lo envuelve.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Parada", "field": "ciudad", "valueObjectName": "Ciudad", "operatorMapping": {"equalsIgnoreCase": "esLaMisma"} }
+```
+
+Respuesta:
+
+```json
+{ "op": "replacePrimitiveWithObject", "status": "applied",
+    "files": ["src/main/java/com/empresa/proyecto/domain/Ciudad.java",
+      "src/main/java/com/empresa/proyecto/domain/Empresa.java",
+      "src/main/java/com/empresa/proyecto/domain/Parada.java",
+      "src/main/java/com/empresa/proyecto/domain/Recorrido.java"],
+    "next": [{"operation": "validateSession", "reason": "..."}, ...], ... }
+```
+
+Queda `Parada(Ciudad ciudad, int kilometro)` con `estaEn(Ciudad nombre) { return ciudad.esLaMisma(nombre); }` (la guarda del texto sale: `Ciudad` ya la tiene), `Ciudad.ubicarEn` construye `new Parada(this, kilometro)`, `Recorrido.conecta(Ciudad, Ciudad)` y `Empresa.buscar(Ciudad, Ciudad)`; `Recorrido.kilometrosEntre(String, String)` sigue con texto porque lo muestra en su excepción, y envuelve: `conecta(new Ciudad(origen), new Ciudad(destino))`.
+
+Las dos operaciones siguientes están declaradas pero hoy responden NOT_AVAILABLE_IN_PHASE. No existe una vía alternativa de escritura; [OPERACIONES.md](OPERACIONES.md) indica cómo lograr cada efecto con las operaciones disponibles o con escalate, y la evidencia del rechazo lo repite (operation, alternative). Validan la entrada antes de rechazar: un argumento que falta, que sobra o un nombre que no parsea es INVALID_INPUT.
 
 #### moveMethod
 
@@ -537,28 +566,6 @@ Respuesta:
 
 ```json
 { "op": "extractClass", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
-```
-
-#### replacePrimitiveWithObject
-
-Reemplaza un campo primitivo por un value object.
-
-Entrada: class - string - obligatorio; field - string - obligatorio; valueObjectName - string - obligatorio; operatorMapping - {operador: selector} - opcional (p. ej. {"+": "sumar"}).
-
-Salida: hoy responde NOT_AVAILABLE_IN_PHASE.
-
-Ejemplo:
-
-Solicitud:
-
-```json
-{ "class": "Cantidad", "field": "unidades", "valueObjectName": "Unidades", "operatorMapping": {"+": "sumar"} }
-```
-
-Respuesta:
-
-```json
-{ "op": "replacePrimitiveWithObject", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE", ... }
 ```
 
 ### Control

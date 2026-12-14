@@ -23,4 +23,10 @@ class EscenariosDeSalidaTest {
     Stream<DynamicTest> lasFormasNuevasDeAccessorTienenSalida() {
         return EscenariosDelLaboratorio.runner().testsDelGrupo("/escenarios/reglas/ACCESSOR");
     }
+
+    /** D-152 y D-153: la deuda de {@code PRIMITIVE_RECOGNITION} se salda con {@code replacePrimitiveWithObject}. */
+    @TestFactory
+    Stream<DynamicTest> laDeudaDeReconocimientoPorTextoTieneSalida() {
+        return EscenariosDelLaboratorio.runner().testsDelGrupo("/escenarios/reglas/PRIMITIVE_RECOGNITION");
+    }
 }

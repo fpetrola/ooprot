@@ -23,7 +23,7 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 | [moveMethod](#movemethod) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [extractClass](#extractclass) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [replaceConditionalWithPolymorphism](#replaceconditionalwithpolymorphism) | refactoring | Fase 9b (hacia un rol existente) |
-| [replacePrimitiveWithObject](#replaceprimitivewithobject) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
+| [replacePrimitiveWithObject](#replaceprimitivewithobject) | refactoring | D-153 (campo de texto) |
 | [replaceTypeCodeWithState](#replacetypecodewithstate) | refactoring | Fase 9b |
 | [validateSession](#validatesession) | control | Fase 5 |
 | [escalate](#escalate) | control | Fase 5 |
@@ -392,9 +392,21 @@ Disponible desde la Fase 9b, hacia un rol existente (D-117). Crear un rol nuevo 
 - **Supuesto de no-nulo** (D-120, decisión del usuario): el discriminador nunca es null. Un cuerpo que lo pregunta (`== null`, `!= null`, `Objects.isNull`/`nonNull`/`requireNonNull`, `Optional.ofNullable`) se rechaza con `UNFOLDABLE_TEST`; si no lo pregunta, el `applied` lo declara en `next` con `{"assumption": "NON_NULL_DISCRIMINATOR", "discriminator", "reason"}`. Una variable de patrón que se llama como un campo del dueño es `UNFOLDABLE_TEST`; un nombre heredado, de una interfaz o importado es `OWNER_STATE_IN_BRANCH`; con un campo discriminador reasignable, tampoco se lo puede leer después de un envío al propio discriminador.
 - El resultado completo pasa por todas las reglas y por javac. La equivalencia la fijan los casos `rcp_*` y `rv_*` de `src/test/resources/diferenciales/`.
 
+### replacePrimitiveWithObject
+
+Reemplaza el campo de texto de una clase (concepto o value object) por un value object, en todo el dominio y en una sola escritura. Es la salida de la deuda de `PRIMITIVE_RECOGNITION` (D-152): `Parada(String ciudad, int)` con `estaEn(String)` pasa a `Parada(Ciudad, int)` con `estaEn(Ciudad)`.
+
+Disponible desde D-153, para campos `String` (un número es `FIELD_NOT_TEXT`; E-168).
+
+- **Entrada**: `class` — string — obligatorio; `field` — string — obligatorio (campo privado de instancia de texto); `valueObjectName` — string — obligatorio: un value object existente cuyo único campo es el texto y que se construye con él, o un nombre nuevo (se crea con el campo `texto`, las guardas del constructor que le pasan, `equals`/`hashCode` y las comparaciones mudadas tal cual); `operatorMapping` — `{operador: selector}` — opcional, con claves `equals`, `equalsIgnoreCase`, `compareTo`, `compareToIgnoreCase`, `contentEquals`, `==`, `!=` (otra clave es `INVALID_INPUT/INVALID_OPERATOR`). Cada comparación del campo necesita su operador en el mapeo.
+- **Qué reescribe**: el tipo del campo; el parámetro del constructor que lo asigna (las guardas que solo miran ese parámetro salen si el value object ya valida lo mismo en su constructor, o pasan al value object nuevo); cada construcción del dominio (`new Parada("Rosario", 300)` pasa a `new Parada(new Ciudad("Rosario"), 300)`; dentro del propio value object, su campo pasa a `this`; el campo ya reemplazado pasa tal cual); cada comparación del campo, tal cual o normalizada, contra un parámetro de texto o el mismo campo de otra instancia (`ciudad.equalsIgnoreCase(nombre)` pasa a `ciudad.esLaMisma(nombre)`); el parámetro comparado pasa al value object (`estaEn(Ciudad)`); y la propagación: el parámetro de texto de un emisor del dominio que solo se pasa a parámetros que cambian también cambia (`indiceDe`, `conecta`, `serviciosEntre`, `Empresa.buscar`), y donde el texto se usa para otra cosa (lo muestra, lo concatena) se queda como texto y el envío lo envuelve (`conecta(new Ciudad(origen), new Ciudad(destino))`). `equals` y `hashCode` del dueño quedan igual (el value object necesita igualdad por valor: `MISSING_EQUALITY`).
+- **Salida**: `applied` con las clases modificadas (y la creada) y `next`: `validateSession` y los supuestos: `WRAPPED_VALUES` (los textos envueltos cumplen el invariante del value object; si no, el envío lanza al construirlo), `GUARD_MOVED` (la validación del texto pasa al constructor del value object, con su mensaje) y `COMPARISON_DELEGATED` (con un value object existente, cada comparación pasa a su regla, que puede reconocer más: tildes, espacios).
+- **Rechazos** (`PRECONDITION_FAILED`, todos juntos): de forma, `CLASS_NOT_FOUND`, `NOT_A_CLASS`, `FIELD_NOT_FOUND`, `FIELD_NOT_TEXT`, `NOT_A_WRAPPER` (el value object existente no envuelve un solo texto); de contenido, `UNMAPPED_COMPARISON` (una comparación sin operador en el mapeo), `MAPPING_MISMATCH` (el value object no tiene `selector(VO)` que devuelva `boolean`, o `int` para `compareTo`; o un selector nuevo para dos comparaciones distintas), `UNTRANSLATABLE_USE` (`{member, expression}`: un uso del campo que no es comparación, construcción ni igualdad; el parámetro comparado usado para otra cosa; una guarda que el value object no garantiza; un constructor que llama a otro; el campo no privado; una referencia a método a un mensaje que cambia; con un value object nuevo, una comparación que usa un método propio del dueño), `ROLE_MESSAGE` (el mensaje comparador cumple un rol o redefine un supertipo), `MESSAGE_EXISTS` (ya hay un mensaje con el value object en lugar del texto), `UNSUPPORTED_CONSTRUCTION` (`Clase::new`, subclases); `EXTERNAL_USE` (`{site}`: `archivo:línea` de cada construcción de la clase y de cada envío no privado que cambia de parámetro fuera del dominio, por nombre y aridad, sin resolver; el `required` pide `escalate` con la lista, D-154); `UNRESOLVED_TYPE` si un envío no se puede resolver.
+- El resultado completo pasa por todas las reglas y por javac. La equivalencia la fijan los casos `rpo_*` de `src/test/resources/diferenciales/`.
+
 ### Refactorings no disponibles
 
-Las tres operaciones siguientes están declaradas pero responden `rejected` con `NOT_AVAILABLE_IN_PHASE`. No existe una vía alternativa de escritura. Publican su esquema real y validan la entrada antes (la forma y cada nombre: `INVALID_INPUT` si falta un argumento obligatorio, sobra uno o un nombre no parsea); la evidencia trae cómo lograr el efecto con las operaciones disponibles (la tabla de abajo). No escriben código; el intento queda en la bitácora (D-081).
+Las dos operaciones siguientes están declaradas pero responden `rejected` con `NOT_AVAILABLE_IN_PHASE`. No existe una vía alternativa de escritura. Publican su esquema real y validan la entrada antes (la forma y cada nombre: `INVALID_INPUT` si falta un argumento obligatorio, sobra uno o un nombre no parsea); la evidencia trae cómo lograr el efecto con las operaciones disponibles (la tabla de abajo). No escriben código; el intento queda en la bitácora (D-081).
 
 ```json
 { "op": "moveMethod", "status": "rejected", "rule": "NOT_AVAILABLE_IN_PHASE",
@@ -411,17 +423,12 @@ Mueve un método a la clase dueña de los datos que usa. Entrada: `sourceClass`,
 
 Separa campos y métodos de una clase en una clase nueva. Entrada: `sourceClass`, `newName`, `fields[]`, `methods[]`, `responsibility` — todos obligatorios.
 
-#### replacePrimitiveWithObject
-
-Reemplaza un campo primitivo por un value object. Entrada: `class`, `field`, `valueObjectName` — obligatorios; `operatorMapping` (`{operador: selector}`) — opcional.
-
 #### Cómo lograr el efecto con las operaciones disponibles
 
 | Operación no disponible | Cómo lograr el efecto hoy |
 |---|---|
 | `moveMethod` | `defineMessage` en la clase destino con el cuerpo adaptado a sus propios datos; cuando el original ya no tiene emisores, `removeMethod` lo quita. Redirigir a sus emisores requiere `escalate`. |
 | `extractClass` | `defineConcept` (o `defineValueObject`) con la parte extraída; `addCollaborator` en la clase original hacia la nueva; el comportamiento nuevo, con `defineMessage`. Los métodos de la clase original que ya nadie envía se quitan con `removeMethod`; quitar campos requiere `escalate`. |
-| `replacePrimitiveWithObject` | `defineValueObject` con el primitivo como campo y operaciones reales; `addCollaborator` con el nuevo tipo. Quitar el campo primitivo original requiere `escalate`. |
 
 ---
 

@@ -1,0 +1,1 @@
+{"op": "replacePrimitiveWithObject", "args": {"class": "Parada", "field": "ciudad", "valueObjectName": "Ciudad", "operatorMapping": {"equalsIgnoreCase": "esLaMisma"}}}

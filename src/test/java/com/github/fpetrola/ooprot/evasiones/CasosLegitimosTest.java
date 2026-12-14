@@ -23,4 +23,15 @@ class CasosLegitimosTest {
         return EscenariosDelLaboratorio.runner().testsDelGrupoSinLaSenal(CatalogoDeEvasiones.LEGITIMOS,
                 "DISGUISED_ACCESSOR");
     }
+
+    /**
+     * D-152: {@code PRIMITIVE_RECOGNITION} no aparece sobre ningún caso legítimo, ni como señal: ni el {@code Isbn} con
+     * dígito verificador, ni el {@code Email}, ni el texto de una dirección que solo se muestra (L-024), ni las fábricas
+     * que leen texto de borde (L-030), ni la {@code Ciudad} que encierra la regla de reconocimiento (L-036).
+     */
+    @TestFactory
+    Stream<DynamicTest> losCasosLegitimosNoDanElReconocimientoPorTexto() {
+        return EscenariosDelLaboratorio.runner().testsDelGrupoSinLaSenal(CatalogoDeEvasiones.LEGITIMOS,
+                "PRIMITIVE_RECOGNITION");
+    }
 }

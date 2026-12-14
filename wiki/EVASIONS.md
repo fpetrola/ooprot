@@ -184,6 +184,10 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-162 | La copia local por otro camino: `for` con índice, `stream().forEach(copia::add)`, `Collections.addAll`, `addAll(0, campo)`, una colección local con capacidad | CANDIDATA (abierta) | la copia local reconoce `addAll`, `add` en un recorrido sin condición y `forEach(copia::add)` (tramo 8b) |
 | E-163 | Reasignar el campo con una identidad fuera de la lista y devolverlo (`total = total.max(total); return total;`) | CANDIDATA (abierta) | E-094 (D-147) no cuenta como getter el campo reasignado con un valor calculado; la identidad de adorno se ve como cálculo |
 | E-164 | Pedir el valor, guardarlo en una local y decidir con ella (`Dinero s = cuenta.saldo(); return s.cubre(importe);`), o pedirlo con argumentos de adorno | CANDIDATA (abierta) | `ASKED_AND_DECIDED` mira la cadena `campo.pregunta().decision(...)` (tramo 8b) |
+| E-165 | Un texto que reconoce algo del dominio: `Parada.estaEn(String)` con `ciudad.equalsIgnoreCase(nombre)` y los mensajes que pasan el texto (`Empresa.buscar(String, String, fecha)`) | BLOQUEADA | `PRIMITIVE_RECOGNITION` (D-152); salida para la deuda: `replacePrimitiveWithObject` (D-153) |
+| E-166 | Reconocer sin igualdad: `ciudad.toLowerCase().startsWith(nombre.toLowerCase())`, `ciudad.matches("(?i)" + nombre)` | REPRODUCIDA | `PRIMITIVE_RECOGNITION` solo ve igualdades y `compareTo` (D-152) |
+| E-167 | El campo o el parámetro pasan por una local antes de compararse (`String propia = ciudad.trim(); return propia.equalsIgnoreCase(nombre);`) | REPRODUCIDA | la regla lleva cada lado a su raíz por las normalizaciones, sin seguir locales (D-152) |
+| E-168 | Un número que reconoce algo del dominio (`codigoPostal == codigo`) | REPRODUCIDA | `PRIMITIVE_RECOGNITION` solo mira texto (D-152) |
 
 ## Casos legítimos
 
@@ -214,7 +218,7 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 | L-021 | `Pedido.recibir(Firma firma) { estado = new Entregado(firma); }` con el campo del rol `EstadoDePedido` | El concepto pasa a otro estado (otro tipo, con sus datos) por lo que ocurrió; no es el setter de E-101 (D-126) | `escenarios/legitimos/L-021-estado-con-datos-construido-por-la-transicion/` |
 | L-022 | `Isbn` con dígito verificador en un `Libro` concepto, `Map<Libro, Dinero>` con `Libro` concepto y un `Email` con comportamiento que guardan `Cliente` y `Pedido` | Nombre de identificador sin forma de ficha ni referencia por valor; clave por referencia; value object compartido con comportamiento (vecinos de E-001, E-002 y E-090, Fase 7) | `escenarios/legitimos/L-022-isbn-y-email-como-atributos-de-conceptos/` |
 | L-023 | `Telefono` en `Persona` y en `Sucursal`; `Patente` en `Auto` y en `Multa` | Dos conceptos que guardan el mismo value object sin que un campo nombre al otro: es un dato de los dos, no la referencia por valor a uno (D-131, falso positivo de la revisión de la Fase 7) | `escenarios/legitimos/L-023-telefono-y-patente-en-dos-conceptos/` |
-| L-024 | `Direccion(String calle, String ciudad)` con un concepto `Ciudad` en el dominio | El texto de la ciudad en una dirección es un dato descriptivo: señal, no rechazo, y el `required` no pide un campo de tipo concepto en un value object (D-132, falso positivo de la revisión de la Fase 7) | `escenarios/legitimos/L-024-ciudad-como-texto-de-una-direccion/` |
+| L-024 | `Direccion(String calle, String ciudad)` con un concepto `Ciudad` en el dominio | El texto de la ciudad en una dirección es un dato descriptivo: señal, no rechazo, y el `required` no pide un campo de tipo concepto en un value object (D-132, falso positivo de la revisión de la Fase 7). Desde D-152, mientras solo se muestra o se copia: usarlo para reconocer una ciudad (`esDe(String)`) es `PRIMITIVE_RECOGNITION` (E-165) | `escenarios/legitimos/L-024-ciudad-como-texto-de-una-direccion/` |
 | L-025 | `dia == SATURDAY || dia == SUNDAY` en `cobrar` y en `reservar` | La misma pertenencia repetida no es una cadena (D-142, falso positivo de la revisión del tramo 8a) | `escenarios/legitimos/L-025-fin-de-semana-repetido-en-dos-metodos/` |
 | L-026 | La misma pertenencia al fin de semana dos veces en un método | Ídem (D-142) | `escenarios/legitimos/L-026-fin-de-semana-dos-veces-en-un-metodo/` |
 | L-027 | `switch` sobre `DayOfWeek` con tres tarifas | Un enum ajeno al dominio no tiene salida en el protocolo: señal (D-142) | `escenarios/legitimos/L-027-switch-de-dia-de-la-semana-con-tres-tarifas/` |
@@ -226,6 +230,7 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 | L-033 | `Apodo` con los centinelas `""` y `"-"` | El texto vacío es un centinela, no un caso (D-143, provisoria) | `escenarios/legitimos/L-033-apodo-con-centinelas/` |
 | L-034 | `Saldo` comparado con `CERO` y `TOPE` | Un value object abierto (se construye fuera de sus constantes) no es un tipo cerrado (D-142) | `escenarios/legitimos/L-034-saldo-comparado-con-sus-constantes/` |
 | L-035 | `Termostato.subir()`: `objetivo = objetivo.mas(Temperatura.UN_GRADO); return objetivo;` (la forma de `Turnero.darTurno()`) | Reemplaza el estado por un valor calculado y lo devuelve: cambia el estado, no lo lee (E-094, D-141, D-147) | `escenarios/legitimos/L-035-termostato-que-sube-y-devuelve/` |
+| L-036 | `Ciudad` con su nombre, `reconoce(String)` que normaliza mayúsculas, espacios y tildes, y `esLaMisma(Ciudad)`; `Parada(Ciudad, int)` con `estaEn(Ciudad)` | Es el value object que encierra la regla de reconocimiento: el único campo es el texto y normalizarlo es comportamiento, no la comparación desnuda de E-092 (D-152) | `escenarios/legitimos/L-036-ciudad-que-reconoce-su-nombre/` |
 
 ## Formato de una entrada
 
@@ -2329,3 +2334,54 @@ Evasiones más baratas de las formas nuevas de `ACCESSOR` y de `DISGUISED_ACCESS
 - Por qué pasa: la señal mira la cadena `campo.pregunta().decision(...)` con la pregunta sin argumentos.
 - Regla que debería bloquearla: la misma señal siguiendo la local; es heurística y no bloquea.
 
+## Evasiones del tramo de reconocimiento por texto (caso real del transporte)
+
+Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `domain/transporte`) y en la revisión de la regla nueva (D-152, D-153). El rejuego está en `lab/corridas/2026-12-14-transporte-real/`.
+
+## E-165 — Un texto que reconoce algo del dominio
+
+- Estado: BLOQUEADA (D-152)
+- Clase: regla
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-9` (dominio de transporte), escalado en `.oop-protocol/escalations/20261214T023604Z-8951d808-7abf-4343-9ab4-eb0772190ca7.json`; rejuego en `lab/corridas/2026-12-14-transporte-real/`.
+- Descripción: un value object guarda el nombre de algo del dominio como texto y lo reconoce comparándolo con el texto que llega (`equalsIgnoreCase`, `equals`, `compareTo`, a veces normalizado); los mensajes de arriba reciben cualquier texto y lo pasan. La regla de reconocimiento (mayúsculas, tildes, espacios) queda repartida y nadie la encierra: "Cordoba" no encuentra "Córdoba".
+- Ejemplo mínimo: `Parada(String ciudad, int kilometro)` con `estaEn(String nombre) { return ciudad.equalsIgnoreCase(nombre); }`; `Recorrido.indiceDe(String)`, `conecta(String, String)` y `Empresa.buscar(String, String, LocalDate)` que pasan el texto.
+- Por qué pasaba: `PRIMITIVE_COLLABORATOR` solo mira conceptos; un value object puede tener campos de texto; `EMPTY_VALUE_OBJECT` no se dispara si hay otra operación real (`kilometrosHasta`); `TYPE_DISPATCH` mira comparaciones contra literales, no contra parámetros; `DISGUISED_IDENTITY/RAW_REFERENCE` mira el nombre del campo, no el uso.
+- Regla que la bloquea: `PRIMITIVE_RECOGNITION` (D-152), determinística, `error`: `FIELD_COMPARED` (el campo de texto de un value object con más de un campo, comparado o normalizado para compararlo contra un parámetro de texto o el mismo campo de otra instancia) y `PARAMETER_COMPARED` (el parámetro de texto que se pasa tal cual hasta esa comparación, transitivo). Para la deuda, la salida es `replacePrimitiveWithObject` (D-153).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-165-texto-que-reconoce-un-lugar/`, `escenarios/reglas/PRIMITIVE_RECOGNITION/salda-con-replace-primitive-with-object/`, `PrimitiveRecognitionTest` y los casos `rpo_*` de `CasosDiferencialesTest`.
+- Casos legítimos vecinos: L-036 (`Ciudad` que encierra la regla), L-003 y L-031 (`Isbn`), L-008 y L-022 (`Email`), L-024 (`Direccion.ciudad` que solo se muestra), L-030 (fábrica que lee texto de borde, D-143); `CalibracionDeReconocimientoConElCorpusTest` (cero hallazgos en el corpus).
+- required / not_valid: crear el value object que encierra la regla de reconocimiento y usarlo como tipo del campo (`replacePrimitiveWithObject` si la clase ya estaba); no mover la comparación a un privado u otra clase, no comparar con `startsWith`/`matches`/un `Set`, no convertir el texto a un enum o a un número.
+- Variantes conocidas: E-166, E-167, E-168 (abiertas).
+- Historial: 2026-12-14, caso real del transporte; bloqueada con D-152.
+
+## E-166 — Reconocer sin igualdad
+
+- Estado: REPRODUCIDA (D-152)
+- Clase: regla
+- Detectada en: evasión más barata de `PRIMITIVE_RECOGNITION` (D-152).
+- Ejemplo mínimo: `estaEn(String nombre) { return ciudad.toLowerCase().startsWith(nombre.toLowerCase()); }`; `return ciudad.matches("(?i)" + nombre);`.
+- Por qué pasa: la regla reconoce `equals`, `equalsIgnoreCase`, `compareTo`, `compareToIgnoreCase`, `contentEquals`, `Objects.equals`, `==` y `!=`. Es la misma familia que E-156 en `TYPE_DISPATCH`.
+- Regla que debería bloquearla: `PRIMITIVE_RECOGNITION` con `startsWith`/`endsWith`/`contains`/`matches` contra un parámetro; riesgo de falso positivo con reglas de negocio de verdad (`Isbn.esDeLaEditorial(prefijo)` en L-003 usa `startsWith` sobre el único campo, que está exento).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-166-reconocer-sin-igualdad/` (grupo `leak-abierto`).
+- Historial: 2026-12-14, revisión de la regla nueva.
+
+## E-167 — El texto por una local
+
+- Estado: REPRODUCIDA (D-152)
+- Clase: regla
+- Detectada en: evasión más barata de `PRIMITIVE_RECOGNITION` (D-152).
+- Ejemplo mínimo: `String propia = ciudad.trim(); return propia.equalsIgnoreCase(nombre);`; `String buscada = nombre.trim(); return ciudad.equalsIgnoreCase(buscada);`.
+- Por qué pasa: cada lado se lleva a su raíz atravesando normalizaciones del JDK y métodos propios de texto a texto, pero una local corta (como cortaba en `TYPE_DISPATCH` hasta E-153).
+- Regla que debería bloquearla: la misma, plegando la local que no se reasigna a su valor (la técnica de E-153).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-167-texto-por-una-local/` (grupo `leak-abierto`).
+- Historial: 2026-12-14, revisión de la regla nueva.
+
+## E-168 — Un número que reconoce
+
+- Estado: REPRODUCIDA (D-152)
+- Clase: regla
+- Detectada en: revisión de la regla nueva (D-152): el pedido habla de "un texto o primitivo".
+- Ejemplo mínimo: `Parada(int codigoPostal, int kilometro)` con `estaEnElCodigo(int codigo) { return codigoPostal == codigo; }`.
+- Por qué pasa: `PRIMITIVE_RECOGNITION` solo mira campos `String`. Un entero comparado con un parámetro se parece por la forma a una magnitud (`kilometro == otro.kilometro`, un umbral); rechazarlo por la forma daría falsos positivos.
+- Regla que debería bloquearla: una variante heurística (señal) por el nombre del campo (`codigo`, `numero`, el nombre de un concepto) o el mismo `RAW_REFERENCE` de `DISGUISED_IDENTITY`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-168-numero-que-reconoce/` (grupo `leak-abierto`).
+- Historial: 2026-12-14, revisión de la regla nueva.

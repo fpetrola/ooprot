@@ -20,7 +20,7 @@ class ProfileTest {
         assertThat(fichas).extracting(ficha -> ficha.get("id")).containsExactly("NAMING", "RESERVED_SELECTOR",
                 "PRIMITIVE_COLLABORATOR", "EMPTY_VALUE_OBJECT", "TYPE_CODE", "BODY_SUBSET", "TYPE_DISPATCH", "INTERNAL_LOOKUP_AS_COLLABORATION",
                 "FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS", "ANTI_FRAGMENTATION", "TYPE_FLAG", "DISGUISED_ACCESSOR", "LAW_OF_DEMETER", "NAMING",
-                "TYPE_FLAG", "DISGUISED_IDENTITY");
+                "TYPE_FLAG", "DISGUISED_IDENTITY", "PRIMITIVE_RECOGNITION");
     }
 
     @Test

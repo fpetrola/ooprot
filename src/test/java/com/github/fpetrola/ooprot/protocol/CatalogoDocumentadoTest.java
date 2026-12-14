@@ -83,7 +83,7 @@ class CatalogoDocumentadoTest {
             }
         });
 
-        assertThat(noDisponibles).hasSize(3);
+        assertThat(noDisponibles).as("moveMethod y extractClass; replacePrimitiveWithObject es real desde D-153").hasSize(2);
         assertThat(alternativas).containsAll(noDisponibles);
     }
 

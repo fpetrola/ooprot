@@ -1496,3 +1496,50 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Fecha**: 2026-12-14 (Fase 8, tramo 8b)
 - **Contexto**: P-27 pide adelantar `exposeForBoundary` "en su forma mínima, después de 8b". El plan no define esa forma mínima.
 - **Decisión provisoria del implementador, pendiente del coordinador**: no se implementa dentro del tramo. Hacerla exige decidir tres cosas que el plan deja para la Fase 10: la clave `boundary.classes` de la config protegida, cómo se exime al `getX()` generado de `RESERVED_SELECTOR` y de las métricas de accesores sin abrir una exención que el agente pueda falsificar (el plan la pone en `RuleSet` con excepciones aprobadas), y el cambio de los tests de protocolo que hoy fijan que es una operación planificada. Hasta entonces el `required` de `ACCESSOR` sigue terminando en `escalate`.
+
+## D-152 — `PRIMITIVE_RECOGNITION`: un texto que reconoce algo del dominio
+
+- **Fecha**: 2026-12-14 (tramo de reconocimiento por texto, caso real del transporte)
+- **Contexto**: en el uso real del MCP en `/home/fernando/oop-prueba-9` la LLM modeló `Parada` como value object con `private final String ciudad` y `estaEn(String nombre) { return ciudad.equalsIgnoreCase(nombre); }`, y `Empresa.buscar(String, String, fecha)`. Nada lo rechazó (E-165).
+- **Decisión**: regla de modelo nueva, determinística, `error`, registrada en el perfil después de `DISGUISED_IDENTITY`:
+  - `FIELD_COMPARED`: en un value object (clase o record) con más de un campo, un campo `String` comparado (`equals`, `equalsIgnoreCase`, `compareTo`, `compareToIgnoreCase`, `contentEquals`, `Objects.equals`, `==`, `!=`) contra un parámetro de texto del mensaje o contra el mismo campo de otra instancia del tipo. Cada lado se lleva a su raíz por las normalizaciones del JDK (`trim`, `strip`, `toLowerCase`, `toUpperCase`, `replace`, `replaceAll`, `Normalizer.normalize`) y por los métodos propios de texto a texto con un argumento.
+  - `PARAMETER_COMPARED`: un parámetro `String` de un mensaje del dominio que se pasa tal cual a una posición de `FIELD_COMPARED` o de otro `PARAMETER_COMPARED` (transitivo, con los envíos resueltos).
+  - El `required` pide un value object que encierre la regla de reconocimiento, con el texto como único campo, y para una clase que ya estaba en el dominio `replacePrimitiveWithObject` (D-153).
+- **Lo que no es hallazgo** (falsos positivos: cero en el corpus, `CalibracionDeReconocimientoConElCorpusTest`, y cero señales en los legítimos, `CasosLegitimosTest`):
+  - el value object cuyo único campo es el texto: es el que encierra la regla (`Ciudad`, `Isbn` con dígito verificador, `Email` con comportamiento; L-036, L-003, L-008, L-022, L-031);
+  - el protocolo (`equals`, `hashCode`, `toString`, `compareTo`);
+  - los métodos estáticos, así que las fábricas que leen texto de borde (D-143, L-030) quedan afuera;
+  - el texto que solo se muestra o se copia;
+  - la comparación contra un literal o una constante: es de `TYPE_DISPATCH` (E-156 sigue siendo de esa regla).
+- **Relación con otras reglas**:
+  - Un campo de texto en un concepto ya lo rechaza `PRIMITIVE_COLLABORATOR`, y la regla no mira conceptos.
+  - `DISGUISED_IDENTITY/RAW_REFERENCE` mira el nombre del campo (que nombra a un concepto o es un id). `PRIMITIVE_RECOGNITION` mira el uso: comparar para reconocer. Pueden salir juntas sobre el mismo campo y dicen cosas distintas.
+  - `EMPTY_VALUE_OBJECT` (E-092) sigue juzgando la comparación desnuda como única operación. Normalizar y reconocer texto de usuario en el value object que lo envuelve es comportamiento (L-036).
+- **Convivencia con L-024**: `Direccion.ciudad` como texto sigue siendo legítimo mientras la dirección solo lo muestra o lo copia (señal de `RAW_REFERENCE`, D-132). Usarlo para reconocer una ciudad (`esDe(String)`) es `FIELD_COMPARED`: el paso 4 de L-024 cambió a `conNumero`/`enUnaLinea` y la versión anterior es el paso 4 de E-165.
+- **Consecuencias**:
+  - `PrimitiveRecognition`, `TextComparison`; E-165 `BLOQUEADA`; E-166, E-167 y E-168 abiertas en `leak-abierto`.
+  - El rejuego de R-01 difiere además en los pasos 19 (`Libro.seTitula(String)` con `titulo.equalsIgnoreCase(buscado.strip())`), 22 y 24 (sin ese `Libro`, la `Canasta` no compila). `RejuegoDeLaCorridaSimuladaTest` cambia esa comparación por un cálculo para llegar al paso 24.
+
+## D-153 — `replacePrimitiveWithObject` real, para campos de texto
+
+- **Fecha**: 2026-12-14
+- **Decisión**: deja de ser un stub. Reemplaza el campo `String` privado de una clase (concepto o value object) por un value object en una sola escritura, falla cerrado y junta todos los impedimentos, como los demás refactorings.
+  - **El value object**: uno existente, cuyo único campo es el texto y que tiene un constructor con él (si no, `NOT_A_WRAPPER`), o uno nuevo. El nuevo se crea con el campo `texto`, las guardas del constructor que le pasan, `equals`/`hashCode` y las comparaciones mudadas tal cual. Como una comparación desnuda deja un value object vacío, `EMPTY_VALUE_OBJECT` lo rechaza en el resultado y no se escribe nada: el camino normal es crear antes el value object con su regla de reconocimiento (L-036).
+  - **Las comparaciones**: cada comparación del campo (la forma de D-152) pasa al mensaje del value object que dice `operatorMapping` (`ciudad.equalsIgnoreCase(nombre)` pasa a `ciudad.esLaMisma(nombre)`). El mensaje tiene que recibir el value object y devolver `boolean`, o `int` para `compareTo`. Con un value object existente, la regla del value object reemplaza a la escrita y el `applied` lo declara (`COMPARISON_DELEGATED`).
+  - **Los parámetros**: el parámetro comparado pasa al value object. Si se usa para otra cosa, es `UNTRANSLATABLE_USE`; si choca con otro mensaje, `MESSAGE_EXISTS`; si cumple un rol, `ROLE_MESSAGE`. Propagación: el parámetro de texto de un emisor del dominio que **solo** se pasa a posiciones que cambian también cambia (punto fijo mayor, con los envíos resueltos y sin choques de firma). Si no, el emisor conserva el texto y el envío lo envuelve (`new Ciudad(origen)`).
+  - **El constructor y las construcciones**: el parámetro que asigna el campo pasa al value object. Sus guardas salen si el value object valida lo mismo, o pasan al value object nuevo (`GUARD_MOVED`); otra guarda es `UNTRANSLATABLE_USE`. Cada `new Dueño(...)` del dominio envuelve el argumento, salvo dentro del propio value object, donde su campo pasa a `this` (`new Parada(this, kilometro)`), y salvo el campo ya reemplazado, que pasa tal cual. Los textos envueltos se suponen válidos (`WRAPPED_VALUES`).
+  - **El resto**: `equals` y `hashCode` del dueño quedan igual, pero el value object tiene que tener igualdad por valor (`MISSING_EQUALITY`). Cualquier otro uso del campo es `UNTRANSLATABLE_USE` con miembro y expresión.
+  - **Fuera del dominio**: cada construcción del dueño y cada envío no privado que cambia de parámetro es `EXTERNAL_USE`, con `archivo:línea`, por nombre y aridad y sin resolver.
+- **Desvío del esquema de mcp2.md**: el ejemplo hablaba de un número con `{"+": "sumar"}`. Por ahora solo se reemplaza texto (`FIELD_NOT_TEXT`), y las claves del mapeo son comparaciones. Los operadores aritméticos quedan para cuando haga falta un número (E-168).
+- **Consecuencias**: `PrimitiveReplacementRequest`, `PrimitivePlan`, `DomainSnapshot.outsideSendSitesOf`; casos `rpo_*` en `diferenciales/`; `escenarios/reglas/PRIMITIVE_RECOGNITION/`; `wiki/mcp2.md` y `wiki/OPERACIONES.md`. El rejuego del caso real llega a `Parada(Ciudad, int)`, `estaEn(Ciudad)` y `Empresa.buscar(Ciudad, Ciudad, LocalDate)` con `validateSession` ok (`lab/corridas/2026-12-14-transporte-real/`).
+
+## D-154 — Los usos de fuera del dominio: cómo los actualizaría el humano (propuesta, no implementada)
+
+- **Fecha**: 2026-12-14
+- **Contexto**: en el caso real, los tests de la LLM (`ParadaTest`, `RecorridoTest`, `EmpresaTest`, `Escenario`...) construyen `Parada` con texto y envían `estaEn`, `conecta`, `tramoEntre`, `serviciosEntre` y `buscar` con texto. El servidor no escribe fuera del dominio (D-070), así que `replacePrimitiveWithObject` falla cerrado con `EXTERNAL_USE` y la lista de `archivo:línea`.
+- **Propuesta, pendiente del usuario**:
+  1. La LLM escala con `escalate`, con la lista de `EXTERNAL_USE` como `proposedChange`.
+  2. El humano aplica en esos archivos la misma reescritura que el dominio, que es mecánica: `new Parada("Rosario", 300)` pasa a `new Parada(new Ciudad("Rosario"), 300)`; cada argumento de texto de un mensaje que cambió pasa a `new Ciudad(texto)` (`parada.estaEn("rosario")` pasa a `parada.estaEn(new Ciudad("rosario"))`); un `assertThrows` sobre un texto inválido pasa a esperar el `IllegalArgumentException` del constructor del value object.
+  3. Con los tests ya compilando contra la API nueva (que todavía no existe), se reintenta `replacePrimitiveWithObject`. Como ese orden no compila, en la práctica el humano hace los dos pasos en una rama: aplica el refactoring del dominio desde el MCP sin los tests (moviéndolos a un lado) y después reescribe los tests.
+  4. Opción a evaluar: una operación de frontera aprobada (`requestApproval`, Fase 10) que deje al servidor escribir esa reescritura mecánica en los tests, con la lista exacta de `EXTERNAL_USE` como alcance aprobado. No se implementa en este tramo.
+

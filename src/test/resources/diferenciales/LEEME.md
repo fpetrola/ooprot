@@ -17,5 +17,6 @@ Familias:
 - `t7_*`, `t12_*`, `t13_*`: las variantes de E-095 que se cierran (D-115);
 - `enum_*`: la forma enum (paso 10, D-116);
 - `rcp_*`: `replaceConditionalWithPolymorphism` (pasos 11 y 13, D-117, D-118);
+- `rpo_*`: `replacePrimitiveWithObject` (D-153): el caso real del transporte con `Ciudad` existente, un value object nuevo con la comparación normalizada, otras formas de comparar (`equals` con el parámetro a la izquierda, `Objects.equals` contra otra instancia) y los rechazos (`EXTERNAL_USE`, `UNTRANSLATABLE_USE`, `UNMAPPED_COMPARISON`). El `Driver` usa solo lo que no cambia de firma (`Ciudad.ubicarEn`, `Recorrido.kilometrosEntre`, que muestra el texto y lo sigue recibiendo);
 - `rv_*`: los casos del revisor de los pasos 8 en adelante (D-120, D-121). `rv_r01_null` y `rv_r05_negado` corren sin null en el
   `Driver`: con null difieren por el supuesto de no-nulo, que el `applied` declara (decisión del usuario).

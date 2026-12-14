@@ -57,11 +57,14 @@ class RejuegoDeLaCorridaSimuladaTest {
     /**
      * R-01, paso 28 (línea 24): {@code cantidades.forEach((libro, cantidad) -> listado.add(libro + " x " + cantidad))}
      * vuelca un texto calculado, no el campo tal cual (P-29): sigue aplicándose; el portador lo ataca
-     * {@code DATA_BAG/OUT_PARAMETER} (tramo 8c).
+     * {@code DATA_BAG/OUT_PARAMETER} (tramo 8c). Desde D-152 el {@code Libro.seTitula(String)} del paso 19 es
+     * {@code PRIMITIVE_RECOGNITION} y sin ese {@code Libro} la {@code Canasta} no llega a existir: el rejuego cambia esa
+     * comparación por un cálculo con el título para llegar al paso que se mira.
      */
     @Test
     void r01Paso28VolcarTextosCalculadosEnUnPortadorQuedaParaElTramo8c() throws IOException {
-        Respuesta paso = rejugar("R-01", 24);
+        Respuesta paso = rejugar("R-01", 24, Map.of(19, texto -> texto.replace("titulo.equalsIgnoreCase(buscado.strip())",
+                "titulo.length() > buscado.strip().length()")));
 
         assertThat(paso.campos()).as(paso.campos().toString()).doesNotContainEntry("rule", "PRECONDITION_FAILED");
     }
@@ -94,13 +97,21 @@ class RejuegoDeLaCorridaSimuladaTest {
     }
 
     private Respuesta rejugar(String recorrido, int linea) throws IOException {
+        return rejugar(recorrido, linea, Map.of());
+    }
+
+    /** Rejuega con algunas líneas de la bitácora cambiadas (número de línea, desde 1). */
+    private Respuesta rejugar(String recorrido, int linea, Map<Integer, java.util.function.UnaryOperator<String>> cambios)
+            throws IOException {
         Path proyecto = Files.createTempDirectory(raiz, recorrido);
         Files.createDirectories(proyecto.resolve(Dominios.DIRECTORIO_DEL_DOMINIO));
         List<String> lineas = Files.readAllLines(CORRIDA.resolve(recorrido).resolve("audit.jsonl")).stream()
                 .filter(texto -> !texto.isBlank()).toList();
         List<Respuesta> respuestas = new ArrayList<>();
         try (Workspace workspace = Workspace.at(proyecto)) {
-            for (String texto : lineas.subList(0, linea)) {
+            for (int numero = 1; numero <= linea; numero++) {
+                String texto = cambios.getOrDefault(numero, java.util.function.UnaryOperator.identity())
+                        .apply(lineas.get(numero - 1));
                 JsonNode paso = json.readTree(texto);
                 @SuppressWarnings("unchecked")
                 Map<String, Object> argumentos = json.convertValue(paso.path("args"), Map.class);

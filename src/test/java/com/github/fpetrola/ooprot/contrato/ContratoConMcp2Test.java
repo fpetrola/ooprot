@@ -275,6 +275,21 @@ class ContratoConMcp2Test {
         }
     }
 
+    // --- D-153: replacePrimitiveWithObject ---
+
+    @Test
+    void replacePrimitiveWithObjectTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace transporte = dominio("transporte-con-texto")) {
+            Ejemplo ejemplo = ejemploDe("replacePrimitiveWithObject");
+            JsonNode real = responderEn(transporte, "replacePrimitiveWithObject", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+            assertThat(responderEn(transporte, "validateSession", json.readTree("{}"), true).path("status").asString())
+                    .isEqualTo("ok");
+        }
+    }
+
     private Workspace dominio(String nombre) throws IOException {
         return Workspace.at(new Dominios(Files.createTempDirectory(raiz, nombre)).con(nombre));
     }

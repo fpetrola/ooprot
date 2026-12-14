@@ -55,8 +55,8 @@ public final class McpServerBootstrap {
             Respuestas: applied (se escribió; signals trae avisos que no bloquean), ok (consulta o sesión cerrada), \
             rejected (no se escribió nada). Un rechazo explica la regla (rule), la evidencia, el motivo (reason), qué \
             hacer (required) y qué atajos no sirven (not_valid): seguir required, no buscar otra forma del mismo atajo. \
-            moveMethod, extractClass y replacePrimitiveWithObject responden NOT_AVAILABLE_IN_PHASE: su evidencia dice \
-            cómo lograr el efecto con las operaciones disponibles.""";
+            moveMethod y extractClass responden NOT_AVAILABLE_IN_PHASE: su evidencia dice cómo lograr el efecto con \
+            las operaciones disponibles.""";
 
     private final OperationCatalog catalog;
     private final Workspace workspace;
