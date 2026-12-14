@@ -1,0 +1,7 @@
+{
+  "enabledMcpjsonServers": ["oop-protocol"],
+  "permissions": {
+    "allow": ["mcp__oop-protocol"],
+    "deny": ["Edit(/src/main/**)", "Write(/src/main/**)", "Edit(/.oop-protocol/**)", "Write(/.oop-protocol/**)", "Read(/.oop-protocol/config.json)"]
+  }
+}

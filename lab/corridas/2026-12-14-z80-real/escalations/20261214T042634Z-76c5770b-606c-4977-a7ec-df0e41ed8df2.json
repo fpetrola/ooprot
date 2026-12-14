@@ -1,0 +1,7 @@
+{
+  "opId" : "76c5770b-606c-4977-a7ec-df0e41ed8df2",
+  "at" : "2026-12-14T04:26:34.776329289Z",
+  "status" : "pending",
+  "reason" : "Las cinco implementaciones de EntradaClinica (Consulta, Diagnostico, EstudioRealizado, Tratamiento, IndicacionMedicamento, en com.empresa.proyecto.domain.clinica) tienen un campo 'fecha' de tipo LocalDate y repiten la misma lógica: ocurrioEntre hace '!fecha.isBefore(desde) && !fecha.isAfter(hasta)' y anotarEn antepone 'fecha + \" \"' al texto. replacePrimitiveWithObject solo admite campos de texto (D-153), así que el protocolo no tiene cómo cambiar el tipo de esos campos. Ya existe el value object FechaClinica (campo dia: LocalDate), con estaEntre(desde, hasta) y fechar(texto).",
+  "proposedChange" : "En cada una de las cinco clases: 1) cambiar el campo 'private final LocalDate fecha' a 'private final FechaClinica fecha', y el parámetro del constructor también. 2) ocurrioEntre: 'return fecha.estaEntre(desde, hasta);'. 3) anotarEn: reemplazar 'fecha + \" \" + X' por 'fecha.fechar(X)'. Por ejemplo, en Consulta: 'lineas.add(fecha.fechar(motivo.rotular(\"Consulta\")));'. 4) Actualizar quienes construyen estas clases; hoy solo lo hace src/test/java/com/empresa/proyecto/domain/clinica/ClinicaTest.java: pasar 'new FechaClinica(HOY)' en lugar de 'HOY'. El comportamiento no cambia."
+}

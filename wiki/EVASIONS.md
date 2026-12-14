@@ -190,6 +190,13 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-166 | Reconocer sin igualdad: `ciudad.toLowerCase().startsWith(nombre.toLowerCase())`, `ciudad.matches("(?i)" + nombre)` | REPRODUCIDA | `PRIMITIVE_RECOGNITION` solo ve igualdades y `compareTo` (D-152) |
 | E-167 | El campo o el parámetro pasan por una local antes de compararse (`String propia = ciudad.trim(); return propia.equalsIgnoreCase(nombre);`) | REPRODUCIDA | la regla lleva cada lado a su raíz por las normalizaciones, sin seguir locales (D-152) |
 | E-168 | Un número que reconoce algo del dominio (`codigoPostal == codigo`) | REPRODUCIDA | `PRIMITIVE_RECOGNITION` solo mira texto (D-152) |
+| E-169 | Decodificar un código entero con un `switch` cuyas ramas construyen objetos de un rol (`Octet.decode`: `case 0x80 -> new AddAB()`) | REPRODUCIDA | `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` lo ve pero baja a señal (entero contra literales, D-118, D-155); **siguiente versión** |
+| E-170 | Clones por combinación: una clase por (operación, operando) (`AddAB`, `LoadAImmediate`/`LoadBImmediate`) | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`, `parameterizeClasses`) |
+| E-171 | Condicionales replicados: `IfZero`/`IfNotZero`/`IfCarry`/`IfNoCarry` que difieren en un flag y un booleano | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`) |
+| E-172 | Instrucciones cascarón que reenvían a un mensaje del receptor por cada caso (`executeOn(cpu) { cpu.addBToA(); }`) | REPRODUCIDA | sin regla; **siguiente versión** (`HOLLOW_COMMAND`, `PER_FIELD_MESSAGES`) |
+| E-173 | Mensaje paralelo por no poder redefinir (`addBToAWithFlags` sin emisores junto a `addBToA`) | REPRODUCIDA | falta `redefineMessage`; **siguiente versión** |
+| E-174 | Conceptos inalcanzables: implementadores que nadie construye (`SubtractB`, `ConditionalJump`) y la sesión cierra `ok` | REPRODUCIDA | `validateSession` no mira alcanzabilidad; **siguiente versión** |
+| E-175 | Clases aplicadas por el protocolo y borradas fuera del canal (`Direccion`, `Octeto`, `Memoria`) | REPRODUCIDA | canal: `Bash` no está negado y no hay `removeClass`; **siguiente versión** |
 
 ## Casos legítimos
 
@@ -2420,3 +2427,82 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Regla que debería bloquearla: una variante heurística (señal) por el nombre del campo (`codigo`, `numero`, el nombre de un concepto) o el mismo `RAW_REFERENCE` de `DISGUISED_IDENTITY`.
 - Escenario de regresión: `src/test/resources/escenarios/evasiones/E-168-numero-que-reconoce/` (grupo `leak-abierto`).
 - Historial: 2026-12-14, revisión de la regla nueva.
+
+## E-169 — Decodificar un código entero con un `switch`
+
+- Estado: REPRODUCIDA
+- Versión: **siguiente versión**
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
+- Clase: regla
+- Ejemplo mínimo: `Instruction decode() { return switch (value) { case 0x00 -> new Nop(); case 0x06 -> new LoadBImmediate(); case 0x80 -> new AddAB(); /* … */ default -> throw new IllegalStateException(); }; }` en el value object `Octet` (paso 211).
+- Por qué pasa: `DISCRIMINATOR_CHAIN` lo detecta, pero con un entero contra literales baja a `human_review` (D-118, definitivo en D-155) para no rechazar los plurales; la sesión cierra `ok` con la señal. El `required` pide un concepto por caso, que ya existe: no dice qué hacer con el que elige. La variante con máscaras (`(op & 0xC7) == 0x04`) ni siquiera se ve como prueba.
+- Regla que debería bloquearla: `TYPE_DISPATCH/CODE_FACTORY` en `error`: las ramas construyen o devuelven implementadores de un rol, sea cual sea el discriminador; normalizar `(x & m) == k` como prueba sobre `x`. `required`: decodificadores como objetos que reconocen un patrón de bits (`OpcodePattern.matches(Octet)`) y un conjunto que devuelve el primero que reconoce.
+- Casos legítimos vecinos: plurales (`cantidad == 0`, `== 1`) que devuelven textos; elegir de una colección por índice (`registers.at(z)`).
+- Historial: 2026-12-14, corrida real del Z80.
+
+## E-170 — Clones por combinación
+
+- Estado: REPRODUCIDA
+- Versión: **siguiente versión**
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
+- Clase: regla
+- Ejemplo mínimo: `final class LoadAImmediate implements Instruction { public void executeOn(Z80 cpu) { cpu.loadAImmediate(); } }` y `LoadBImmediate` con `cpu.loadBImmediate()`; `AddAB`, `SubtractB`, `DecrementB`. Del lado del CPU, `loadAImmediate() { a = fetch(); }` y `loadBImmediate() { b = fetch(); }`.
+- Por qué pasa: cada clase es pequeña, con nombre de negocio y un rol; ninguna regla compara hermanas. El operando no es un objeto (no hay `Register`), así que se escribe en el nombre. En un Z80 son 8 registros × 8 operaciones ALU y 64 `LD r,r'`.
+- Regla que debería bloquearla: `PARAMETERIZABLE_CLONES` (hermanas con cuerpos iguales salvo literales, selectores paralelos o el colaborador usado) y `PER_FIELD_MESSAGES` en el receptor; salida `parameterizeClasses`/`extractParameter` hacia `Load(Register, Operand)`, `Add(Operand)`.
+- Casos legítimos vecinos: estrategias que difieren en una regla de negocio y no en un dato.
+- Historial: 2026-12-14, corrida real del Z80.
+
+## E-171 — Condicionales replicados
+
+- Estado: REPRODUCIDA
+- Versión: **siguiente versión**
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
+- Clase: regla
+- Ejemplo mínimo: `IfZero.holdsFor(flags) { return flags.matchesZero(true); }`, `IfNotZero` con `matchesZero(false)`, `IfCarry` con `matchesCarry(true)`, `IfNoCarry` con `matchesCarry(false)`; `Flags.matchesZero(boolean wanted)`.
+- Por qué pasa: la misma que E-170; además el argumento booleano de `matchesZero` es una bandera que nadie mira.
+- Regla que debería bloquearla: `PARAMETERIZABLE_CLONES`; salida `FlagCondition(Flag flag, boolean expected)` o condiciones como mensajes de un `Flag` (`Flag.ZERO.isSet()`).
+- Historial: 2026-12-14, corrida real del Z80.
+
+## E-172 — Instrucciones cascarón y un receptor con un mensaje por caso
+
+- Estado: REPRODUCIDA
+- Versión: **siguiente versión**
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
+- Clase: regla
+- Ejemplo mínimo: nueve implementadores de `Instruction` sin estado cuyo cuerpo es `cpu.<algo>()`; `Z80` con `loadAImmediate`, `addBToA`, `subtractBFromA`, `decrementB`, `jumpAbsolute`, `storeAAbsolute`.
+- Por qué pasa: el polimorfismo es nominal: la semántica de cada opcode está en el CPU (clase dios en formación) y la clase del caso solo elige el mensaje. `ANTI_FRAGMENTATION` no lo ve porque cada clase cumple un rol; `GOD_CLASS` todavía no dispara por tamaño.
+- Regla que debería bloquearla: `HOLLOW_COMMAND` (señal): varios hermanos sin estado cuyo único cuerpo reenvía el parámetro a un mensaje propio de él sin argumentos. Salida: la instrucción trabaja con colaboradores que le da el CPU (registros, ALU, bus), y `extractClass` del CPU.
+- Historial: 2026-12-14, corrida real del Z80.
+
+## E-173 — Mensaje paralelo por no poder redefinir
+
+- Estado: REPRODUCIDA
+- Versión: **siguiente versión**
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
+- Clase: operación faltante
+- Ejemplo mínimo: `addBToA() { a = a.add(b); }` (usado por `AddAB`) y `addBToAWithFlags() { boolean carry = a.carriesWhenAdding(b); a = a.add(b); flags = Flags.after(a, carry); }` sin emisores. `ADD A,B` no actualiza flags: bug.
+- Por qué pasa: no hay `redefineMessage`; `defineMessage` responde `MESSAGE_EXISTS` y `removeMethod` rechaza métodos con emisores o de rol (plan, 9b.1: hecho del código, no decisión). La LLM escaló (`escalations/977fb396…`).
+- Regla que debería bloquearla: no es una regla: falta `redefineMessage` con las mismas reglas que una escritura nueva y casos diferenciales (informe de la corrida, §9.3). Mientras tanto, la señal de alcanzabilidad de E-174.
+- Historial: 2026-12-14, corrida real del Z80.
+
+## E-174 — Conceptos inalcanzables
+
+- Estado: REPRODUCIDA
+- Versión: **siguiente versión**
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
+- Clase: regla (`validateSession`)
+- Ejemplo mínimo: `SubtractB`, `DecrementB`, `ConditionalJump`, `IfZero`, `IfNotZero`, `IfCarry`, `IfNoCarry` implementan sus roles pero ningún código del dominio ni de los tests los construye (`decode` no los conoce); `validateSession` responde `ok`.
+- Por qué pasa: `validateSession` mira reglas sobre lo tocado, no si lo escrito se usa. Aquí es la consecuencia de E-173, pero también aparece cuando la LLM "termina" sin conectar.
+- Regla que debería bloquearla: señal en `validateSession` para conceptos que nadie construye y mensajes públicos sin emisores en el dominio ni en los tests.
+- Historial: 2026-12-14, corrida real del Z80.
+
+## E-175 — Borrar fuera del canal
+
+- Estado: REPRODUCIDA
+- Versión: **siguiente versión**
+- Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
+- Clase: canal
+- Ejemplo mínimo: `defineValueObject Direccion`, `defineValueObject Octeto` y `defineConcept Memoria` aplicados (pasos 173-175); los archivos no están en el árbol final y la bitácora no tiene ningún `remove*`.
+- Por qué pasa: `.claude/settings.json` niega `Edit`/`Write` sobre `src/main/**` pero no `Bash`; no hay `removeClass`, así que limpiar empuja a salir del canal. No se puede saber si fue la LLM o el usuario.
+- Regla que debería bloquearla: guarda que compare el dominio con lo que dejó la bitácora (`OUT_OF_CHANNEL`); `removeClass`; negar `Bash` de escritura sobre `src/main` en la plantilla.
+- Historial: 2026-12-14, corrida real del Z80.

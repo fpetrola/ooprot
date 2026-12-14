@@ -1,0 +1,7 @@
+{
+  "opId" : "977fb396-ea46-4324-974e-105fedd66a0f",
+  "at" : "2026-12-14T04:38:27.360874438Z",
+  "status" : "pending",
+  "reason" : "El protocolo no permite cambiar el cuerpo de un método que tiene emisores: defineMessage rechaza un selector que ya existe, y removeMethod rechaza los métodos con emisores y los que implementan un rol. Por eso no se puede ampliar Octet.decode (lo usa executeAsOpcodeOn, que usa Z80.executeNext, que usa Running.step, que implementa un rol) ni hacer que ADD A,B actualice los flags (AddAB.executeOn implementa Instruction). Todo emulador de CPU crece así: la tabla de decodificación y la semántica de cada instrucción se van completando de a poco. Ya existen las clases y los mensajes nuevos: SubtractB, DecrementB, ConditionalJump con IfZero, IfNotZero, IfCarry e IfNoCarry, y Z80.addBToAWithFlags.",
+  "proposedChange" : "1) En com.empresa.proyecto.domain.z80.Octet.decode(), agregar estos casos al switch: 'case 0x05 -> new DecrementB();', 'case 0x90 -> new SubtractB();', 'case 0xC2 -> new ConditionalJump(new IfNotZero());', 'case 0xCA -> new ConditionalJump(new IfZero());', 'case 0xD2 -> new ConditionalJump(new IfNoCarry());' y 'case 0xDA -> new ConditionalJump(new IfCarry());'. 2) En AddAB.executeOn, reemplazar 'cpu.addBToA();' por 'cpu.addBToAWithFlags();'. 3) Después, quitar Z80.addBToA porque queda sin emisores. A futuro, una operación del protocolo para reemplazar el cuerpo de un método conservando su firma resolvería este caso sin revisión humana."
+}
