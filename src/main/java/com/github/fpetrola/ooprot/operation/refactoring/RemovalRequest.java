@@ -131,10 +131,17 @@ final class RemovalRequest {
                 .notValid("vaciar el cuerpo del método para que no haga nada", "cambiarle el nombre al emisor"));
     }
 
+    /**
+     * Quitar un método no agrega nada: la cadena por tipo que ya estaba en la clase ({@code TYPE_DISPATCH/
+     * DISCRIMINATOR_CHAIN}) se tolera como deuda y viaja como señal (D-145). {@code validateSession} no tolera nada.
+     */
     ChangeSet transform(DomainSnapshot snapshot) {
         int parameters = parameterCount(snapshot);
-        return snapshot.edit(owner, type -> chosen(type, parameters).ifPresent(MethodDeclaration::remove));
+        return snapshot.edit(owner, type -> chosen(type, parameters).ifPresent(MethodDeclaration::remove))
+                .toleratingDebt(TOLERATED_DEBT);
     }
+
+    private static final Set<String> TOLERATED_DEBT = Set.of("TYPE_DISPATCH/DISCRIMINATOR_CHAIN");
 
     private int parameterCount(DomainSnapshot snapshot) {
         return arity.orElseGet(() -> snapshot.inspect(owner, type -> type.getMethodsByName(selector.toString()).stream()

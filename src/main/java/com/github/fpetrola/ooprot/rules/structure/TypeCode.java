@@ -38,10 +38,14 @@ import com.github.javaparser.ast.body.TypeDeclaration;
  * que solo compara el orden entre sus valores ({@code Prioridad}: {@code nivel > otra.nivel}); y los value objects que
  * construyen valores nuevos ({@code Cantidad.sumar}, {@code Mes.siguiente}): su conjunto no es cerrado.
  *
- * <p><b>Evasión más barata</b> (E-095, abierta en esa parte): abrir el conjunto con una fábrica o una operación que
- * construya el código, usar {@code Integer} o {@code Integer.compare}, agregar un segundo campo de adorno, dejar las
- * instancias en un concepto, o cambiar el entero por un {@code String} (E-009); los ataca {@code TYPE_DISPATCH}
- * (Fase 8).
+ * <p>Desde el tramo 8a (D-136) también reconoce la igualdad por la biblioteca ({@code Objects.equals},
+ * {@code Integer.valueOf(a).equals(b)}, E-119), {@code compare} y {@code signum} contra un literal (E-120, E-121), la
+ * fábrica con el constructor acotado y cubierto (T10), el campo de adorno (T9) y el {@code new} sin cota reconocida con
+ * una transición entre casos o una cota con {@code Math.min} (E-127).
+ *
+ * <p><b>Evasión más barata</b> (E-152): comparar con {@code equals} contra las constantes, dejar las instancias en un
+ * concepto sin constantes o usar un {@code boolean}. El entero cambiado por un {@code String} lo rechaza
+ * {@code TYPE_DISPATCH} (E-009).
  */
 public final class TypeCode implements ClassRule {
 
@@ -49,8 +53,8 @@ public final class TypeCode implements ClassRule {
             "Un value object no es un código de tipo: un entero de valores cerrados (sus constantes) que se compara"
                     + " consigo mismo o con un literal.",
             Scope.CLASS, Severity.ERROR, RuleKind.DETERMINISTIC,
-            "E-095: abrir el conjunto con una fábrica, usar Integer o Integer.compare, agregar un campo de adorno o"
-                    + " cambiar el entero por un String (E-009); los ataca TYPE_DISPATCH en la Fase 8.");
+            "E-095: lo que queda, catalogado en E-152: comparar con equals contra las constantes (T6), dejar las instancias en un concepto sin constantes"
+                    + " (T11) o usar un boolean (T14); el entero cambiado por un String lo rechaza TYPE_DISPATCH (E-009).");
 
     @Override
     public RuleDescription description() {

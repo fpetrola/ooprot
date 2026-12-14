@@ -1,0 +1,4 @@
+{"op": "defineMessage", "args": {"class": "Cajero", "selector": "cobrar", "params": [{"name": "importe", "type": "Dinero"}], "returnType": "Dinero", "body": "return importe.sumar(comision);", "visibility": "public"}}
+{"op": "replaceConditionalWithPolymorphism", "args": {"class": "Cajero", "method": "recargoPara", "discriminator": "medio"}}
+{"op": "replaceConditionalWithPolymorphism", "args": {"class": "Cajero", "method": "descuentoPara", "discriminator": "medio"}}
+{"op": "validateSession", "args": {}}

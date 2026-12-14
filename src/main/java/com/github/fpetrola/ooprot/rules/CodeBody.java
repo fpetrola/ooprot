@@ -19,6 +19,8 @@ import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.UnaryExpr;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
+import java.util.Set;
+import java.util.EnumSet;
 
 /**
  * Una pieza de código de una clase del dominio: el cuerpo de un método o constructor, un bloque de
@@ -29,9 +31,9 @@ import com.github.javaparser.ast.type.Type;
  */
 public final class CodeBody {
 
-    private static final java.util.Set<String> COMPARING_CALLS = java.util.Set.of("equals", "getClass", "compare",
+    private static final Set<String> COMPARING_CALLS = Set.of("equals", "getClass", "compare",
             "compareTo", "equalsIgnoreCase", "deepEquals", "hashCode");
-    private static final java.util.Set<UnaryExpr.Operator> INCREMENTS = java.util.EnumSet.of(UnaryExpr.Operator.PREFIX_INCREMENT,
+    private static final Set<UnaryExpr.Operator> INCREMENTS = EnumSet.of(UnaryExpr.Operator.PREFIX_INCREMENT,
             UnaryExpr.Operator.PREFIX_DECREMENT, UnaryExpr.Operator.POSTFIX_INCREMENT, UnaryExpr.Operator.POSTFIX_DECREMENT);
 
     private final InspectedType type;
@@ -46,6 +48,16 @@ public final class CodeBody {
         this.method = method;
         this.member = member;
         this.root = root;
+    }
+
+    /** El tipo que declara este código (el principal o uno anidado). */
+    public TypeDeclaration<?> owner() {
+        return owner;
+    }
+
+    /** El miembro al que pertenece ({@code total/0}, {@code <init>/1}, {@code precios}). */
+    public String member() {
+        return member;
     }
 
     /** El nodo raíz y todos sus descendientes, en orden de recorrido. */

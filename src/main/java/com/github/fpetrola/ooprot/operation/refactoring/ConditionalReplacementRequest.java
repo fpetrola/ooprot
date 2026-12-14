@@ -59,6 +59,16 @@ import com.github.javaparser.ast.stmt.SwitchEntry;
 import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
+import java.util.TreeMap;
+import java.util.Locale;
+import com.github.javaparser.ast.type.ReferenceType;
+import com.github.javaparser.ast.stmt.ReturnStmt;
+import com.github.javaparser.ast.expr.MethodReferenceExpr;
+import com.github.javaparser.ast.expr.LambdaExpr;
+import com.github.javaparser.ast.expr.EnclosedExpr;
+import com.github.javaparser.ast.expr.BinaryExpr;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.fpetrola.ooprot.operation.modeling.GeneratedCode;
 
 /**
  * Lo que pidió el agente con {@code replaceConditionalWithPolymorphism} (Fase 9b, paso 11, D-117): la clase, el método
@@ -73,8 +83,12 @@ import com.github.javaparser.ast.type.Type;
 final class ConditionalReplacementRequest {
 
     private static final String NO_FIELD = "$sin-campo";
-    /** La deuda que este refactoring salda de a un método por vez: no bloquea en las clases que toca (D-118). */
-    private static final Set<String> TYPE_QUESTIONS = Set.of("BODY_SUBSET/INSTANCEOF", "BODY_SUBSET/TYPE_PATTERN");
+    /**
+     * La deuda que este refactoring salda de a un método por vez: no bloquea en las clases que toca (D-118; extendida en
+     * el tramo 8a a las tres formas de {@code TYPE_DISPATCH} que traslada, decisión del usuario).
+     */
+    private static final Set<String> TYPE_QUESTIONS = Set.of("BODY_SUBSET/INSTANCEOF", "BODY_SUBSET/TYPE_PATTERN",
+            "TYPE_DISPATCH/FLAG_BRANCH", "TYPE_DISPATCH/LABEL_COMPARISON", "TYPE_DISPATCH/DISCRIMINATOR_CHAIN");
     private static final Set<String> OBJECT_PROTOCOL = Set.of("equals/java.lang.Object", "equals/Object", "hashCode/",
             "toString/");
 
@@ -335,7 +349,7 @@ final class ConditionalReplacementRequest {
     /** Los implementadores del rol en el dominio; {@code OPEN_SET} si el conjunto no es cerrado y plano. */
     private Map<String, TypeDeclaration<?>> implementors(DomainSnapshot snapshot, ClassName role,
             TypeDeclaration<?> ownerType) {
-        Map<String, TypeDeclaration<?>> implementors = new java.util.TreeMap<>();
+        Map<String, TypeDeclaration<?>> implementors = new TreeMap<>();
         List<String> problems = new ArrayList<>();
         Set<String> roleNames = rolesExtending(snapshot, role.toString());
         roleNames.stream().filter(name -> !name.equals(role.toString()))
@@ -445,7 +459,7 @@ final class ConditionalReplacementRequest {
             if (test.getPattern().isPresent()) {
                 if (test.getPattern().get() instanceof TypePatternExpr typePattern) {
                     patternVariables.add(typePattern.getNameAsString());
-                    test.replace(new InstanceOfExpr(test.getExpression().clone(), (com.github.javaparser.ast.type.ReferenceType) typePattern.getType().clone()));
+                    test.replace(new InstanceOfExpr(test.getExpression().clone(), (ReferenceType) typePattern.getType().clone()));
                 } else {
                     residue.add("UNFOLDABLE_TEST", where(), "", test.toString(), "un patrón de record");
                 }
@@ -507,7 +521,7 @@ final class ConditionalReplacementRequest {
                         implementor.getMethodsByName(call.getNameAsString()).stream()
                                 .filter(method -> method.getParameters().size() == call.getArguments().size())
                                 .anyMatch(method -> method.getBody().filter(found -> found.getStatements().size() == 1
-                                        && found.getStatement(0) instanceof com.github.javaparser.ast.stmt.ReturnStmt returned
+                                        && found.getStatement(0) instanceof ReturnStmt returned
                                         && returned.getExpression().filter(value -> value instanceof FieldAccessExpr access
                                                 && access.getScope() instanceof NameExpr).isPresent()).isPresent())))
                 .findFirst();
@@ -614,14 +628,14 @@ final class ConditionalReplacementRequest {
      * fuera de una lambda (el tipo de retorno está escrito) y una asignación o inicialización con el tipo escrito.
      */
     private static boolean keepsItsType(Expression mark, Node parent) {
-        if (parent instanceof com.github.javaparser.ast.expr.BinaryExpr binary) {
+        if (parent instanceof BinaryExpr binary) {
             return switch (binary.getOperator()) {
                 case EQUALS, NOT_EQUALS, PLUS -> true;
                 default -> false;
             };
         }
-        if (parent instanceof com.github.javaparser.ast.stmt.ReturnStmt) {
-            return mark.findAncestor(com.github.javaparser.ast.expr.LambdaExpr.class).isEmpty();
+        if (parent instanceof ReturnStmt) {
+            return mark.findAncestor(LambdaExpr.class).isEmpty();
         }
         if (parent instanceof VariableDeclarator variable) {
             return !variable.getType().isVarType();
@@ -629,8 +643,8 @@ final class ConditionalReplacementRequest {
         if (parent instanceof AssignExpr assign) {
             return assign.getValue() == mark && assign.getOperator() == AssignExpr.Operator.ASSIGN;
         }
-        return parent instanceof com.github.javaparser.ast.expr.EnclosedExpr enclosed
-                && enclosed.getParentNode().filter(grand -> grand instanceof com.github.javaparser.ast.expr.BinaryExpr)
+        return parent instanceof EnclosedExpr enclosed
+                && enclosed.getParentNode().filter(grand -> grand instanceof BinaryExpr)
                         .isPresent() && keepsItsType(enclosed, enclosed.getParentNode().get());
     }
 
@@ -766,11 +780,11 @@ final class ConditionalReplacementRequest {
         Node parent = name.getParentNode().orElse(null);
         boolean scope = parent instanceof FieldAccessExpr access && access.getScope() == name
                 || parent instanceof MethodCallExpr call && call.getScope().filter(found -> found == name).isPresent()
-                || parent instanceof com.github.javaparser.ast.expr.MethodReferenceExpr reference
+                || parent instanceof MethodReferenceExpr reference
                         && reference.getScope() == name;
         String text = name.getNameAsString();
         return scope && (PACKAGE_ROOTS.contains(text)
-                || Character.isUpperCase(text.charAt(0)) && !text.equals(text.toUpperCase(java.util.Locale.ROOT)));
+                || Character.isUpperCase(text.charAt(0)) && !text.equals(text.toUpperCase(Locale.ROOT)));
     }
 
     /**
@@ -788,7 +802,7 @@ final class ConditionalReplacementRequest {
                 continue;
             }
             type.getFields().forEach(found -> found.getVariables().forEach(variable -> names.add(variable.getNameAsString())));
-            List<com.github.javaparser.ast.type.ClassOrInterfaceType> supertypes = new ArrayList<>();
+            List<ClassOrInterfaceType> supertypes = new ArrayList<>();
             if (type instanceof ClassOrInterfaceDeclaration declaration) {
                 supertypes.addAll(declaration.getExtendedTypes());
             }
@@ -805,8 +819,8 @@ final class ConditionalReplacementRequest {
                 pending.add(found.get());
             }
         }
-        Optional<com.github.javaparser.ast.CompilationUnit> unit = ownerType.findCompilationUnit();
-        for (ImportDeclaration imported : unit.map(com.github.javaparser.ast.CompilationUnit::getImports)
+        Optional<CompilationUnit> unit = ownerType.findCompilationUnit();
+        for (ImportDeclaration imported : unit.map(CompilationUnit::getImports)
                 .orElse(new NodeList<>())) {
             if (imported.isStatic() && imported.isAsterisk()) {
                 return null;
@@ -828,9 +842,9 @@ final class ConditionalReplacementRequest {
      */
     private void nullChecks(MethodDeclaration method, boolean isField, Residue residue) {
         method.getBody().orElseThrow().walk(Node.class, node -> {
-            boolean check = node instanceof com.github.javaparser.ast.expr.BinaryExpr binary
-                    && (binary.getOperator() == com.github.javaparser.ast.expr.BinaryExpr.Operator.EQUALS
-                            || binary.getOperator() == com.github.javaparser.ast.expr.BinaryExpr.Operator.NOT_EQUALS)
+            boolean check = node instanceof BinaryExpr binary
+                    && (binary.getOperator() == BinaryExpr.Operator.EQUALS
+                            || binary.getOperator() == BinaryExpr.Operator.NOT_EQUALS)
                     && (binary.getLeft().isNullLiteralExpr() && isDiscriminator(unwrapped(binary.getRight()), isField)
                             || binary.getRight().isNullLiteralExpr() && isDiscriminator(unwrapped(binary.getLeft()), isField))
                     || node instanceof MethodCallExpr call && NULL_CHECKS.contains(call.getNameAsString())
@@ -945,7 +959,7 @@ final class ConditionalReplacementRequest {
             shape.fieldsRead().forEach(field -> parameters.add(new Parameter(fieldTypes.get(field).clone(), field)));
             declared.setParameters(parameters);
             declared.setThrownExceptions(new NodeList<>(method.getThrownExceptions().stream()
-                    .map(thrown -> (com.github.javaparser.ast.type.ReferenceType) thrown.clone()).toList()));
+                    .map(thrown -> (ReferenceType) thrown.clone()).toList()));
             declared.removeBody();
             return declared;
         }
@@ -1016,7 +1030,7 @@ final class ConditionalReplacementRequest {
             String receiver = discriminatorIsParameter ? discriminator : "this." + discriminator;
             String send = receiver + "." + message + "(" + String.join(", ", arguments) + ")";
             String statement = method.getType().isVoidType() ? send + ";" : "return " + send + ";";
-            return new com.github.fpetrola.ooprot.operation.modeling.GeneratedCode("{\n" + statement + "\n}").statement()
+            return new GeneratedCode("{\n" + statement + "\n}").statement()
                     .asBlockStmt();
         }
 

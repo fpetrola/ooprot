@@ -1,0 +1,2 @@
+{"op": "defineValueObject", "args": {"name": "Isbn", "fields": [{"name": "texto", "type": "String"}], "invariants": ["texto.length() >= 10"], "operations": [{"selector": "verificador", "params": [], "returnType": "int", "body": "int suma = 0;\nint peso = 10;\nfor (char c : texto.toCharArray()) {\n if (c == '-') {\n  continue;\n }\n if (c == 'X') {\n  suma += 10;\n } else {\n  suma += peso * (c - '0');\n }\n peso--;\n}\nreturn suma % 11;", "visibility": "public"}]}}
+{"op": "validateSession", "args": {}}

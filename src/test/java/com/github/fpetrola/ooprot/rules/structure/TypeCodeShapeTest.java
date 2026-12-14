@@ -225,8 +225,10 @@ class TypeCodeShapeTest {
     }
 
     /**
-     * Las variantes de T12 que siguen abiertas para la Fase 8 (E-127): sin invariante, la cota con {@code Math.min} y la
-     * cota en la dirección opuesta. Un {@code new} de adorno sin cota reconocida saca a {@code EstadoEnvio} de la regla.
+     * Las variantes de T12 de E-127, cerradas en el tramo 8a (D-136): sin invariante de tope, la cota con
+     * {@code Math.min} y la cota en la dirección opuesta. La de {@code Math.min} es una cota reconocida; las otras dos
+     * cierran porque el tipo compara su código con el de otra instancia corrido en un literal
+     * ({@code siguiente.etapa != etapa + 1}, una transición entre casos) y las constantes cubren su rango sin huecos.
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -234,12 +236,41 @@ class TypeCodeShapeTest {
         "if (!(etapa >= 0)) {\n            throw new IllegalArgumentException(\"x\");\n        }\n        if (!(Math.min(etapa, 3) == etapa)) {",
         "if (!(etapa <= 3)) {"
     })
-    void lasVariantesAbiertasDeT12NoSeReconocenTodavia(String invariante) {
+    void lasVariantesDeT12DeE127SeReconocen(String invariante) {
         String fuente = estadoConDespues(invariante);
         if (invariante.equals("if (!(etapa <= 3)) {")) {
             fuente = fuente.replace("return new EstadoEnvio(etapa + 1);", "return new EstadoEnvio(etapa - 1);");
         }
-        assertThat(TypeCodeShape.of(tipo(fuente))).isEmpty();
+        assertThat(TypeCodeShape.of(tipo(fuente))).isPresent();
+    }
+
+    /**
+     * La cota con {@code Math.min} o {@code Math.max} se reconoce aunque no haya una transición entre casos: con
+     * {@code esFinal()} en lugar de {@code avanzarA}, el tope de {@code Math.min(etapa, 3) == etapa} cierra el conjunto.
+     */
+    @Test
+    void laCotaConMathMinOMathMaxEsUnaCota() {
+        String conMin = estadoConDespues("if (!(etapa >= 0)) {\n            throw new IllegalArgumentException(\"x\");\n        }\n        if (!(Math.min(etapa, 3) == etapa)) {")
+                .replace("if (siguiente.etapa != etapa + 1) {", "if (etapa == 3) {");
+        String sinCota = estadoConDespues("if (!(etapa >= 0)) {").replace("if (siguiente.etapa != etapa + 1) {",
+                "if (etapa == 3) {");
+
+        assertThat(TypeCodeShape.of(tipo(conMin))).isPresent();
+        assertThat(TypeCodeShape.of(tipo(sinCota))).isEmpty();
+    }
+
+    /**
+     * Sin cota, la transición entre casos solo cierra el conjunto si las constantes no tienen huecos: {@code Intentos}
+     * (0 y 3) con {@code otro.cantidad == cantidad + 1} sigue siendo una escala.
+     */
+    @Test
+    void sinCotaLaTransicionNoCierraUnaEscalaConHuecos() {
+        String intentos = INTENTOS.replace("    public boolean agotados() {",
+                "    public boolean sigueA(Intentos otro) {\n        return cantidad == otro.cantidad + 1;\n    }\n\n    public boolean agotados() {");
+
+        assertThat(intentos).contains("sigueA");
+        assertThat(TypeCodeShape.of(tipo(intentos))).isEmpty();
+        assertThat(TypeCodeShape.of(tipo(PISO))).isEmpty();
     }
 
     /** {@code EstadoEnvio} con una sola invariante (la dada) y un {@code despues()} que construye {@code etapa + 1}. */

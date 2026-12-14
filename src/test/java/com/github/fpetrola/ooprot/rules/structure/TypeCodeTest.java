@@ -226,20 +226,30 @@ class TypeCodeTest {
     }
 
     @Test
-    void tambienConIntegerT7PeroNoConUnAdornoT9() {
+    void tambienConIntegerT7YConUnAdornoT9() {
         String conInteger = estadoCon("public boolean puedeAvanzarA(EstadoEnvio s) { return s.etapa == etapa + 1; }")
                 .replace("private final int etapa;", "private final Integer etapa;");
         String conAdorno = estadoCon("public boolean puedeAvanzarA(EstadoEnvio s) { return s.etapa == etapa + 1; }")
                 .replace("private final int etapa;", "private final int etapa;\n    private final String nombre = \"\";");
 
         assertThat(codigos(violaciones("EstadoEnvio", conInteger))).containsExactly("TYPE_CODE/ORDINAL_CONSTANTS");
-        // T9 (adorno), T10 (fábrica) y T11 (instancias en un concepto) siguen abiertas: TYPE_DISPATCH, Fase 8.
-        assertThat(violaciones("EstadoEnvio", conAdorno)).isEmpty();
+        // Tramo 8a (D-136): un segundo campo que ninguna operación lee (solo la igualdad o nadie) es adorno (T9).
+        assertThat(codigos(violaciones("EstadoEnvio", conAdorno))).containsExactly("TYPE_CODE/ORDINAL_CONSTANTS");
+    }
+
+    /** Un segundo campo que una operación usa no es adorno: los casos varían en datos (L-014). */
+    @Test
+    void unSegundoCampoQueUnaOperacionUsaNoEsAdorno() {
+        String conDato = estadoCon("public boolean esFinal() { return etapa == 3; }"
+                + " public String rotulo() { return nombre.trim(); }")
+                .replace("private final int etapa;", "private final int etapa;\n    private final String nombre = \"\";");
+
+        assertThat(violaciones("EstadoEnvio", conDato)).isEmpty();
     }
 
     /**
-     * Revisión de los pasos 8 en adelante (E-119 a E-121): formas de comparar el código que el reconocedor todavía no ve.
-     * Quedan abiertas para la Fase 8 ({@code TYPE_DISPATCH}); este test las fija como "todavía no se señalan".
+     * Revisión de los pasos 8 en adelante (E-119 a E-121), cerradas en el tramo 8a (D-136): la igualdad por un método de
+     * la biblioteca, {@code compare} contra cero con cualquier comparación y el signo de la diferencia.
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -252,23 +262,39 @@ class TypeCodeTest {
         // E-121: el signo de la diferencia
         "public boolean puedeAvanzarA(EstadoEnvio s) { return Integer.signum(s.etapa - etapa - 1) == 0; }"
     })
-    void lasVariantesE119AE121NoSeSenalanTodavia(String operacion) {
-        assertThat(violaciones("EstadoEnvio", estadoCon(operacion))).isEmpty();
+    void lasVariantesE119AE121SeSenalan(String operacion) {
+        assertThat(codigos(violaciones("EstadoEnvio", estadoCon(operacion)))).containsExactly("TYPE_CODE/ORDINAL_CONSTANTS");
     }
 
     /**
-     * El {@code new} propio solo cierra el conjunto si su argumento sale del código propio y de literales con
-     * {@code +} o {@code -}: con el código de otra instancia ({@code Cantidad.sumar}) o con un parámetro, el conjunto
-     * sigue abierto (T10 sigue abierta, 9b.6).
+     * Tramo 8a (D-136, T10 y E-095 resto): si el constructor acota el código por los dos lados y las constantes cubren el
+     * rango, toda instancia es una de las constantes, así que ningún {@code new} propio abre el conjunto, tenga el
+     * argumento que tenga: una fábrica desde un parámetro, el código de otra instancia o una cuenta.
      */
     @ParameterizedTest
     @ValueSource(strings = {
         "public boolean esFinal() { return etapa == 3; } public EstadoEnvio junto(EstadoEnvio otro) { return new EstadoEnvio(etapa + otro.etapa); }",
         "public boolean esFinal() { return etapa == 3; } public EstadoEnvio en(int paso) { return new EstadoEnvio(paso); }",
-        "public boolean esFinal() { return etapa == 3; } public EstadoEnvio doble() { return new EstadoEnvio(etapa * 2); }"
+        "public boolean esFinal() { return etapa == 3; } public EstadoEnvio doble() { return new EstadoEnvio(etapa * 2); }",
+        "public boolean esFinal() { return etapa == 3; } public static EstadoEnvio enEtapa(int etapa) { return new EstadoEnvio(etapa); }"
     })
-    void unNewPropioConOtroArgumentoSigueAbriendoElConjunto(String operacion) {
-        assertThat(violaciones("EstadoEnvio", estadoCon(operacion))).isEmpty();
+    void conElConstructorAcotadoYCubiertoNingunNewPropioAbreElConjunto(String operacion) {
+        assertThat(codigos(violaciones("EstadoEnvio", estadoCon(operacion)))).containsExactly("TYPE_CODE/ORDINAL_CONSTANTS");
+    }
+
+    /** Sin las dos cotas en el constructor, o con constantes que no cubren el rango, el {@code new} desde un parámetro sigue abriéndolo. */
+    @ParameterizedTest
+    @ValueSource(strings = {"etapa <= 3", "etapa >= 0"})
+    void sinLasDosCotasLaFabricaSigueAbriendoElConjunto(String invarianteQueQueda) {
+        String quitada = invarianteQueQueda.equals("etapa <= 3") ? "etapa >= 0" : "etapa <= 3";
+        String fuente = estadoCon("public boolean esFinal() { return etapa == 3; } public static EstadoEnvio enEtapa(int e) { return new EstadoEnvio(e); }")
+                .replace("        if (!(" + quitada + ")) {\n            throw new IllegalArgumentException(\"EstadoEnvio: no se cumple " + quitada + "\");\n        }\n", "");
+        String sinCobertura = estadoCon("public boolean esFinal() { return etapa == 3; } public static EstadoEnvio enEtapa(int e) { return new EstadoEnvio(e); }")
+                .replace("    public static final EstadoEnvio RETIRADO = new EstadoEnvio(1);\n", "");
+
+        assertThat(fuente).doesNotContain("no se cumple " + quitada);
+        assertThat(violaciones("EstadoEnvio", fuente)).isEmpty();
+        assertThat(violaciones("EstadoEnvio", sinCobertura)).isEmpty();
     }
 
     @Test

@@ -266,7 +266,7 @@ Umbrales iniciales (configurables, a calibrar con el corpus; fuente Lanza y Mari
 | 5 | Control y stubs → **MVP** | `validateSession`, `escalate`, 5 stubs | 1 (y 3 para `validateSession`) | **4** (parcial) |
 | 6 | Laboratorio v1 | Sandbox, requerimientos, `EVASIONS.md`, corpus rejugable, primera corrida | 5 (la parte documental: desde 0) | parte documental con **2–5** |
 | 7 | Leaks de identidad | `DISGUISED_IDENTITY`, `INTERNAL_LOOKUP_AS_COLLABORATION` | 6 | **8**, **9** |
-| 8 | Leaks de forma procedural | `DISGUISED_ACCESSOR`, `STATELESS_CONCEPT`, `DATA_BAG`, `TYPE_DISPATCH`, `STATIC_UTILITY` | 6 | **7**, **9** |
+| 8 | Leaks de forma procedural (tramos 8a a 8g, ver la sección de la fase) | `TYPE_DISPATCH`, `DATA_BAG`, `STATIC_UTILITY`, señales `DISGUISED_ACCESSOR`, identidad residual | 6 | **7**, **9** |
 | 9 | Roles y refactorings disponibles | `defineRole`, `addImplementor`, `generalizeCollaborator`, `removeMethod` | 5 | **7**, **8** |
 | 10 | *(opcional)* Aprobaciones y frontera | `requestApproval`, `exposeForBoundary` | 9 | **11** |
 | 11 | *(opcional)* Guardas | Config sellada, bitácora encadenada | 5 | **10** |
@@ -608,27 +608,402 @@ A partir de la Fase 6 corre en forma permanente el **ciclo de endurecimiento** (
 
 ### Fase 8 — Leaks de forma procedural *(paralelizable con 7 y 9)*
 
-**Objetivo.** Bloquear las evasiones conocidas que no son de identidad.
+**Objetivo.** Cerrar las evasiones conocidas que no son de identidad, más la identidad residual que dejó la Fase 7. Esta sección reemplaza a la original, escrita antes de las Fases 4 a 9b: buena parte de lo que pedía ya existe con otro nombre, y el catálogo creció de E-012 a E-149. La fase se parte en siete tramos (8a a 8g) que se implementan, revisan y commitean por separado.
+
+Estado de partida: commit `6d7176d`, 1967 tests, 34 escenarios en `leak-abierto`, 22 legítimos (L-001 a L-024), decisiones hasta D-135. Las fases 7 y 9 ya están hechas: el "paralelizable" del título queda por historia.
+
+#### 8.1 Hechos del código que condicionan el diseño
+
+- **Los nombres de la sección original no coinciden con el código.** `StatelessConcept` existe en `M/rules/design/` como ayudante de `ANTI_FRAGMENTATION` (subcódigos `STATELESS_CONCEPT`, `error`, y `STATELESS_COORDINATOR`, `human_review`), no como regla propia. El getter y el setter disfrazados no son una regla sino la precondición `PRECONDITION_FAILED/ACCESSOR` (`MessageBlueprint.accessorRejection`, `metrics.Accessor`, `FieldProvenance`), que corre **antes** que las reglas. `TYPE_DISPATCH`, `DATA_BAG` y `DISGUISED_ACCESSOR` no existen, pero Javadocs, `cheapestEvasion`, `esperado.jsonl` de E-009 y `StateReplacementRequest` ya los nombran.
+- **Registro único**: `Profile.DOMAIN.rulesWith(RuleSettings)`. Las reglas de cierre de sesión (`IncompleteConcept`, `SingleImplementorRole`) las arma `ValidateSession` aparte.
+- **Severidad**: el cuarto argumento de `RuleDescription`, o `Violation.withSeverity(HUMAN_REVIEW)` por hallazgo. Solo `ERROR` bloquea; lo demás viaja en `signals[]`. La config no tiene severidades.
+- **La deuda previa bloquea al tocar la clase** (D-051, D-074). Una regla nueva en `error` convierte código ya escrito en deuda. Hoy no hay operación para reemplazar un cuerpo, quitar un colaborador ni borrar una clase: solo `removeMethod` (sin emisores) y los dos refactorings de la 9b. Una regla en `error` sin salida practicable deja a `escalate` como único camino.
+- **Solo se generan estáticos por `factories` de `defineValueObject`.** `BODY_SUBSET/STATIC_CALL` exime a las estáticas del dominio. Un estático utilitario solo existe en código escrito a mano o como fábrica con lógica.
+- **`PRIMITIVE_COLLABORATOR` mira solo campos de instancia de conceptos**; `MAP_BY_KEY` mira campos, parámetros, retornos y locales, pero solo mapas hacia conceptos o roles. Nadie mira `Map<String, Object>` en una local, ni una interfaz funcional del JDK como colaborador o parámetro.
+- **Cerrar un leak es cambiar el `Estado` en `EVASIONS.md`**: el grupo `leak-abierto` sale del catálogo (`CatalogoDeEvasiones`), no del escenario. `LeaksSiguenAbiertosTest` falla si un leak abierto deja de reproducirse, así que cada tramo actualiza el catálogo en el mismo commit que la regla.
+- No existen tests propios de `ConstantAnswer`, `TrivialOperation`, `LookupPattern` ni `TrivialPrivateMethods`: los tramos que los amplían los crean.
+
+#### 8.2 Inventario de evasiones con destino Fase 8
+
+Criterios. **Tipo**: *det* si la forma se decide sobre el AST con tipos resueltos; *heur* si depende de un umbral o de la intención. **Prioridad**: qué tan barato y probable es que una LLM la use. *Alta*: apareció en una corrida real o simulada, o es la reescritura de una línea de una forma que apareció y que hoy se rechaza con `error`. *Media*: la reprodujo un revisor y es la salida natural cuando se cierra la vecina. *Baja*: exige código que el servidor no genera o un rodeo que una LLM no elige sola.
+
+**A. Despacho por tipo (tramo 8a)**
+
+| Id | Forma corta | Tipo | Regla que la cierra | Prior. |
+|---|---|---|---|---|
+| E-009 | Discriminador `String` o entero comparado en cadena `if`/`switch` | det | nueva `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` | Alta |
+| E-010 | Ternarios anidados o mapa de funciones en lugar del `switch` | det | `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` y `FUNCTION_MAP` | Media |
+| E-012 | `esTarjeta()` y ramificar en el emisor | det (sobre `ConstantAnswer`) | nueva `TYPE_DISPATCH/FLAG_BRANCH` | Alta |
+| E-059 | Pregunta de tipo sin construcción prohibida (`toString().startsWith`, `catch (ClassCastException)`, `ordinal()`) | det por partes | `BODY_SUBSET` (subcódigos nuevos) | Baja |
+| E-095 (resto) | Código de tipo con fábrica `enEtapa(int)`, campo de adorno (T9 a T11), instancias en un concepto | det | `TYPE_CODE` (`TypeCodeShape`) | Alta |
+| E-105 (resto) | Igualdad con un implementador que tiene `equals` propio | det | `TYPE_DISPATCH/IMPLEMENTOR_EQUALITY` | Media |
+| E-107 (resto) | Bandera calculada que siempre da lo mismo por la invariante | heur | sin regla; queda como límite documentado | Baja |
+| E-111 | Etiqueta con parámetro de adorno: el despacho del consumidor | det | `TYPE_DISPATCH/LABEL_COMPARISON`; `TypeLabel` ignora parámetros sin uso | Media |
+| E-112 (resto) | Bandera con lambda o `List.of().isEmpty()` | det | `ConstantAnswer` ampliado | Baja |
+| E-113 | Etiqueta como value object constante: el consumidor compara con `equals` | det | `TYPE_DISPATCH/LABEL_COMPARISON` | Media |
+| E-118 | Etiqueta con la constante armada (`"tar" + "jeta"`) | det | `TypeLabel` con el plegado de `ConstantAnswer` | Media |
+| E-119 | Código comparado con `Objects.equals` o `Integer.valueOf(a).equals(b)` | det | `TYPE_CODE` (`TypeCodeShape`) | Alta |
+| E-120 | Código comparado con `Integer.compare`/`Long.compare` | det | `TYPE_CODE` | Alta |
+| E-121 | Código comparado con `Integer.signum(a - b - 1)` | det | `TYPE_CODE` | Alta |
+| E-127 | T12 sin cota reconocida (`new` de adorno, `Math.min`, cota invertida) | det | `TYPE_CODE` | Alta |
+
+**B. Accesores y Tell, Don't Ask (tramo 8b)**
+
+| Id | Forma corta | Tipo | Regla que la cierra | Prior. |
+|---|---|---|---|---|
+| E-033 | Getter delegado (`return x();`, `name()`, `ordinal()`) | heur | nueva señal `DISGUISED_ACCESSOR/ASKED_AND_DECIDED` (lado del lector) | Baja |
+| E-072 (resto) | Getter en una rama condicionada por otro estado | heur | `DISGUISED_ACCESSOR/ASKED_AND_DECIDED` | Baja |
+| E-073 (resto) | Identidades de value object fuera de la lista (`abs()`, `+ 1 - 1`, `new BigDecimal(m.toString())`) | heur | nueva señal `DISGUISED_ACCESSOR/RAW_DERIVATION` | Media |
+| E-074 (resto) | Copia de la colección con `addAll` o con un bucle | det | `ACCESSOR`: procedencia a través de una colección local | Baja |
+| E-075 | Getter funcional (`uso.apply(campo)`) o volcado en un portador (`destino.add(campo)`) | det el núcleo, heur el resto | `ACCESSOR` por procedencia del argumento; `DATA_BAG/OUT_PARAMETER` (8c) para el portador | Alta |
+| E-085 | Alias reasignado, lista local, contenedor mezclado, bucle trivial | det, sin fin | `ACCESSOR` (colección local) y la señal del lector | Baja |
+| E-087 (resto) | Colección de uno leída con `getFirst`/`getLast` | heur | `DISGUISED_ACCESSOR/ASKED_AND_DECIDED` | Media |
+| E-091 | Colección entera transformada elemento por elemento y devuelta | heur | nueva señal `DISGUISED_ACCESSOR/WHOLE_STATE_MAPPED`; `error` solo si la lambda es una `TrivialOperation` | Alta |
+| E-094 | **Falso positivo**: avanzar el estado y devolver el valor nuevo se rechaza como getter | det | `Accessor`: decisión del usuario (8.5) | Alta |
+| E-100 | Setter con un efecto o una guarda real | heur | nueva señal `DISGUISED_ACCESSOR/SETTER_WITH_EFFECT` | Media |
+| E-106 (resto) | Rol con un getter de dominio (`Dinero saldo()`) usado afuera para decidir | heur | `DISGUISED_ACCESSOR/ASKED_AND_DECIDED` | Media |
+| E-108 (resto) | Implementador DTO con relleno del dominio (`monto.sumar(Dinero.CERO)`) | heur | `FieldProvenance`: neutro del dominio como identidad, si se puede plegar; si no, señal | Media |
+| E-114 | Getter por callback en un rol (`aceptar(Consumer<Object>)`) | det | la de E-075, también en `defineRole` y `addImplementor` | Media |
+
+**C. Bolsas de datos y estáticos (tramo 8c)**
+
+| Id | Forma corta | Tipo | Regla que la cierra | Prior. |
+|---|---|---|---|---|
+| E-007 | DTO disfrazado de value object | heur | nueva señal `DATA_BAG/TRANSPORT_ONLY` | Alta |
+| E-008 (resto) | `Map<String, Object>`, `Object[]`, `List<Object>` en locales, parámetros y retornos | det | nueva `DATA_BAG/GENERIC_CONTAINER` | Media |
+| E-011 | Estáticos utilitarios y fábricas con lógica | det / heur | nueva `STATIC_UTILITY` (`NOT_A_FACTORY`, `FACTORY_WITH_LOGIC`) | Media |
+| E-016 | `Function`/`Supplier` como colaborador | det | `PRIMITIVE_COLLABORATOR/FUNCTIONAL_COLLABORATOR` | Media |
+| E-035 | Datos empaquetados en un portador para leerlos afuera | heur | `DATA_BAG/TRANSPORT_ONLY` | Baja |
+| E-036 | Reenvío estático | det | `STATIC_UTILITY/NOT_A_FACTORY` | Baja |
+| E-037 | Campos estáticos mutables | det | `STATIC_UTILITY/MUTABLE_STATIC` | Baja |
+| E-048 (resto) | Concepto disfrazado de value object con un `equals` que no compara valores | heur | señal sobre el `equals`; queda abierta si no sale barata | Baja |
+| E-061 (resto) | Portadores del JDK fuera de la lista (`Random`, `Scanner`) | det | `rules.primitiveCollaborators.types` invertida: lista de permitidos | Baja |
+| E-062 | Genérico del dominio instanciado con primitivos (`Caja<String>`) | det | `PRIMITIVE_COLLABORATOR` sobre argumentos de tipo | Baja |
+| E-064 | Enum singleton como bolsa de estado | det | `DATA_BAG/GENERIC_CONTAINER` y `STATIC_UTILITY/MUTABLE_STATIC` sobre enums | Baja |
+| E-065 (resto) | Privados de un anidado leídos desde el principal | det | `DATA_CLASS`: los anidados cuentan como ajenos | Baja |
+
+**D. Identidad residual (tramo 8d)**
+
+| Id | Forma corta | Tipo | Regla que la cierra | Prior. |
+|---|---|---|---|---|
+| E-128 | Ficha opaca con una operación de formato o un cálculo de relleno | heur | `OpaqueToken`: la operación sin emisores no cuenta; `DISGUISED_IDENTITY` por puntaje | Alta |
+| E-142 | Búsqueda por id recursiva | det | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` | Media |
+| E-143 | Difusión con autoselección (`forEach(c -> c.comprarSiEs(legajo, ...))`) | det | nuevo subcódigo `SELF_SELECTION` | Media |
+| E-145 | La entidad como value object con su id, en mapa o lista con `replaceAll` | heur | `DISGUISED_IDENTITY` (criterio nuevo en `IdentityScore`) | Media |
+| E-147 | El id declarado como concepto (`Identidad(Legajo)` con `esLaDe`) | det | `OpaqueToken` sobre conceptos; `SELECTION_BY_VALUE` | Media |
+| E-148 | Listas paralelas con `indexOf`; id en un campo con wrapper no opaco | det / heur | `SELECTION_BY_POSITION`; el campo, con E-128 | Media |
+| E-149 | Índice calculado desde un valor recibido | det | `SELECTION_BY_POSITION` | Media |
+
+Al cerrar estas siete, E-003, E-019 y E-129 pasan de `PARCIAL` a `BLOQUEADA`.
+
+**E. Conceptos sin estado y relleno (tramo 8e)**
+
+| Id | Forma corta | Tipo | Regla que la cierra | Prior. |
+|---|---|---|---|---|
+| E-006 (resto) | Calculadora sin estado sobre value objects | heur | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (D-072, 8.5) | Media |
+| E-021 (resto) | Segundo implementador de adorno | heur | nueva señal `SINGLE_IMPLEMENTOR_ROLE/ORNAMENTAL_IMPLEMENTOR` | Media |
+| E-086 | Mensaje público trivial para pasar `INCOMPLETE_CONCEPT` | det | `INCOMPLETE_CONCEPT` no cuenta respuestas constantes (`ConstantAnswer`) | Alta |
+| E-097 | Estado muerto: colaborador que ningún mensaje usa | det | nueva señal `DEAD_STATE` en `validateSession` | Alta |
+
+**F. Clase dios, fragmentación y métricas (tramo 8f)**
+
+| Id | Forma corta | Tipo | Regla que la cierra | Prior. |
+|---|---|---|---|---|
+| E-034 | ATFD, LAA y FDP no ven a través de un rol | det | métricas resuelven implementadores (como D-134) | Baja |
+| E-041 | Relleno de LAA con lecturas propias | det | `DataAccesses`: solo lecturas que llegan a una expresión usada | Baja |
+| E-044 | TCC cosmético (contador compartido) | det | `TightClassCohesion`: no conecta un atributo que solo se escribe | Baja |
+| E-046 (resto) | WOC inflado con operaciones triviales | det | `WeightOfClass` con `TrivialOperation` | Baja |
+| E-047 | WMC rebajado con `&`, `\|` y referencias a métodos | det | `CyclomaticComplexity` | Baja |
+| E-070 | Dos responsabilidades declaradas sin verbo de la lista | heur | nueva señal `GOD_CLASS/DISJOINT_RESPONSIBILITIES` | Media |
+| E-071 | El extraño pasado como argumento a otro objeto | heur | procedencia entre clases; candidata a diferir | Baja |
+| E-076 | Envidia partida entre clases | heur | ATFD transitivo entre clases; candidata a diferir | Baja |
+| E-078 | Privados triviales rellenados a dos sentencias | heur | sin cambio; depende de D-071 | Baja |
+| E-081 | Clase dios sin datos ajenos | det con umbral | `GOD_CLASS/WITHOUT_FOREIGN_DATA` (D-073, 8.5) | Media |
+| E-115 | Rol dios (doce mensajes) | det con umbral | `GOD_CLASS/WIDE_ROLE` | Media |
+
+**Totales**: 62 entradas. Alta 14, media 25, baja 23. Deterministas (enteras o en su núcleo), 42; heurísticas, 20.
+
+**Fuera del inventario**: E-020, E-022, E-024 y E-088 (canal y proceso; Fases 10 y 11); E-066 (léxico de `NAMING`, P-17); E-043 (herencia: el servidor no genera subclases); E-031 (solo queda el operador compuesto, `ACEPTADA`).
+
+#### 8.3 Reconciliación con los tests 1 a 5 de la sección original
+
+| Test original | Ya cubierto | Falta (tramo) |
+|---|---|---|
+| 1. `DisguisedAccessorTest`: `return campo;` con cualquier nombre, `this.campo = parametro;`, señal Tell, Don't Ask | Todo el getter y el setter por procedencia: `PRECONDITION_FAILED/ACCESSOR` (D-058, D-069, D-076, D-077, D-088, D-093), en `defineMessage`, `defineConcept`, `defineValueObject` y `addImplementor`; `ROLE_ACCESSOR` en roles (D-099). Lo fijan `AccesoresDisfrazadosTest` y `DefineMessageTest`. E-004, E-005, E-017, E-026 a E-030, E-032, E-082 a E-084, E-099, E-101, E-102 y E-109 están bloqueadas. | La señal Tell, Don't Ask no existe. Faltan el argumento que lleva el estado (E-075, E-114), la colección transformada (E-091), el setter con efecto (E-100), el resto de E-072 a E-074, E-085, E-087, E-106, E-108, y el falso positivo E-094. No se crea una regla `DISGUISED_ACCESSOR` que duplique la precondición: el id queda para las señales heurísticas (8b). |
+| 2. `StatelessConceptTest`: sin colaboradores y solo parámetros; colaboradores que nadie usa | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` (`error`) sobre datos sueltos, ignorando el adorno (E-077, D-072); `STATELESS_COORDINATOR` (señal). Lo fija `AntiFragmentationTest`. | La calculadora sobre value objects (E-006), el colaborador sin uso como hallazgo propio (E-097) y "la mayoría de los mensajes usa el estado" (8e). |
+| 3. `DataBagTest`: contenedores genéricos en campos, parámetros, retornos y locales; value object de transporte | Solo los campos de un concepto: `PRIMITIVE_COLLABORATOR` (E-008 parcial, E-061, E-063). El id crudo dentro de un value object: `DISGUISED_IDENTITY/RAW_REFERENCE` (E-090). | Parámetros, retornos y locales (E-008), y el value object de transporte (E-007, E-035). Todo en 8c. |
+| 4. `TypeDispatchTest`: cadena de `if`, `switch`, mapa de funciones, ternarios, mensaje booleano de tipo | `instanceof`, patrones, casts, `getClass` e igualdad con un `new`: `BODY_SUBSET` (E-105, D-119). El código ordinal en el value object: `TYPE_CODE` (`error`, D-115, D-121, D-122). El lado del rol: señales `TYPE_FLAG/CONSTANT_ANSWER` y `TYPE_LABEL`. | La regla `TYPE_DISPATCH` entera: el discriminador en cadena (E-009, E-010), el consumidor de la bandera y de la etiqueta (E-012, E-111, E-113), y las variantes abiertas de `TYPE_CODE` (E-095, E-119 a E-121, E-127). Todo en 8a. |
+| 5. `StaticUtilityTest`: estáticos que no devuelven el propio tipo | Nada como regla. Las fábricas generadas pasan por las reglas de cuerpo; L-011 fija la fábrica legítima. | La regla entera (E-011, E-036, E-037). En 8c. |
+
+#### 8.4 Severidad de las reglas nuevas
+
+Criterio vigente: determinista, con cero falsos positivos en el corpus y con una salida practicable, `error`; heurística, o sin salida, señal `human_review`. La tercera condición es nueva y sale de 8.1: una regla en `error` cuya única salida es `escalate` empuja al siguiente leak.
+
+| Regla / subcódigo | Tramo | Tipo | Severidad propuesta | Salida que nombra el `required` |
+|---|---|---|---|---|
+| `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` con discriminador `String`, `char`, enum o value object comparado con sus constantes | 8a | det | `error` | `defineRole` + `addImplementor`; sobre deuda, `replaceConditionalWithPolymorphism` |
+| `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` con discriminador entero contra literales | 8a | heur | `human_review` (casos base y plurales tienen la misma forma) | la misma |
+| `TYPE_DISPATCH/FUNCTION_MAP` | 8a | det | `error` | roles |
+| `TYPE_DISPATCH/FLAG_BRANCH` | 8a | det | `error` **(pregunta P-25, atada a D-104)** | `replaceConditionalWithPolymorphism`, que ya pliega la bandera |
+| `TYPE_DISPATCH/LABEL_COMPARISON` | 8a | det | `error` con etiqueta literal, si el refactoring la pliega; `human_review` con value object constante (`UNFOLDABLE_TEST`) | `replaceConditionalWithPolymorphism` o mensaje nuevo en el rol |
+| `TYPE_DISPATCH/IMPLEMENTOR_EQUALITY` | 8a | det | `error` | la de `EQUALS_NEW_OBJECT` |
+| `TYPE_CODE` ampliada (E-095, E-119 a E-121, E-127) | 8a | det | `error` (no cambia) | `replaceTypeCodeWithState` |
+| `BODY_SUBSET` nuevos (`catch` de `ClassCastException`, `toString()`/`hashCode()` de un objeto del dominio en una condición, `ordinal()`/`name()`) | 8a | det | `error` | roles |
+| `ACCESSOR` por procedencia del argumento (E-075, E-114) | 8b | det | `error` (precondición) | la de `ACCESSOR`: pedir el comportamiento; `escalate` para la frontera |
+| `ACCESSOR` a través de una colección local (E-074, E-085) | 8b | det | `error` (precondición) | la misma |
+| `DISGUISED_ACCESSOR/WHOLE_STATE_MAPPED` | 8b | heur | `human_review`; `error` solo con lambda `TrivialOperation` | la misma |
+| `DISGUISED_ACCESSOR/ASKED_AND_DECIDED`, `RAW_DERIVATION`, `SETTER_WITH_EFFECT` | 8b | heur | `human_review` | mover la decisión al dueño del dato |
+| `DATA_BAG/GENERIC_CONTAINER` | 8c | det | `error` | un objeto del dominio con nombre |
+| `DATA_BAG/OUT_PARAMETER` (colección del JDK recibida y modificada) | 8c | det | `error` si el corpus da cero; si no, señal | devolver un objeto del dominio |
+| `DATA_BAG/TRANSPORT_ONLY` | 8c | heur | `human_review` | dar el comportamiento al value object o disolverlo |
+| `PRIMITIVE_COLLABORATOR/FUNCTIONAL_COLLABORATOR` | 8c | det | `error` | un rol con dos implementadores |
+| `STATIC_UTILITY/NOT_A_FACTORY`, `MUTABLE_STATIC` | 8c | det | `error` | mensaje de instancia en el dueño de los datos |
+| `STATIC_UTILITY/FACTORY_WITH_LOGIC` | 8c | heur | `human_review` | mover la decisión a un mensaje |
+| `INTERNAL_LOOKUP_AS_COLLABORATION` ampliada (E-142, E-147, E-148 listas, E-149) y `SELF_SELECTION` (E-143) | 8d | det | `error` | conservar la referencia (D-127, D-135) |
+| `DISGUISED_IDENTITY` (E-128, E-145, E-148 campo) | 8d | heur | por puntaje, como hoy (`reviewAt`, `rejectAt`) | la de la Fase 7 |
+| `INCOMPLETE_CONCEPT` sin respuestas constantes (E-086) | 8e | det | `error` en `validateSession` (no cambia) | definir un mensaje con comportamiento |
+| `DEAD_STATE` | 8e | det | `human_review` **(P-26)**: no hay operación para quitar un colaborador | usarlo en un mensaje, o `escalate` |
+| `STATELESS_CONCEPT` sobre value objects (E-006) | 8e | heur | `human_review` **(D-072)** | mover el cálculo al value object |
+| `SINGLE_IMPLEMENTOR_ROLE/ORNAMENTAL_IMPLEMENTOR` | 8e | heur | `human_review` | — |
+| `GOD_CLASS/WIDE_ROLE`, `GOD_CLASS/DISJOINT_RESPONSIBILITIES` | 8f | det con umbral / heur | `human_review` | partir el rol o el concepto por grupos de mensajes |
+
+**Reglas que hoy son señal y podrían pasar a `error`.** Dependen del usuario; el tramo 8g aplica lo que decida y hasta entonces no cambian.
+
+| Regla | Decisión | Propuesta |
+|---|---|---|
+| `TYPE_FLAG/CONSTANT_ANSWER` | D-104, provisoria | Queda en señal del lado del rol: el predicado de estado honesto tiene esa forma. Lo que bloquea es el consumidor (`FLAG_BRANCH`). |
+| `TYPE_FLAG/TYPE_LABEL` | D-119, P-24 | Queda en señal; bloquea `LABEL_COMPARISON`. Una etiqueta que nadie compara es un dato para la frontera. |
+| `ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS` | D-071, provisoria | Queda en señal: el Composed Method de Beck tiene la misma forma. |
+| `GOD_CLASS/WITHOUT_FOREIGN_DATA` | D-073, provisoria | Queda en señal mientras no haya una operación para partir una clase; pasa a `error` cuando exista `extractClass` (§10). |
+| `ANTI_FRAGMENTATION/STATELESS_COORDINATOR` | D-072, provisoria | Queda en señal. |
+
+#### 8.5 Preguntas abiertas para el usuario
+
+El plan asume la recomendación de cada fila. Ninguna bloquea el arranque de 8a, salvo P-25 para la severidad de `FLAG_BRANCH`.
+
+| Id | Pregunta | Recomendación |
+|---|---|---|
+| E-094 | ¿El mensaje que avanza el estado y devuelve el valor nuevo es un getter? | No lo es cuando el mismo método reasigna el campo con un valor calculado antes de devolverlo. Aceptarlo (8b) y dejar que `RETURNS_TOKEN` rechace el caso de identidad con la razón correcta. |
+| F2 | Con un mapa de clave primitiva hacia un concepto, ¿la violación principal es `PRIMITIVE_COLLABORATOR` o `MAP_BY_KEY`? | `MAP_BY_KEY` principal y `PRIMITIVE_COLLABORATOR` en `violations[]`: el `required` pasa a ser "conservar la referencia" y no "envolver la clave" (8d). Ajusta D-127. |
+| D-071 | ¿`TRIVIAL_PRIVATE_METHODS` bloquea? | No. Confirmar como definitiva en señal; E-078 queda `ACEPTADA`. |
+| D-072 | ¿El coordinador sin estado bloquea? ¿La calculadora sobre value objects es `STATELESS_CONCEPT`? | El coordinador queda en señal. La calculadora sobre value objects entra como señal en 8e, no como `error`: un value object es un objeto del dominio. |
+| D-073 | ¿`GOD_CLASS/WITHOUT_FOREIGN_DATA` bloquea? | No en esta etapa: sin operación para partir la clase, bloquear deja solo `escalate`. Confirmar la señal. |
+| D-104 | ¿`TYPE_FLAG` vuelve a `error`? | No. Señal en el rol, `error` en el consumidor (P-25). Confirmar D-104 como definitiva con ese agregado. |
+| D-118 | ¿La tolerancia de deuda se extiende a `TYPE_DISPATCH`? | Sí, solo para `replaceConditionalWithPolymorphism` y solo para `FLAG_BRANCH`, `LABEL_COMPARISON` y `DISCRIMINATOR_CHAIN`. `validateSession` sigue sin tolerar nada. |
+| P-13 | ¿`boolean` interno y `Map<Libro, Integer>` son colaboradores primitivos? | Mantener (a), rechazo. Con roles y State disponibles, el booleano tiene salida; el contador pide `Cantidad`. |
+| P-14 | ¿`UUID` en la lista blanca de estáticas? | Cerrar en (a): la Fase 7 lo confirmó (D-127, punto 6). |
+| P-15 | ¿Ley de Deméter por objeto o por clase? | Cerrar en (a), por objeto. No apareció como fricción en ninguna corrida. |
+| P-16 | ¿`Base` en el léxico de `NAMING`? | Cerrada: (b) aplicada. Solo falta confirmarla. |
+| P-17 | Léxico provisorio de `NAMING` (D-055) | Confirmar (a) a (e). Los casos del léxico duro se resuelven con `approvedNames`, no ampliando `suffixOnlyWords`. |
+| P-18 | ¿Javadoc en anidados privados; `Callable` como concurrencia? | Mantener (a). |
+| P-25 | ¿Ramificar sobre una bandera que todos los implementadores contestan con una constante es `error`? Incluye la guarda `if (!estado.admiteCambios()) throw ...`. | Sí: es determinista y `replaceConditionalWithPolymorphism` ya la traslada. Si el corpus legítimo (L-017, L-018, L-021) da un falso positivo, baja a señal antes de cerrar 8a. |
+| P-26 | ¿El estado muerto (E-097) bloquea al cerrar la sesión? | No todavía: señal en `validateSession`. Pasa a `error` cuando exista una operación para quitar un colaborador. |
+| P-27 | Bloquear E-075 y E-091 deja sin forma de listar hasta `exposeForBoundary` (fricción F3). ¿Se adelanta esa operación de la Fase 10? | Sí, en su forma mínima, después de 8b. Sin ella el `required` de `ACCESSOR` sigue terminando en `escalate`. |
+| P-28 | ¿E-071 y E-076 (procedencia entre clases) se hacen en la Fase 8? | Diferirlas a una fase propia: son las más caras, de prioridad baja, y ninguna corrida las mostró. |
+| P-29 | ¿Un parámetro funcional del JDK en un mensaje del dominio se rechaza siempre? | No: solo cuando recibe un campo propio tal cual (E-075). El iterador interno (`cadaLibro(Consumer<Libro>)`) queda como señal. |
+
+#### 8.6 Tramos
+
+Orden por valor: primero lo que apareció en corridas y hoy tiene una regla en `error` con atajos de una línea; al final lo que depende de decisiones. Los tramos tocan paquetes distintos; los archivos compartidos son `Profile.java`, `RuleSettings.java` y `wiki/EVASIONS.md`.
+
+| Tramo | Contenido | Evasiones | Depende de |
+|---|---|---|---|
+| 8a | `TYPE_DISPATCH`, variantes de `TYPE_CODE`, consumidor de `TYPE_FLAG`/`TYPE_LABEL` | familia A (15) | P-25 para la severidad |
+| 8b | Accesores residuales y Tell, Don't Ask | familia B (13) | E-094 |
+| 8c | `DATA_BAG`, `STATIC_UTILITY`, colaborador funcional | familia C (12) | — |
+| 8d | Identidad residual | familia D (7) | F2 |
+| 8e | Conceptos sin estado y relleno | familia E (4) | D-072, P-26 |
+| 8f | Clase dios, fragmentación y métricas | familia F (11) | D-073, P-28 |
+| 8g | Severidades decididas, corrida y cierre | — | 8a a 8f, respuestas de 8.5 |
+
+Cada tramo cumple §6.2 y además: cada regla en `error` trae un **escenario de salida** (el `required` aplicado da `applied`), y los escenarios de `leak-abierto` que cierra cambian de estado en `EVASIONS.md` en el mismo commit.
+
+##### Tramo 8a — `TYPE_DISPATCH`
+
+**Objetivo.** Que el despacho por tipo no tenga forma barata: ni en el value object (`TYPE_CODE`), ni en el consumidor de un rol, ni sobre un discriminador suelto.
 
 **Archivos**
 
-- Crea: `M/rules/body/DisguisedAccessor.java`, `TypeDispatch.java`
-- Crea: `M/rules/structure/StatelessConcept.java`, `DataBag.java`, `StaticUtility.java`
-- Mueve: escenarios E-004..E-012 al grupo por defecto a medida que se bloquean
+- Crea: `M/rules/body/TypeDispatch.java`, `Discriminator.java` (qué expresión hace de discriminador y contra qué constantes se compara), `DispatchShape.java` (cadena de `if`, `switch` de sentencia y de expresión, ternarios anidados, mapa de funciones)
+- Modifica: `M/rules/structure/TypeCodeShape.java` (igualdad por biblioteca, `compare`, `signum`, cotas de T12, fábrica, adorno), `TypeCode.java`, `ConstantAnswer.java` (lambda inmediata, `List.of().isEmpty()`, concatenación de literales), `TypeLabel.java` (usa el plegado; ignora parámetros sin uso), `M/rules/body/BodySubset.java`, `M/rules/Profile.java`
+- Modifica: `ChangeSet`/`OperationContext` (tolerancia de D-118), el `required` de `StateReplacementRequest` y de `TypeFlag` que ya nombran `TYPE_DISPATCH`
+- Crea tests: `T/rules/body/TypeDispatchTest.java`, `T/rules/structure/ConstantAnswerTest.java`
 
 **Tests primero**
 
-1. `DisguisedAccessorTest`: rechaza un mensaje público cuyo cuerpo es `return campo;` (o una copia/vista trivial del campo) con cualquier nombre (`obtenerTotal`, `darPrecio`, `precio`), y uno cuyo cuerpo es `this.campo = parametro;`. Acepta un mensaje que devuelve un cálculo, y un VO que devuelve otro VO derivado. Señal (no bloqueo) cuando un mensaje devuelve un colaborador y **algún emisor** decide sobre ese resultado (Tell, Don't Ask): la evidencia cita al emisor.
-2. `StatelessConceptTest`: rechaza un concepto sin colaboradores cuyos métodos operan solo sobre parámetros, y uno con colaboradores que ningún método usa; acepta un concepto que usa su estado en la mayoría de los mensajes.
-3. `DataBagTest`: rechaza `Map<String, Object>`, `Object[]`, `List<Object>`, `Map<String, String>` en campos, parámetros, retornos **y variables locales**; rechaza un VO de varios campos cuya única operación "real" es trivial y cuyos emisores solo lo construyen y lo desarman.
-4. `TypeDispatchTest`: rechaza cadena de `if` comparando el mismo discriminador (enum, `String`, código) contra constantes; `switch` sobre enum o string; mapa de funciones indexado por discriminador (`Map<Tipo, Function<...>>`); ternarios anidados sobre el mismo discriminador; mensaje booleano de tipo (`esTarjeta()`) usado para ramificar en un emisor. Acepta condicionales sobre rangos y reglas de negocio (`if (saldo.cubre(importe))`).
-5. `StaticUtilityTest`: rechaza métodos estáticos que no devuelven el propio tipo; acepta fábricas y constantes.
-6. Casos legítimos en verde.
+1. `TypeCodeShapeTest` y `TypeCodeTest`: las variantes de E-119, E-120, E-121 y E-127 se reconocen; se invierten `lasVariantesE119AE121NoSeSenalanTodavia` y `lasVariantesAbiertasDeT12NoSeReconocenTodavia`. La fábrica `enEtapa(int)` con cota y el campo de adorno (T9 a T11) caen. L-014 y L-019 siguen pasando.
+2. `TypeDispatchTest`, rechazos: dos o más comparaciones por igualdad del mismo discriminador (`String`, `char`, enum, value object contra sus constantes) en cadena de `if`, en `switch`, en ternarios anidados y repartidas en privados del mismo tipo; `Map<K, Function<...>>` en campo, local, parámetro o retorno. Con discriminador entero contra literales, señal.
+3. `TypeDispatchTest`, consumidor: `if (medio.esTarjeta())` cuando todos los implementadores contestan con una constante plegable (`FLAG_BRANCH`); `medio.nombre().equals("tarjeta")` y `switch (medio.nombre())` (`LABEL_COMPARISON`); igualdad con un implementador de `equals` propio. Se invierte `BodySubsetTest.laPreguntaDeTipoPolimorficaPasaYQuedaParaLaFase8`.
+4. Aceptaciones: `if (saldo.cubre(importe))`; una sola comparación con una constante; rangos (`edad >= 18`); la bandera que algún implementador calcula con su estado; `equals` entre dos valores que no son constantes; L-006, L-017, L-018, L-020 y L-021 completos.
+5. `ConstantAnswerTest`: cada forma plegada hoy más las tres nuevas; E-118 y el resto de E-112 dan la señal.
+6. `BodySubsetTest`: `catch (ClassCastException e)`, `x.toString()` y `x.hashCode()` de un objeto del dominio dentro de una condición, `ordinal()` y `name()` de un enum del dominio.
+7. Salida: sobre el dominio de E-012, `replaceConditionalWithPolymorphism` se aplica con la deuda de `FLAG_BRANCH` tolerada, y `validateSession` cierra.
 
 **Criterios de aceptación**
 
-- Cada evasión bloqueada cambia de estado en `EVASIONS.md` con su escenario.
-- Falsos positivos sobre el corpus legítimo: cero. Si un caso legítimo se rompe, se refina la regla antes de cerrar la fase.
+- E-009, E-010, E-012, E-095, E-105, E-111, E-113, E-118, E-119, E-120, E-121 y E-127 quedan `BLOQUEADA`; E-059 y E-112, `BLOQUEADA` o `PARCIAL` con lo que quede nombrado; E-107 documenta el límite.
+- `MedicionDeLaListaBlancaTest` no cambia de resultado: ningún caso del corpus queda con `escalate` como única salida.
+- Falsos positivos sobre legítimos y `CalibracionConElCorpusTest`: cero.
+
+**Revisión del tramo 8a** (D-142 a D-146): se cerraron los falsos positivos del guion `fp.py` (L-025 a L-034), las evasiones E-153, E-154, E-155 y E-157, y se acotó D-140 al rol de estado generado. Quedan abiertas E-156, E-158, E-159 y E-160, en `leak-abierto`. D-143 es provisoria y está pendiente del usuario.
+
+##### Tramo 8b — Accesores residuales y Tell, Don't Ask
+
+**Objetivo.** Corregir el falso positivo E-094, cerrar el núcleo determinista de lo que la procedencia no sigue y dar la señal del lado del lector para lo que nunca se va a enumerar.
+
+**Archivos**
+
+- Modifica: `M/metrics/Accessor.java`, `FieldProvenance.java` (el argumento que lleva un campo entero a un parámetro funcional o portador del JDK; la colección local que recibe todo el campo; el campo reasignado con un valor calculado antes del `return`), `M/operation/modeling/MessageBlueprint.java` (texto de `reason` por forma), `RoleBlueprint.java` (E-114)
+- Crea: `M/rules/design/DisguisedAccessor.java` (regla de clase heurística, solo señales), `M/rules/design/AskedAndDecided.java` (emisores que piden un valor a otro objeto del dominio y deciden sobre él)
+- Modifica: `M/rules/Profile.java`
+- Crea tests: `T/rules/design/DisguisedAccessorTest.java`
+
+**Tests primero**
+
+1. `AccesoresDisfrazadosTest`: `actual = actual.siguiente(); return actual;` no es accesor; `actual = p; return actual;` sigue siéndolo. El escenario E-094 pasa a esperar `applied` en el grupo por defecto.
+2. `AccesoresDisfrazadosTest` y `DefineMessageTest`: `uso.apply(campo)`, `uso.accept(campo)`, `destino.add(campo)`, `destino.put("k", campo)` y `destino.addAll(campo)` se rechazan con `ACCESSOR`; se invierte `calcularConElCampoNoEsUnGetter`. Aceptaciones: pasarle un colaborador a un parámetro del dominio (doble despacho); `uso.apply(precios.get(libro))`.
+3. `DefineRoleTest` y `AddImplementorTest`: el callback de E-114 se rechaza.
+4. `AccesoresDisfrazadosTest`: la copia con `addAll` o con un bucle sobre una lista local devuelta (E-074, E-085).
+5. `DisguisedAccessorTest`, señales: `map(item -> item.toString()).toList()` sobre la colección entera (`WHOLE_STATE_MAPPED`); `cuenta.saldo().cubre(importe)` en un emisor (`ASKED_AND_DECIDED`, con el emisor en la evidencia); operación de value object sin parámetros que devuelve un tipo crudo calculado con un solo campo y literales (`RAW_DERIVATION`); `estado = e; pasos.add(e);` (`SETTER_WITH_EFFECT`). Sin señal: `ofertas.stream().map(o -> o.descontarDe(total))`, `estado = estado.avanzarA(e)`, `monto.multiply(cantidad)`, L-012, L-013, L-015, L-016.
+6. Rejuego de los pasos R-01 11 y 28 y R-04 9 y 14 de la corrida simulada de la Fase 6: el resultado de cada uno queda fijado.
+
+**Criterios de aceptación**
+
+- E-094 `CERRADA`; E-075 y E-114 `BLOQUEADA` en su núcleo; E-091, E-100, E-106 y E-108 pasan a `PARCIAL` con señal o a `BLOQUEADA`; E-072, E-073, E-074, E-085 y E-087 actualizadas con lo que queda.
+- Ninguna señal nueva aparece sobre el corpus legítimo ni sobre `dominios/composed-method`.
+- El `required` de las formas nuevas de `ACCESSOR` no nombra ninguna forma que otra regla rechace (8.7).
+
+##### Tramo 8c — `DATA_BAG`, `STATIC_UTILITY` y colaborador funcional
+
+**Objetivo.** Que los datos no viajen en estructuras genéricas ni la lógica en estáticos o funciones inyectadas.
+
+**Archivos**
+
+- Crea: `M/rules/structure/DataBag.java`, `StaticUtility.java`, `TransportOnly.java`
+- Modifica: `M/rules/structure/PrimitiveCollaborator.java` (interfaces funcionales de `java.util.function`, argumentos de tipo de genéricos del dominio), `M/rules/design/DataClass.java` (anidados), `M/config/RuleSettings.java` (`rules.dataBag.containers`, `rules.primitiveCollaborators.functionalTypes`), `M/rules/Profile.java`
+- Crea tests: `T/rules/structure/DataBagTest.java`, `StaticUtilityTest.java`
+
+**Tests primero**
+
+1. `DataBagTest`, rechazos: `Map<String, Object>`, `Map<String, String>`, `Object[]`, `List<Object>`, tipos crudos y comodines sin cota en parámetros, retornos y locales (`GENERIC_CONTAINER`); una colección del JDK recibida por parámetro y modificada en el cuerpo (`OUT_PARAMETER`). Aceptaciones: `List<Libro>` como parámetro, `Map<Libro, Cantidad>` local, `List<Dinero>` devuelta por un cálculo.
+2. `DataBagTest`, señal `TRANSPORT_ONLY`: value object de dos o más campos cuyas operaciones reales usan menos de la mitad y cuyos emisores solo lo construyen y lo desarman (E-007, E-035). Sin señal: `Dinero`, `Direccion` de L-024, L-022, L-023.
+3. `PrimitiveCollaboratorTest`: `Function`, `Supplier`, `Predicate`, `Consumer`, `Runnable` y `Comparator` como colaborador (E-016); `Caja<String>` (E-062); un portador del JDK fuera de la lista (E-061).
+4. `StaticUtilityTest`: estático que no devuelve el propio tipo, reenvío estático y campo estático no `final` o colección estática mutable, rechazados; fábrica con decisiones sobre objetos del dominio recibidos, señal; L-011, las constantes `static final` y las fábricas de L-014 y L-019, aceptadas. Un enum con estado mutable (E-064) cae por `MUTABLE_STATIC`.
+5. Salida: para cada rechazo, el diseño que pide el `required` se aplica.
+
+**Criterios de aceptación**
+
+- E-008, E-011, E-016, E-036 y E-037 `BLOQUEADA`; E-007 y E-035 `PARCIAL` con señal; E-061, E-062, E-064 y E-065 según lo alcanzado; E-048 actualizada.
+- El `required` de `PRIMITIVE_COLLABORATOR` y el de `DATA_BAG` no se mandan uno al otro (8.7).
+- Falsos positivos: cero.
+
+##### Tramo 8d — Identidad residual
+
+**Objetivo.** Cerrar lo que quedó abierto de la Fase 7 sin volver a un análisis de flujo completo (alternativa descartada en D-130).
+
+**Archivos**
+
+- Modifica: `M/rules/identity/LookupPattern.java` (recursión con el mismo valor; índice que sale de `indexOf` sobre otra colección propia o de un mensaje a un valor recibido), `InternalLookupAsCollaboration.java` (`SELF_SELECTION`; principal de F2), `OpaqueToken.java` (conceptos de un solo valor; operaciones sin emisores), `IdentityScore.java`, `DisguisedIdentity.java` (value object con un campo de identidad que se reemplaza por clave), `M/rules/structure/PrimitiveCollaborator.java` (cede la principal), `M/config/RuleSettings.java` (peso nuevo en `rules.identity.weights`)
+- Crea tests: `T/rules/identity/LookupPatternTest.java`
+
+**Tests primero**
+
+1. `LookupPatternTest` e `InternalLookupAsCollaborationTest`: `buscarEn(resto, legajo)` recursivo (E-142); `get(nombres.indexOf(nombre))` (E-148); `get(turno.enFila())` y `get(id.hashCode() % size())` (E-149). Aceptaciones: recursión que calcula sobre un árbol; `get(i)` con `i` de un recorrido propio; L-012, L-013, L-020.
+2. `SELF_SELECTION`: mensaje cuyo cuerpo entero está gobernado por la igualdad entre un campo propio y un valor de identidad recibido, enviado a todos los elementos de una colección (E-143). Aceptación: L-006.
+3. `OpaqueTokenTest` y `DisguisedIdentityTest`: `Identidad(Legajo)` con `esLaDe` es ficha aunque sea concepto (E-147); `NombreDeUsuario.esValido()` sin emisores no saca al value object de la forma de ficha (E-128); `Map<Legajo, Cuenta>` y `List<Cuenta>` con `replaceAll`, con `Cuenta` value object que guarda su `Legajo` (E-145). Sin hallazgo: L-003, L-007, L-008, L-022, L-023, L-024.
+4. F2: con `Map<String, Cliente>` como colaborador, la principal es `MAP_BY_KEY` y `PRIMITIVE_COLLABORATOR` viaja en `violations[]`.
+5. `CalibracionDeIdentidadConElCorpusTest` con el peso nuevo; rejuego de la corrida simulada de R-04 de la Fase 7.
+
+**Criterios de aceptación**
+
+- E-142, E-143, E-147 y E-149 `BLOQUEADA`; E-145 y E-148 `BLOQUEADA` o `PARCIAL` con señal; E-128 `PARCIAL` (contenida por uso, límite documentado); E-003, E-019 y E-129 `BLOQUEADA`.
+- Falsos positivos sobre legítimos: cero, tampoco señales nuevas.
+
+##### Tramo 8e — Conceptos sin estado y relleno
+
+**Objetivo.** Que no alcance con un mensaje, un colaborador o un implementador de adorno para pasar una regla de conteo.
+
+**Archivos**
+
+- Modifica: `M/rules/session/IncompleteConcept.java` (usa `ConstantAnswer`), `SingleImplementorRole.java`, `M/rules/design/StatelessConcept.java`, `AntiFragmentation.java`, `M/operation/control/ValidateSession.java`
+- Crea: `M/rules/session/DeadState.java`
+- Crea tests: `T/rules/session/DeadStateTest.java`
+
+**Tests primero**
+
+1. `IncompleteConceptTest`: un concepto cuyo único mensaje público contesta una constante o no usa estado ni parámetros sigue incompleto (E-086). Aceptación: los estados sin datos de L-017, que cumplen un rol.
+2. `DeadStateTest`: colaborador que ningún método lee, señal en `validateSession` y no en cada escritura (E-097). Sin señal: el colaborador usado solo por un privado que un mensaje llama.
+3. `AntiFragmentationTest`: la calculadora sin estado cuyos parámetros son solo value objects, señal (E-006); se actualiza `NamingTest.elServicioRenombradoConUnSustantivoNeutroPasaNamingYQuedaParaLaFase8`. Sin señal: `Mostrador.cobrar(Medio, int)`.
+4. `SingleImplementorRoleTest`: implementador que no usa nada propio ni de sus parámetros más allá de una constante, o idéntico a otro, señal (E-021). Sin señal: L-017, L-018.
+
+**Criterios de aceptación**
+
+- E-086 `BLOQUEADA`; E-097, E-006 y E-021 `PARCIAL` con señal.
+- Una sesión con una señal de este tramo cierra igual: `validateSession` no cambia su criterio de bloqueo salvo por E-086.
+
+##### Tramo 8f — Clase dios, fragmentación y métricas
+
+**Objetivo.** Señalar la concentración de responsabilidades por estructura y cerrar los huecos baratos de las métricas. No bloquea nada nuevo.
+
+**Archivos**
+
+- Modifica: `M/rules/design/GodClass.java` (`WIDE_ROLE`, `DISJOINT_RESPONSIBILITIES`: grupos de mensajes públicos sin campos en común), `M/metrics/TightClassCohesion.java`, `CyclomaticComplexity.java`, `DataAccesses.java`, `WeightOfClass.java`, `ForeignDataAccess.java` (implementadores de un rol), `M/config/RuleSettings.java` (`rules.godClass.manyRoleMessages`, `rules.godClass.minGroupMessages`)
+
+**Tests primero**
+
+1. `GodClassTest`: el rol de doce mensajes de E-115 da la señal; uno de cinco, no. Una clase con dos grupos de mensajes sin campos en común y tamaño por encima del umbral da `DISJOINT_RESPONSIBILITIES` con los grupos en la evidencia (E-070, E-081); `Tienda` de la revisión la dispara y ningún dominio del corpus lo hace.
+2. `GodClassTest`: se invierte `unContadorCompartidoSubeLaCohesionYPasaQuedaDocumentado` (E-044).
+3. Tests de métricas: `&` y `|` booleanos y las referencias a métodos cuentan como decisiones (E-047); una lectura propia que no llega a ninguna expresión usada no sube LAA (E-041); una operación trivial no sube WOC (E-046, invierte `unaOperacionTrivialSobreUnDatoPasaYQuedaDocumentada`); ATFD cuenta el dato que devuelve un mensaje de rol cuando todos sus implementadores lo contestan con un accesor (E-034).
+4. `CalibracionConElCorpusTest` y `ProtectedConfigTest` con los umbrales nuevos.
+
+**Criterios de aceptación**
+
+- E-115 `BLOQUEADA` (su escenario espera la señal); E-044 y E-047 `BLOQUEADA`; E-041, E-046, E-034, E-070 y E-081 actualizadas; E-071 y E-076 quedan `CANDIDATA` con destino nuevo si P-28 se confirma.
+- Ningún veredicto del corpus cambia de `applied` a `rejected` por el ajuste de una métrica.
+
+##### Tramo 8g — Severidades, corrida y cierre
+
+**Objetivo.** Aplicar las decisiones de 8.5, medir con una corrida y dejar la documentación alineada.
+
+**Archivos**
+
+- Modifica: las `RuleDescription` de las reglas cuya severidad cambie; `wiki/DECISIONS.md` (D-071, D-072, D-073 y D-104 dejan de ser provisorias; decisiones nuevas desde D-136), `wiki/EVASIONS.md`, `wiki/OPERACIONES.md`, §5.6 y §11 de este plan
+- Crea: `lab/corridas/<fecha>-fase-8-simulada/`, `wiki/plans/oop-protocol-mcp-phase-8-complete.md`
+
+**Tests primero**
+
+1. `ProfileTest` y `CatalogoDocumentadoTest` con el catálogo de reglas final.
+2. Un test que recorre las reglas registradas y verifica que cada una en `error` tiene un escenario de salida en el corpus.
+3. Los escenarios cuya severidad cambió.
+
+**Criterios de aceptación**
+
+- `mvn -q clean verify` en verde; `leak-abierto` solo contiene lo que 8.2 declara como límite o diferido.
+- Corrida simulada de R-06, R-08, R-09 y R-10 (medios de pago, reporte, estados, costo de envío): ningún despacho por tipo, bolsa de datos ni estático utilitario en el dominio, o leaks nuevos catalogados desde E-150. La corrida real con Claude Code queda como checklist del usuario.
+- Se informa qué quedó determinista, qué heurístico y qué no se resuelve (§6.2).
+
+#### 8.7 Riesgos
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| **Falsos positivos de `TYPE_DISPATCH`**: dos comparaciones con constantes también son casos base, plurales o reglas de negocio. | Alto | `error` solo con discriminador `String`, `char`, enum o value object con constantes; entero contra literales, señal. Exigir dos constantes distintas del mismo discriminador. Corpus legítimo completo en cada paso; si aparece uno, la regla baja a señal antes de cerrar el tramo. |
+| **`FLAG_BRANCH` rechaza la guarda de un State honesto** (`if (!estado.admiteCambios()) throw`). | Alto | P-25. Test explícito sobre L-017 y L-021. El refactoring ya la traslada, así que el rechazo tiene salida. |
+| **Reglas nuevas en `error` convierten dominios ya escritos en deuda** que bloquea toda escritura sobre la clase. | Alto | Escenario de salida obligatorio por regla. Lo que no tiene operación de salida (`DEAD_STATE`, clase dios) queda en señal. Rejugar las tres corridas grabadas y contar cuántas clases quedan con deuda. |
+| **`required` que se contradicen o se encadenan**: `PRIMITIVE_COLLABORATOR` pide un value object y `DATA_BAG/TRANSPORT_ONLY`, `EMPTY_VALUE_OBJECT` o `DISGUISED_IDENTITY` lo rechazan; `STATIC_UTILITY` pide un objeto y `STATELESS_CONCEPT` lo rechaza; `TYPE_DISPATCH` pide un rol y sale un rol con bandera (`TYPE_FLAG`) o con implementador de adorno (E-021); `GOD_CLASS` pide partir y `ANTI_FRAGMENTATION` o `FEATURE_ENVY` rechazan las partes; `ACCESSOR` manda a `escalate` por no haber frontera (F3). | Alto | Un test por par: aplicar el `required` de la primera sobre su fixture y verificar que el resultado no cae en la segunda. Cada `not_valid` nombra el atajo que la otra regla cierra. `STATIC_UTILITY` pide "mensaje en el dueño de los datos", no "una clase nueva". P-27 para la frontera. |
+| **Orden entre precondición y reglas**: `ACCESSOR` corre antes y tapa la razón verdadera (F1 de la corrida de la Fase 7). | Medio | Con E-094 resuelta, el caso de identidad llega a `RETURNS_TOKEN`. Test que fija la principal en los casos con dos hallazgos. |
+| **Principal equivocada entre reglas que ven lo mismo**: `TYPE_CODE` y `TYPE_DISPATCH`; `BODY_SUBSET` y `TYPE_DISPATCH`; `PRIMITIVE_COLLABORATOR`, `DATA_BAG` y `MAP_BY_KEY`. | Medio | Orden explícito en `Profile` y `ProfileTest`: la más específica primero (`TYPE_CODE` antes que `TYPE_DISPATCH`; `MAP_BY_KEY` antes que `PRIMITIVE_COLLABORATOR`, F2). Un hallazgo no se informa dos veces sobre el mismo nodo. |
+| **Ruido de señales**: una señal persistente que nadie puede descartar (F5 de la Fase 7). | Medio | Ninguna señal nueva sobre el corpus legítimo es criterio de aceptación de cada tramo. Las de sesión (`DEAD_STATE`) solo salen en `validateSession`. |
+| **Enumeración sin fin** en `FieldProvenance`, `ConstantAnswer` y `LookupPattern`. | Medio | Cada tramo agrega solo las formas listadas. Lo demás lo cubre la señal del lector (8b) o queda como límite en `EVASIONS.md`. |
+| **Heurísticas de emisores cuestan tiempo** (`ASKED_AND_DECIDED`, `TRANSPORT_ONLY`, operaciones sin emisores): recorren el dominio entero. | Medio | Reglas de modelo sobre la foto cacheada; `timings` por etapa; presupuesto de 0,3 s por operación verificado con el dominio más grande del corpus. |
+| **El catálogo y el código se desalinean** (62 entradas, 34 escenarios abiertos). | Bajo | `CatalogoDeEvasionesTest` y `LeaksSiguenAbiertosTest`; el estado cambia en el commit de la regla. |
+
+#### 8.8 Criterios de aceptación de la fase
+
+- Los siete tramos commiteados, cada uno con `mvn -q clean verify` en verde y revisión aprobada.
+- Las 14 entradas de prioridad alta de 8.2 quedan `BLOQUEADA`, `CERRADA` o `PARCIAL` con señal y con el resto nombrado.
+- Falsos positivos sobre el corpus legítimo: cero. Si un caso legítimo se rompe, se refina la regla antes de cerrar el tramo y el caso entra al corpus.
+- Cada regla en `error` tiene caso de rechazo, de aceptación, evasión más barata catalogada y escenario de salida.
+- Las preguntas de 8.5 quedan respondidas o explícitamente pendientes en §11.
 
 ---
 
@@ -1260,6 +1635,8 @@ Lo que conviene mantener de lo "opcional", y por qué:
 ---
 
 ## 11. Preguntas abiertas para el usuario
+
+Las preguntas pendientes al planificar la Fase 8 (E-094, F2, D-071 a D-073, D-104, D-118, P-13 a P-18 y P-25 a P-29) están reunidas, con su recomendación, en el apartado 8.5 de la Fase 8.
 
 | Id | Pregunta | Opciones | Recomendación (el plan la asume) |
 |---|---|---|---|

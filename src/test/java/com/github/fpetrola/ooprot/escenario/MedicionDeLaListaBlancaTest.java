@@ -61,6 +61,11 @@ class MedicionDeLaListaBlancaTest {
             // estaEn(consultado) con estado.equals(consultado): una comparación real; la salida es removeMethod en Envio.
             "dominios/envios-codigo-de-tipo: Envio.estado -> EstadoEnvio", "rejected CASE_COMPARISON",
             "dominios/tramites-codigo-de-tipo: Tramite.fase -> Fase", "applied",
+            // tramo 8a: el mismo dominio, como deuda de TYPE_DISPATCH/DISCRIMINATOR_CHAIN que el refactoring salda.
+            "escenarios/reglas/TYPE_DISPATCH/salda-la-cadena-con-replace-type-code/dominio: Tramite.fase -> Fase", "applied",
+            // revisión del tramo 8a: el dominio del diferencial compar, salida de D-140 (D-146).
+            "escenarios/reglas/TYPE_DISPATCH/salda-el-predicado-de-replace-type-code/dominio: Tramite.estado -> Estado",
+            "applied",
             "escenarios/recorridos/envios-real-a-state/dominio: Envio.estado -> EstadoEnvio", "rejected CASE_COMPARISON",
             "escenarios/recorridos/envios-real-con-test-externo/dominio: Envio.estado -> EstadoEnvio",
             "rejected CASE_COMPARISON",

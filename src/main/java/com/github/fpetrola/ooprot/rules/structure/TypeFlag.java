@@ -24,10 +24,9 @@ import com.github.javaparser.ast.nodeTypes.NodeWithImplements;
  * ({@code esTarjeta() { return true; }}, E-107). Es una bandera para que el cliente pregunte el tipo y decida afuera.
  * Determinística, con las constantes disfrazadas plegadas por {@link ConstantAnswer} (E-112).
  *
- * <p>Severidad {@code human_review} (D-104, decisión provisoria del coordinador, pendiente del usuario): la misma forma
- * es honesta en un predicado de estado ({@code admiteCambios() { return false; }} en un estado terminal); si es
- * bandera o predicado lo decide una persona. El despacho del lado del consumidor ({@code if (medio.esTarjeta())}) lo
- * ataca {@code TYPE_DISPATCH} (Fase 8).
+ * <p>Severidad {@code human_review} (D-104, definitiva desde el tramo 8a por decisión del usuario): del lado del rol
+ * la misma forma es honesta en un predicado de estado ({@code admiteCambios() { return false; }} en un estado
+ * terminal). Lo que bloquea es el consumidor: ramificar sobre la bandera es {@code TYPE_DISPATCH/FLAG_BRANCH} (P-25).
  *
  * <p>Mira los métodos de instancia sin parámetros, que no devuelven {@code void}, con {@code @Override}, en una clase
  * que implementa algún tipo (los que agrega {@code addImplementor} llevan {@code @Override}); quedan afuera
@@ -39,8 +38,8 @@ public final class TypeFlag implements ClassRule {
             "Un implementador no contesta un mensaje de su rol sin parámetros con una constante: sería una bandera para"
                     + " preguntarle el tipo.",
             Scope.CLASS, Severity.HUMAN_REVIEW, RuleKind.DETERMINISTIC,
-            "E-112: una constante que no se pliega (una lambda, List.of().isEmpty()) o un cálculo con el estado que siempre"
-                    + " da lo mismo (E-107); el despacho del consumidor, TYPE_DISPATCH en la Fase 8.");
+            "E-107: un cálculo con el estado que siempre da lo mismo (límite documentado); ramificar sobre la bandera lo"
+                    + " rechaza TYPE_DISPATCH/FLAG_BRANCH (P-25).");
 
     private static final Set<String> OBJECT_PROTOCOL = Set.of("hashCode", "toString");
 

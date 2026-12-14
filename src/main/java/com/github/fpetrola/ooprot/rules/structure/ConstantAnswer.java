@@ -11,6 +11,7 @@ import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.BinaryExpr;
 import com.github.javaparser.ast.expr.Expression;
+import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.UnaryExpr;
@@ -22,6 +23,7 @@ import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.IfStmt;
 import com.github.javaparser.ast.stmt.ReturnStmt;
 import com.github.javaparser.ast.stmt.Statement;
+import com.github.javaparser.ast.expr.ThisExpr;
 
 /**
  * Si el cuerpo de un método sin parámetros contesta siempre lo mismo sin mirar al objeto (E-107, E-112, D-104). Pliega
@@ -36,10 +38,14 @@ import com.github.javaparser.ast.stmt.Statement;
  *     constante que no se reasigna; un {@code if} cuya rama devuelve la misma constante que el {@code return} que lo
  *     sigue.</li>
  * </ul>
- * Lo que no pliega (una lambda, {@code List.of().isEmpty()}, un cálculo con el estado que siempre da lo mismo) queda
- * abierto (E-112, E-107).
+ * Desde el tramo 8a (D-137) pliega también la lambda sin parámetros invocada en el acto (en una local que no se reasigna
+ * o con un cast), {@code List.of(...)}/{@code Set.of(...)}/{@code Map.of(...)} con argumentos constantes seguido de
+ * {@code isEmpty()} o {@code size()}, y la concatenación de literales ({@code "tar" + "jeta"} es {@code "tarjeta"}).
+ * Para una etiqueta de tipo (E-111, E-118) admite parámetros que el cuerpo no usa. Lo que no pliega (un cálculo con el
+ * estado que siempre da lo mismo) queda abierto (E-107). Lo comparten {@code TYPE_FLAG}, {@code TYPE_LABEL} y
+ * {@code TYPE_DISPATCH}.
  */
-final class ConstantAnswer {
+public final class ConstantAnswer {
 
     private static final Set<String> BOOLEAN_CONSTANTS = Set.of("Boolean.TRUE", "Boolean.FALSE", "java.lang.Boolean.TRUE",
             "java.lang.Boolean.FALSE");
@@ -51,13 +57,39 @@ final class ConstantAnswer {
 
     private final TypeDeclaration<?> owner;
 
-    ConstantAnswer(TypeDeclaration<?> owner) {
+    public ConstantAnswer(TypeDeclaration<?> owner) {
         this.owner = owner;
     }
 
-    /** Si el método contesta siempre la misma constante. */
-    boolean answersAConstant(MethodDeclaration method) {
+    /** Si el método, sin parámetros, contesta siempre la misma constante. */
+    public boolean answersAConstant(MethodDeclaration method) {
         return answerOf(method, 0).isPresent();
+    }
+
+    /** El texto canónico de la constante con que contesta el método sin parámetros, o vacío. */
+    public Optional<String> constantOf(MethodDeclaration method) {
+        return answerOf(method, 0).map(Constant::value);
+    }
+
+    /**
+     * El texto canónico de la constante con que contesta el método, con parámetros que el cuerpo no usa (el adorno de
+     * E-111), o vacío.
+     */
+    public Optional<String> constantIgnoringParameters(MethodDeclaration method) {
+        if (method.getBody().isEmpty() || method.getParameters().stream().anyMatch(parameter -> method.getBody().get()
+                .findFirst(NameExpr.class, name -> name.getNameAsString().equals(parameter.getNameAsString()))
+                .isPresent())) {
+            return Optional.empty();
+        }
+        return answerOf(flatten(method.getBody().get().getStatements()), method, 0).map(Constant::value);
+    }
+
+    /**
+     * El texto canónico de la constante a la que se pliega una expresión escrita en el método (una concatenación de
+     * literales, una local que no se reasigna), o vacío. Lo usa {@code TYPE_DISPATCH} para la constante armada (E-154).
+     */
+    public Optional<String> constantOf(Expression expression, MethodDeclaration method) {
+        return valueOf(expression, method, 0).map(Constant::value);
     }
 
     private Optional<Constant> answerOf(MethodDeclaration method, int depth) {
@@ -171,8 +203,26 @@ final class ConstantAnswer {
             return Optional.of(new Constant(String.valueOf(binary.getOperator() == BinaryExpr.Operator.EQUALS
                     ? equal : !equal)));
         }
+        if (binary.getOperator() == BinaryExpr.Operator.PLUS && (isText(left.get()) || isText(right.get()))
+                && isLiteral(left.get()) && isLiteral(right.get())) {
+            return Optional.of(new Constant("\"" + raw(left.get()) + raw(right.get()) + "\""));
+        }
         return Optional.of(new Constant("(" + left.get().value() + binary.getOperator().asString()
                 + right.get().value() + ")"));
+    }
+
+    private static boolean isText(Constant constant) {
+        return constant.value().length() >= 2 && constant.value().startsWith("\"") && constant.value().endsWith("\"");
+    }
+
+    /** Un literal de texto, carácter o entero (lo que se concatena sin cambiar de forma). */
+    private static boolean isLiteral(Constant constant) {
+        return isText(constant) || constant.value().matches("'.+'|-?[0-9]+");
+    }
+
+    private static String raw(Constant constant) {
+        String value = constant.value();
+        return isText(constant) || value.startsWith("'") ? value.substring(1, value.length() - 1) : value;
     }
 
     /**
@@ -204,7 +254,7 @@ final class ConstantAnswer {
         String selector = call.getNameAsString();
         if ("equals".equals(selector) && call.getArguments().size() == 1) {
             Expression receiver = call.getScope().map(ConstantAnswer::unwrapped)
-                    .orElseGet(com.github.javaparser.ast.expr.ThisExpr::new);
+                    .orElseGet(ThisExpr::new);
             Expression argument = unwrapped(call.getArgument(0));
             if ((receiver.isNameExpr() || receiver.isThisExpr()) && receiver.equals(argument)) {
                 return Optional.of(new Constant("true"));
@@ -213,6 +263,15 @@ final class ConstantAnswer {
         if ("valueOf".equals(selector) && call.getArguments().size() == 1 && call.getScope()
                 .map(scope -> Set.of("Boolean", "java.lang.Boolean").contains(scope.toString())).orElse(false)) {
             return valueOf(call.getArgument(0), method, depth);
+        }
+        Optional<LambdaExpr> lambda = call.getArguments().isEmpty() ? call.getScope()
+                .flatMap(scope -> immediateLambda(scope, method)) : Optional.empty();
+        if (lambda.isPresent()) {
+            return lambdaValue(lambda.get(), method, depth);
+        }
+        Optional<Constant> collection = emptyCollectionQuestion(call, method, depth);
+        if (collection.isPresent()) {
+            return collection;
         }
         if (call.getScope().isEmpty() && call.getArguments().isEmpty()) {
             return owner.getMethodsByName(selector).stream()
@@ -231,6 +290,60 @@ final class ConstantAnswer {
             return Optional.of(new Constant(call.getScope().get() + "." + selector + arguments));
         }
         return Optional.empty();
+    }
+
+    /** Una lambda sin parámetros invocada en el acto: escrita ahí (con un cast) o en una local que no se reasigna. */
+    private Optional<LambdaExpr> immediateLambda(Expression scope, MethodDeclaration method) {
+        Expression value = unwrapped(scope);
+        if (value instanceof NameExpr name) {
+            value = onlyValueOf(name.getNameAsString(), method).map(ConstantAnswer::unwrapped).orElse(value);
+        }
+        return value instanceof LambdaExpr lambda && lambda.getParameters().isEmpty() ? Optional.of(lambda)
+                : Optional.empty();
+    }
+
+    private Optional<Constant> lambdaValue(LambdaExpr lambda, MethodDeclaration method, int depth) {
+        Statement body = lambda.getBody();
+        if (body instanceof ExpressionStmt expression) {
+            return valueOf(expression.getExpression(), method, depth);
+        }
+        return body instanceof BlockStmt block ? answerOf(flatten(block.getStatements()), method, depth)
+                : Optional.empty();
+    }
+
+    /** {@code List.of(...).isEmpty()} o {@code .size()} con argumentos constantes (también {@code Set} y {@code Map}). */
+    private Optional<Constant> emptyCollectionQuestion(MethodCallExpr call, MethodDeclaration method, int depth) {
+        if (!call.getArguments().isEmpty() || !Set.of("isEmpty", "size").contains(call.getNameAsString())
+                || !(call.getScope().map(ConstantAnswer::unwrapped).orElse(null) instanceof MethodCallExpr factory)
+                || !factory.getNameAsString().equals("of") || factory.getScope().filter(scope -> COLLECTIONS.contains(
+                        scope.toString())).isEmpty()) {
+            return Optional.empty();
+        }
+        for (Expression argument : factory.getArguments()) {
+            if (valueOf(argument, method, depth).isEmpty()) {
+                return Optional.empty();
+            }
+        }
+        int elements = factory.getScope().get().toString().endsWith("Map") ? factory.getArguments().size() / 2
+                : factory.getArguments().size();
+        return Optional.of(new Constant(call.getNameAsString().equals("isEmpty") ? String.valueOf(elements == 0)
+                : String.valueOf(elements)));
+    }
+
+    private static final Set<String> COLLECTIONS = Set.of("List", "Set", "Map", "java.util.List", "java.util.Set",
+            "java.util.Map");
+
+    /** El único valor de una local del método que no se reasigna, o vacío. */
+    private static Optional<Expression> onlyValueOf(String local, MethodDeclaration method) {
+        List<VariableDeclarator> declared = method.findAll(VariableDeclarator.class,
+                candidate -> candidate.getNameAsString().equals(local)
+                        && candidate.getParentNode().filter(VariableDeclarationExpr.class::isInstance).isPresent());
+        boolean reassigned = method.findAll(AssignExpr.class).stream().map(AssignExpr::getTarget)
+                .anyMatch(target -> target instanceof NameExpr assigned && assigned.getNameAsString().equals(local));
+        if (declared.size() != 1 || reassigned) {
+            return Optional.empty();
+        }
+        return declared.getFirst().getInitializer();
     }
 
     /** Una local del método con un solo valor constante, que no se reasigna. */

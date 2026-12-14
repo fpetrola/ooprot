@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.github.fpetrola.ooprot.outcome.Severity;
 import com.github.fpetrola.ooprot.outcome.Rejection;
@@ -139,8 +140,43 @@ public final class Violation {
      * Deuda anterior de uno de los hallazgos dados ({@code REGLA/SUBCÓDIGO}) pasa a advertencia: no bloquea y viaja como
      * señal, con su {@code required} (D-118). Lo que no es deuda anterior no cambia.
      */
-    public Violation toleratedIf(java.util.Set<String> findings) {
+    public Violation toleratedIf(Set<String> findings) {
         return preexisting && findings.contains(rule + "/" + subcode) ? withSeverity(Severity.WARNING) : this;
+    }
+
+    /**
+     * Uno de los hallazgos dados, anterior o nuevo, pasa a advertencia (D-140). Un hallazgo se nombra
+     * {@code REGLA/SUBCÓDIGO} o, acotado a un rol, {@code REGLA/SUBCÓDIGO@role=Rol}: entonces solo si la evidencia
+     * nombra ese rol (D-146: la rama sobre la bandera del rol de estado generado, no la de cualquier rol).
+     */
+    public Violation toleratedAlwaysIf(Set<String> findings) {
+        String finding = rule + "/" + subcode;
+        boolean named = findings.contains(finding) || evidence.stream().filter(item -> item.containsKey("role"))
+                .anyMatch(item -> findings.contains(finding + "@role=" + item.get("role")));
+        return named && blocks() ? withSeverity(Severity.WARNING) : this;
+    }
+
+    /** Si es el mismo hallazgo de clase que otra en otro tipo: misma regla, subcódigo y miembro (para agruparlas). */
+    boolean sameMemberFindingAs(Violation other) {
+        return rule.equals(other.rule) && subcode.equals(other.subcode) && member.equals(other.member);
+    }
+
+    /** {@code REGLA/SUBCÓDIGO}. */
+    String finding() {
+        return rule + "/" + subcode;
+    }
+
+    /**
+     * La misma violación como representante de otras iguales en otras clases ({@code signals[]} agrupado): el motivo y
+     * la evidencia nombran todas las clases.
+     */
+    Violation representing(List<Violation> others) {
+        List<String> classes = new ArrayList<>(List.of(qualifiedClass));
+        others.forEach(other -> classes.add(other.qualifiedClass));
+        List<String> simple = classes.stream().map(name -> name.substring(name.lastIndexOf('.') + 1)).toList();
+        return new Violation(rule, severity, qualifiedClass, subcode, member, evidence, reason + " Lo mismo en "
+                + String.join(", ", simple.subList(1, simple.size())) + ".", required, notValid, suggestion,
+                preexisting, debtRequired).withEvidence(Map.of("classes", classes));
     }
 
     /** Si impide aplicar la operación. */

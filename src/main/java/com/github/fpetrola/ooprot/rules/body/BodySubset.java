@@ -56,6 +56,16 @@ import com.github.javaparser.resolution.declarations.ResolvedReferenceTypeDeclar
 import com.github.javaparser.resolution.declarations.ResolvedValueDeclaration;
 import com.github.javaparser.resolution.types.ResolvedReferenceType;
 import com.github.javaparser.resolution.types.ResolvedType;
+import com.github.javaparser.ast.stmt.WhileStmt;
+import com.github.javaparser.ast.stmt.Statement;
+import com.github.javaparser.ast.stmt.IfStmt;
+import com.github.javaparser.ast.stmt.DoStmt;
+import com.github.javaparser.ast.stmt.CatchClause;
+import com.github.javaparser.ast.expr.ConditionalExpr;
+import com.github.javaparser.ast.expr.BinaryExpr;
+import com.github.fpetrola.ooprot.model.Stereotype;
+import com.github.fpetrola.ooprot.metrics.StaticType;
+import com.github.fpetrola.ooprot.parser.DeclaredStereotype;
 
 /**
  * {@code BODY_SUBSET}: los cuerpos usan el subconjunto orientado a objetos del lenguaje. Quedan fuera,
@@ -84,8 +94,12 @@ import com.github.javaparser.resolution.types.ResolvedType;
  * El {@code equals(Object)} de un value object que solo compara puede preguntar por su propio tipo
  * (E-058). Los casts entre primitivos no son preguntas de tipo. Determinística.
  *
- * <p><b>Evasión más barata</b> (E-012, abierta): reemplazar el {@code instanceof} por un mensaje que
- * pregunta el tipo ({@code medio.esTarjeta()}) y un {@code if}. La bloquea {@code TYPE_DISPATCH} (Fase 8).
+ * <p>Desde el tramo 8a (E-059, D-139): {@code catch (ClassCastException e)} ({@code CLASS_CAST_CATCH}),
+ * {@code toString()}/{@code hashCode()} de un concepto, rol o enum del dominio en una condición
+ * ({@code TEXT_OF_AN_OBJECT}) y {@code ordinal()}/{@code name()} de un enum del dominio ({@code ENUM_ORDINAL}).
+ *
+ * <p><b>Evasión más barata</b> (E-012): reemplazar el {@code instanceof} por un mensaje que pregunta el tipo
+ * ({@code medio.esTarjeta()}) y un {@code if}; lo rechaza {@code TYPE_DISPATCH} (tramo 8a), salvo E-150.
  */
 public final class BodySubset implements BodyRule, ClassRule {
 
@@ -93,7 +107,8 @@ public final class BodySubset implements BodyRule, ClassRule {
             "Los cuerpos no usan instanceof, casts, getClass, reflexión, clases locales o anónimas, System, hilos, null"
                     + " como resultado ni llamadas estáticas fuera del dominio y de la lista blanca.",
             Scope.METHOD, Severity.ERROR, RuleKind.DETERMINISTIC,
-            "E-012: preguntarle el tipo al objeto con un mensaje (esTarjeta()) y un if; la bloquea TYPE_DISPATCH en la Fase 8.");
+            "E-012: preguntarle el tipo al objeto con un mensaje (esTarjeta()) y un if: lo rechaza TYPE_DISPATCH; queda"
+                    + " E-150, la bandera calculada desde un texto en un value object.");
 
     private static final String POLYMORPHISM = "Reemplazar la pregunta por el tipo con polimorfismo: un mensaje que cada"
             + " tipo responde a su manera (defineMessage en el rol y en cada implementación).";
@@ -204,6 +219,10 @@ public final class BodySubset implements BodyRule, ClassRule {
             return Optional.of(violation(body, node, "CAST", "fuerza el tipo de un objeto con un cast", POLYMORPHISM,
                     "replaceConditionalWithPolymorphism"));
         }
+        Optional<Violation> disguised = disguisedTypeQuestion(body, node);
+        if (disguised.isPresent()) {
+            return disguised;
+        }
         Optional<ObjectCreationExpr> fresh = comparedWithFreshObject(node);
         if (fresh.isPresent() && !body.isValueEquality() && hasIdentityEquality(fresh.get())) {
             return Optional.of(violation(body, node, "EQUALS_NEW_OBJECT", "compara con un objeto recién creado de una"
@@ -221,11 +240,87 @@ public final class BodySubset implements BodyRule, ClassRule {
     }
 
     /**
+     * E-059 (tramo 8a, D-139): preguntas de tipo sin construcción prohibida. {@code catch (ClassCastException e)}
+     * ({@code CLASS_CAST_CATCH}: el cast que falla dice el tipo); {@code toString()} o {@code hashCode()} de un concepto,
+     * un rol o un enum del dominio dentro de una condición ({@code TEXT_OF_AN_OBJECT}: {@code medio.toString()
+     * .startsWith("Tarjeta")}); {@code ordinal()} o {@code name()} de un enum del dominio ({@code ENUM_ORDINAL}: el número
+     * o el nombre del caso en lugar de su comportamiento). El texto de un value object o de un dato del JDK no cuenta. Si
+     * el solver no resuelve el receptor, no decide.
+     */
+    private Optional<Violation> disguisedTypeQuestion(CodeBody body, Node node) {
+        if (node instanceof CatchClause clause && clause.getParameter().getType()
+                .asString().matches("(java\\.lang\\.)?ClassCastException")) {
+            return Optional.of(violation(body, node, "CLASS_CAST_CATCH", "pregunta por el tipo de un objeto atrapando el"
+                    + " ClassCastException de un cast", POLYMORPHISM, "replaceConditionalWithPolymorphism"));
+        }
+        if (!(node instanceof MethodCallExpr call) || !call.getArguments().isEmpty() || call.getScope().isEmpty()) {
+            return Optional.empty();
+        }
+        String selector = call.getNameAsString();
+        boolean text = (selector.equals("toString") || selector.equals("hashCode")) && insideACondition(call);
+        boolean ordinal = selector.equals("ordinal") || selector.equals("name");
+        if (!text && !ordinal) {
+            return Optional.empty();
+        }
+        Optional<TypeDeclaration<?>> receiver = domainDeclarationOf(call.getScope().get());
+        if (receiver.isEmpty()) {
+            return Optional.empty();
+        }
+        if (ordinal && receiver.get().isEnumDeclaration()) {
+            return Optional.of(violation(body, node, "ENUM_ORDINAL", "decide con " + selector + "() de un enum del"
+                    + " dominio: el número o el nombre del caso en lugar de su comportamiento", POLYMORPHISM,
+                    "replaceTypeCodeWithState"));
+        }
+        boolean valueObject = !receiver.get().isEnumDeclaration() && new DeclaredStereotype(
+                receiver.get()).stereotype() == Stereotype.VALUE_OBJECT;
+        if (text && !valueObject) {
+            return Optional.of(violation(body, node, "TEXT_OF_AN_OBJECT", "decide con " + selector + "() de un objeto"
+                    + " del dominio: su texto o su número como pregunta por el tipo", POLYMORPHISM,
+                    "replaceConditionalWithPolymorphism"));
+        }
+        return Optional.empty();
+    }
+
+    /** Si la expresión es parte de la condición de un {@code if}, un ternario, un bucle o la guarda de un {@code case}. */
+    private static boolean insideACondition(Node node) {
+        Node current = node;
+        while (current.getParentNode().isPresent()) {
+            Node parent = current.getParentNode().get();
+            if (parent instanceof IfStmt branch && branch.getCondition() == current
+                    || parent instanceof ConditionalExpr conditional
+                            && conditional.getCondition() == current
+                    || parent instanceof WhileStmt loop && loop.getCondition() == current
+                    || parent instanceof DoStmt loop && loop.getCondition() == current) {
+                return true;
+            }
+            if (parent instanceof Statement
+                    || parent instanceof LambdaExpr) {
+                return false;
+            }
+            current = parent;
+        }
+        return false;
+    }
+
+    private static Optional<TypeDeclaration<?>> domainDeclarationOf(Expression receiver) {
+        try {
+            ResolvedType type = new StaticType(receiver).resolve();
+            if (!type.isReferenceType()) {
+                return Optional.empty();
+            }
+            return type.asReferenceType().getTypeDeclaration().flatMap(declaration -> declaration.toAst())
+                    .filter(TypeDeclaration.class::isInstance).map(found -> (TypeDeclaration<?>) found);
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
      * El {@code new} de {@code x.equals(new X())}, {@code new X().equals(x)}, {@code Objects.equals(x, new X())} o
      * {@code x == new X()} (Fase 9b, paso 13, sub-variante de E-105).
      */
     private static Optional<ObjectCreationExpr> comparedWithFreshObject(Node node) {
-        List<com.github.javaparser.ast.expr.Expression> operands = new ArrayList<>();
+        List<Expression> operands = new ArrayList<>();
         if (node instanceof MethodCallExpr call && call.getNameAsString().equals("equals")) {
             if (call.getArguments().size() == 1) {
                 call.getScope().ifPresent(operands::add);
@@ -234,9 +329,9 @@ public final class BodySubset implements BodyRule, ClassRule {
                     || scope.toString().equals("java.util.Objects")).orElse(false)) {
                 operands.addAll(call.getArguments());
             }
-        } else if (node instanceof com.github.javaparser.ast.expr.BinaryExpr binary
-                && (binary.getOperator() == com.github.javaparser.ast.expr.BinaryExpr.Operator.EQUALS
-                        || binary.getOperator() == com.github.javaparser.ast.expr.BinaryExpr.Operator.NOT_EQUALS)) {
+        } else if (node instanceof BinaryExpr binary
+                && (binary.getOperator() == BinaryExpr.Operator.EQUALS
+                        || binary.getOperator() == BinaryExpr.Operator.NOT_EQUALS)) {
             operands.add(binary.getLeft());
             operands.add(binary.getRight());
         }
@@ -245,8 +340,8 @@ public final class BodySubset implements BodyRule, ClassRule {
                 .findFirst();
     }
 
-    private static com.github.javaparser.ast.expr.Expression unwrapped(com.github.javaparser.ast.expr.Expression expression) {
-        com.github.javaparser.ast.expr.Expression value = expression;
+    private static Expression unwrapped(Expression expression) {
+        Expression value = expression;
         while (value.isEnclosedExpr() || value.isCastExpr()) {
             value = value.isEnclosedExpr() ? value.asEnclosedExpr().getInner() : value.asCastExpr().getExpression();
         }

@@ -36,7 +36,10 @@ class TypeFlagTest {
         "return this.equals(this);", "return limite.equals(limite);", "return new Object() != null;",
         "return limite != null ? true : true;", "assert true;\nreturn true;", "{\n    return true;\n}",
         "if (limite.cubre(Dinero.CERO)) {\n    return true;\n}\nreturn true;", "boolean si = true;\nreturn si;",
-        "return siempre();"
+        "return siempre();",
+        // tramo 8a (D-137): el resto de E-112
+        "return java.util.List.of().isEmpty();",
+        "java.util.function.BooleanSupplier s = () -> true;\nreturn s.getAsBoolean();"
     })
     void unaRespuestaConstanteAUnMensajeDelRolEsUnaSenal(String cuerpo) {
         List<Violation> violaciones = violaciones(cuerpo);
@@ -50,7 +53,7 @@ class TypeFlagTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "return limite.cubre(Dinero.CERO);", "return !limite.cubre(Dinero.CERO);",
-        "boolean si = limite.cubre(Dinero.CERO);\nreturn si;", "return java.util.List.of().isEmpty();"
+        "boolean si = limite.cubre(Dinero.CERO);\nreturn si;"
     })
     void unaRespuestaQueMiraAlObjetoOQueNoSePliegaNoSeSenala(String cuerpo) {
         assertThat(violaciones(cuerpo)).as(cuerpo).isEmpty();

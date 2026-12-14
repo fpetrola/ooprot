@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.github.fpetrola.ooprot.metrics.UnresolvedSymbolException;
@@ -19,6 +20,12 @@ import com.github.fpetrola.ooprot.outcome.Rejection;
  * {@code UNRESOLVED_TYPE/ANALYZER_LIMIT}). Inmutable.
  */
 public final class RuleVerdict {
+
+    /**
+     * Los hallazgos de clase que se repiten en cada implementador de un rol ({@code TYPE_FLAG/CONSTANT_ANSWER}): viajan
+     * como uno por mensaje, para que la rama que decide ({@code FLAG_BRANCH}) no quede enterrada entre ellos.
+     */
+    private static final Set<String> GROUPED = Set.of("TYPE_FLAG/CONSTANT_ANSWER");
 
     private static final RuleVerdict CLEAN = new RuleVerdict(List.of(), Optional.empty());
 
@@ -87,9 +94,16 @@ public final class RuleVerdict {
     }
 
     /** Las mismas violaciones, con la deuda anterior de esos hallazgos como advertencia (D-118). */
-    public RuleVerdict tolerating(java.util.Set<String> findings) {
+    public RuleVerdict tolerating(Set<String> findings) {
         return findings.isEmpty() ? this
                 : new RuleVerdict(violations.stream().map(violation -> violation.toleratedIf(findings)).toList(), unresolved);
+    }
+
+    /** Las mismas violaciones, con esos hallazgos como advertencia aunque sean nuevos (D-140). */
+    public RuleVerdict toleratingAlways(Set<String> findings) {
+        return findings.isEmpty() ? this
+                : new RuleVerdict(violations.stream().map(violation -> violation.toleratedAlwaysIf(findings)).toList(),
+                        unresolved);
     }
 
     /** Solo las violaciones sobre una clase (nombre calificado). */
@@ -145,7 +159,8 @@ public final class RuleVerdict {
 
     /** Las violaciones que no bloquean (advertencias y revisiones humanas), para {@code signals[]} de una escritura aplicada. */
     public List<Rejection> signals() {
-        return violations.stream().filter(violation -> !violation.blocks()).map(Violation::asRejection).toList();
+        return grouped(violations.stream().filter(violation -> !violation.blocks()).toList()).stream()
+                .map(Violation::asRejection).toList();
     }
 
     /** Si alguna violación bloquea (o hay un rechazo al final), rechaza con todas, en orden, y el final. */
@@ -153,9 +168,29 @@ public final class RuleVerdict {
         if (violations.stream().noneMatch(Violation::blocks) && trailing.isEmpty()) {
             return;
         }
-        List<Rejection> rejections = new ArrayList<>(violations.stream().map(Violation::asRejection).toList());
+        List<Rejection> rejections = new ArrayList<>(grouped(violations).stream().map(Violation::asRejection).toList());
         rejections.addAll(trailing);
         throw new RejectedException(rejections);
+    }
+
+    /** Las violaciones, con las de {@link #GROUPED} del mismo miembro en otras clases juntas en la primera. */
+    private static List<Violation> grouped(List<Violation> found) {
+        List<Violation> result = new ArrayList<>();
+        List<Violation> absorbed = new ArrayList<>();
+        for (Violation violation : found) {
+            if (absorbed.stream().anyMatch(other -> other == violation)) {
+                continue;
+            }
+            if (!GROUPED.contains(violation.finding())) {
+                result.add(violation);
+                continue;
+            }
+            List<Violation> same = found.stream().filter(other -> other != violation && other.blocks() == violation.blocks()
+                    && violation.sameMemberFindingAs(other)).toList();
+            absorbed.addAll(same);
+            result.add(same.isEmpty() ? violation : violation.representing(same));
+        }
+        return result;
     }
 
     @Override

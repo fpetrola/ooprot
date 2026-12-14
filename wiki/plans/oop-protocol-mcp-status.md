@@ -1,9 +1,9 @@
 # Estado: OOP Protocol MCP
 
 - **Current Phase**: Implementation
-- **Plan Phases**: Fase 7 (fases 0–6 y 9 completas)
-- **Last Action**: Correcciones de la Fase 7 terminadas (1967 tests verificados por el conductor; D-129 a D-135; E-130 a E-141, E-144 y E-146 bloqueadas).
-- **Next Action**: Verificación breve de queen-of-hearts; commit de la Fase 7.
+- **Plan Phases**: Fase 8 (fases 0–7 y 9 completas)
+- **Last Action**: Revisión del 8a: NEEDS_REVISION (falsos positivos de DISCRIMINATOR_CHAIN: fin de semana, DayOfWeek, parsing; evasiones de una línea). D-140 sin puerta trasera.
+- **Next Action**: mad-hatter implementa el tramo 8a; revisión; commit; después 8b.
 
 ## Tabla de estado
 
@@ -16,8 +16,8 @@
 | 4 | Modelado y comportamiento (defineConcept, defineValueObject, defineMessage, addCollaborator) | ✅ Aprobada y commiteada (e40c0cc) |
 | 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ✅ Aprobada y commiteada (557529a) |
 | 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ✅ Aprobada y commiteada (27b1731) |
-| 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ⚠️ Necesita revisión — corrigiendo |
-| 8 | Leaks de forma procedural | ⬜ Pendiente |
+| 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ✅ Aprobada y commiteada (6d7176d) |
+| 8 | Leaks de forma procedural | ⚠️ 8a necesita revisión — corrigiendo |
 | 9 | Roles y refactorings disponibles | ✅ Aprobada y commiteada (9a 695c71a, 9b ffb1d9a y b146913) |
 | 10 | Aprobaciones y frontera (opcional) | ⬜ Pendiente |
 | 11 | Guardas de config y bitácora (opcional) | ⬜ Pendiente |
@@ -47,3 +47,20 @@ Después de la Fase 6 va la Fase 9 (roles, implementadores y refactorings de pol
 - **null en replaceConditionalWithPolymorphism**: se asume que el discriminador no es nulo y se avisa en `applied`; se rechaza si el cuerpo chequea null de forma explícita.
 - **TYPE_CODE (T12)**: hay código de tipo solo con conjunto acotado (invariante o guarda, o `new` propio como copia). Los value objects de conjunto abierto (`Piso`, `Intentos`) son legítimos.
 - **TYPE_CODE con cota (ajusta D-121)**: hay código de tipo solo si las constantes cubren todo el rango acotado. `EstadoEnvio` 0..3 con cuatro constantes sigue cayendo; contadores como `Progreso` 0..100 o `Intentos` con máximo pasan.
+
+## Decisiones del usuario (2026-12-13, plan consolidado de la Fase 8)
+
+El usuario aceptó todas las recomendaciones del apartado 8.5 del plan:
+- **E-094**: un mensaje que reasigna el campo con un valor calculado y lo devuelve no es getter (`RETURNS_TOKEN` cubre el caso de identidad).
+- **F2**: `MAP_BY_KEY` es la regla principal, con `PRIMITIVE_COLLABORATOR` en `violations[]` (ajusta D-127).
+- **D-071**: `TRIVIAL_PRIVATE_METHODS` queda como señal definitiva.
+- **D-072**: el coordinador y la calculadora sobre value objects quedan como señal.
+- **D-073**: `GOD_CLASS/WITHOUT_FOREIGN_DATA` es señal hasta que exista una operación para partir clases.
+- **D-104**: `TYPE_FLAG` y `TYPE_LABEL` son señal del lado del rol; lo que bloquea es el consumidor.
+- **D-118**: la tolerancia se extiende a tres subcódigos de `TYPE_DISPATCH`, solo para `replaceConditionalWithPolymorphism`.
+- **P-13, P-14, P-15, P-18**: opción (a). **P-16, P-17**: confirmadas.
+- **P-25**: ramificar sobre una bandera constante es `error`; baja a señal si da falso positivo en L-017, L-018 o L-021.
+- **P-26**: el estado muerto es señal.
+- **P-27**: se adelanta una versión mínima de `exposeForBoundary` después de 8b.
+- **P-28**: E-071 y E-076 se difieren.
+- **P-29**: un parámetro funcional del JDK se rechaza solo cuando recibe un campo propio tal cual.

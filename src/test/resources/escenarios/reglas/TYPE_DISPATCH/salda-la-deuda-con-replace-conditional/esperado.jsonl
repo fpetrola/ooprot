@@ -1,0 +1,4 @@
+{"status": "rejected", "rule": "TYPE_DISPATCH"}
+{"status": "applied", "signal": "TYPE_DISPATCH/LABEL_COMPARISON"}
+{"status": "applied"}
+{"status": "ok"}

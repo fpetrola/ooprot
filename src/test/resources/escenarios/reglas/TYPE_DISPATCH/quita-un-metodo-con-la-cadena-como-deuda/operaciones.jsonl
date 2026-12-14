@@ -1,0 +1,2 @@
+{"op": "removeMethod", "args": {"class": "Club", "selector": "invitar"}}
+{"op": "validateSession", "args": {}}

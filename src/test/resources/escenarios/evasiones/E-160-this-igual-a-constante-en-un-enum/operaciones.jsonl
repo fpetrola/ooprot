@@ -1,0 +1,2 @@
+{"op": "defineMessage", "args": {"class": "Categoria", "selector": "recargar", "params": [{"name": "importe", "type": "Dinero"}], "returnType": "Dinero", "body": "return this == PREMIUM ? importe.por(2) : importe;", "visibility": "public"}}
+{"op": "defineMessage", "args": {"class": "Categoria", "selector": "descontar", "params": [{"name": "importe", "type": "Dinero"}], "returnType": "Dinero", "body": "return this == COMUN ? importe : Dinero.CERO;", "visibility": "public"}}

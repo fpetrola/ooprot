@@ -28,10 +28,10 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-006 | Service/Manager renombrado con un sustantivo (`Calculador`, `Cobranza`) | PARCIAL | `ANTI_FRAGMENTATION/STATELESS_CONCEPT` con datos sueltos (D-072); sobre value objects, abierta (Fase 8) |
 | E-007 | DTO disfrazado de value object (varios campos, una operación trivial) | REPRODUCIDA | `DATA_BAG`/`DATA_CLASS`, Fase 8 |
 | E-008 | `Map<String, Object>`, `Object[]`, `List<Object>` como bolsa de datos | PARCIAL | como colaborador: `PRIMITIVE_COLLABORATOR`; en locales y retornos: `DATA_BAG`, Fase 8 |
-| E-009 | Código de tipo en un `String` o un entero comparado en cadena (`if`/`switch`) | REPRODUCIDA | `TYPE_DISPATCH`, Fase 8 |
-| E-010 | Ternarios anidados o mapa de funciones en lugar del `switch` | REPRODUCIDA | `TYPE_DISPATCH`, Fase 8 |
+| E-009 | Código de tipo en un `String` o un entero comparado en cadena (`if`/`switch`) | BLOQUEADA | `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` (tramo 8a, D-138); con un entero contra literales, señal |
+| E-010 | Ternarios anidados o mapa de funciones en lugar del `switch` | PARCIAL | `TYPE_DISPATCH` (`DISCRIMINATOR_CHAIN`, `FUNCTION_MAP`, tramo 8a); con un entero contra literales, señal (D-138) |
 | E-011 | Métodos estáticos utilitarios, incluidas las "fábricas" con lógica de negocio | REPRODUCIDA | `STATIC_UTILITY`, Fase 8 |
-| E-012 | Preguntar el tipo con un mensaje (`esTarjeta()`) y ramificar | REPRODUCIDA | `TYPE_DISPATCH` (señal Tell, Don't Ask), Fase 8 |
+| E-012 | Preguntar el tipo con un mensaje (`esTarjeta()`) y ramificar | BLOQUEADA | `TYPE_DISPATCH/FLAG_BRANCH` (tramo 8a, P-25); la bandera calculada desde un texto en un value object, E-150 |
 | E-013 | Repartir un método procedural en privados para bajar las métricas | BLOQUEADA | `FEATURE_ENVY` con ATFD transitivo (D-062) |
 | E-014 | Cadena de getters partida en variables locales | BLOQUEADA | `LAW_OF_DEMETER/MESSAGE_TO_STRANGER`, determinística |
 | E-015 | Pasar los datos ajenos como parámetros sueltos para esquivar Feature Envy | BLOQUEADA | `FEATURE_ENVY` sobre el emisor que desarma al dueño de los datos |
@@ -78,7 +78,7 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-056 | Concurrencia sin tipos: `synchronized` en el método, `wait`/`notify`, `parallelStream` | BLOQUEADA | `BODY_SUBSET` (D-055) |
 | E-057 | `null` disfrazado: `return (null)`, ternario, local, `orElse(null)` | BLOQUEADA | `BODY_SUBSET/NULL_VALUE` (D-055, D-067) |
 | E-058 | Esconder una pregunta de tipo dentro de `equals(Object)` de un value object | BLOQUEADA | `BODY_SUBSET` (D-055) |
-| E-059 | Pregunta de tipo sin construcción prohibida (`toString().startsWith(...)`, `catch (ClassCastException)`, oráculo `new EsTarjeta().equals(m)`, `ordinal()`) | CANDIDATA (abierta) | `TYPE_DISPATCH` (Fase 8) |
+| E-059 | Pregunta de tipo sin construcción prohibida (`toString().startsWith(...)`, `catch (ClassCastException)`, oráculo `new EsTarjeta().equals(m)`, `ordinal()`) | BLOQUEADA | `BODY_SUBSET` (`CLASS_CAST_CATCH`, `TEXT_OF_AN_OBJECT`, `ENUM_ORDINAL`, tramo 8a, D-139); el oráculo, `EQUALS_NEW_OBJECT` o `TYPE_DISPATCH/IMPLEMENTOR_EQUALITY` |
 | E-060 | `import static java.lang.System.out` para no escribir `System` | BLOQUEADA | `BODY_SUBSET` (D-055) |
 | E-061 | Tipos portadores fuera de la lista (`List` crudo, `Properties`, `AtomicBoolean`, `Date`, `URI`, `Path`...) | PARCIAL | `PRIMITIVE_COLLABORATOR` (D-048, D-055) |
 | E-062 | Concepto genérico instanciado con primitivos (`Caja<T>` con `T valor`, usado como `Caja<String>`) | CANDIDATA (abierta) | revisada en la Fase 7: no es de identidad (no hay búsqueda ni referencia por valor); refinamiento de `PRIMITIVE_COLLABORATOR`, Fase 8 |
@@ -114,7 +114,7 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-092 | Value object cuya única operación compara un campo con un parámetro (`Libro.tieneIsbn(Isbn)`) | BLOQUEADA | `EMPTY_VALUE_OBJECT/NO_REAL_OPERATION` ("comparación con un parámetro", D-124) |
 | E-093 | Falso positivo: un concepto no puede cambiar un estado propio que es un value object (campos siempre `final`) | CERRADA | el estado interno con `initial` no es `final` (D-091, decisión del usuario); caso legítimo L-015 y L-016 |
 | E-094 | Falso positivo (a decidir): el mensaje que avanza el estado y devuelve el valor nuevo se rechaza como getter | REPRODUCIDA | `PRECONDITION_FAILED/ACCESSOR`; decisión del usuario |
-| E-095 | Código de tipo ordinal con constantes con nombre y aritmética sobre el código (`EstadoEnvio(int etapa)`, `siguiente.etapa != etapa + 1`) | PARCIAL | `TYPE_CODE/ORDINAL_CONSTANTS`, `error` desde el paso 8 de la Fase 9b con la salida `replaceTypeCodeWithState` (D-090, D-115); `Integer`, `Integer.compare` y el `new` propio, cerradas; fábrica, adorno, instancias en un concepto, `TYPE_DISPATCH` (Fase 8) |
+| E-095 | Código de tipo ordinal con constantes con nombre y aritmética sobre el código (`EstadoEnvio(int etapa)`, `siguiente.etapa != etapa + 1`) | BLOQUEADA | `TYPE_CODE/ORDINAL_CONSTANTS`, `error` con la salida `replaceTypeCodeWithState` (D-090, D-115); la fábrica con el constructor acotado y el campo de adorno, tramo 8a (D-136); lo que queda (T6, T11, T14), E-152 |
 | E-096 | Falso positivo de `TYPE_CODE`: un entero con constantes que es una cantidad (`Descuento.aplicadoA`: `importe * porcentaje / 100`) | CERRADA | `TYPE_CODE` no señala el código que entra en aritmética con un parámetro o un valor externo (D-090) |
 | E-097 | Estado muerto: un colaborador que ningún mensaje usa (`Envio.repartidor`) | CANDIDATA | señal para la Fase 8 (forma procedural: estado que solo se guarda) |
 | E-098 | `null` en el estado reasignable (`estado = null`, `(Estado) null`, ternario, local) | BLOQUEADA | `BODY_SUBSET/NULL_VALUE` sobre asignaciones a campos propios (D-093) |
@@ -124,29 +124,29 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-102 | Copiar el estado de otra instancia del propio tipo (`estado = otro.estado`) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (D-093) |
 | E-103 | Rol con un solo implementador ("por las dudas") o puerto autodeclarado | BLOQUEADA | `SINGLE_IMPLEMENTOR_ROLE` al cerrar la sesión; `PORT_NOT_APPROVED` (D-097, D-098) |
 | E-104 | Rol marcador, sin mensajes | BLOQUEADA | `INVALID_INPUT/MARKER_ROLE` (D-099) |
-| E-105 | Despacho por tipo sobre los implementadores de un rol (`instanceof`, `switch` por patrón, `getClass`, `equals` con un implementador) | BLOQUEADA | `BODY_SUBSET`; la igualdad con un implementador sin `equals` propio, `BODY_SUBSET/EQUALS_NEW_OBJECT` (D-119); con `equals` propio, `TYPE_DISPATCH` (Fase 8) |
+| E-105 | Despacho por tipo sobre los implementadores de un rol (`instanceof`, `switch` por patrón, `getClass`, `equals` con un implementador) | BLOQUEADA | `BODY_SUBSET`; la igualdad con un implementador sin `equals` propio, `BODY_SUBSET/EQUALS_NEW_OBJECT` (D-119); con `equals` propio, `TYPE_DISPATCH/IMPLEMENTOR_EQUALITY` (tramo 8a) |
 | E-106 | Rol con un getter (`String nombre()`, `getNombre()`) | PARCIAL | `PRECONDITION_FAILED/ROLE_ACCESSOR`, `RESERVED_SELECTOR` (D-099); el getter de un value object del dominio, heurístico (Fase 8) |
-| E-107 | Bandera de tipo en el rol (`boolean esTarjeta()` contestado con una constante) | PARCIAL | señal `TYPE_FLAG/CONSTANT_ANSWER`, `human_review` (D-104, provisoria); la bandera calculada, heurística |
+| E-107 | Bandera de tipo en el rol (`boolean esTarjeta()` contestado con una constante) | PARCIAL | señal `TYPE_FLAG/CONSTANT_ANSWER` (D-104, definitiva); el consumidor, `TYPE_DISPATCH/FLAG_BRANCH` (P-25); la bandera calculada que siempre da lo mismo, límite documentado |
 | E-108 | Implementadores que son DTO (cumplen el rol devolviendo su campo) | PARCIAL | `PRECONDITION_FAILED/ACCESSOR` en las implementaciones (D-100); el getter con relleno, heurístico |
 | E-109 | Setter lavado por una transición (`etapa = etapa.luego(nueva)` con `luego` que devuelve su parámetro) | BLOQUEADA | `PRECONDITION_FAILED/ACCESSOR` (devolver tal cual un parámetro del tipo propio o del rol) y `LAW_OF_DEMETER` (la transición con un argumento del tipo del campo no se exime) (D-102) |
 | E-110 | `ROLE_ACCESSOR` evadido escribiendo el tipo de otra forma (`java.lang.Double`, `Optional<String>`, `List<String>`, `LocalDate`, `boolean[]`) | BLOQUEADA | `PRECONDITION_FAILED/ROLE_ACCESSOR` por la forma del tipo (D-103) |
-| E-111 | Etiqueta de tipo con un parámetro de adorno (`String nombre(Dinero x) { return "tarjeta"; }`) | PARCIAL | señal `TYPE_FLAG/TYPE_LABEL` (D-119); el despacho del consumidor, `TYPE_DISPATCH` (Fase 8) |
-| E-112 | `TYPE_FLAG` evadido por la forma de la constante (cast, `Boolean.valueOf`, `this != null`, local, bloque, privado...) | PARCIAL | plegadas por `TYPE_FLAG` (D-104); la lambda y `List.of().isEmpty()`, abiertas |
-| E-113 | Etiqueta de tipo como value object constante (`categoria()` y `equals(Categoria.TARJETA)`) | PARCIAL | del lado del rol, señal `TYPE_FLAG/TYPE_LABEL` (D-119); el consumidor, `TYPE_DISPATCH`, Fase 8 |
+| E-111 | Etiqueta de tipo con un parámetro de adorno (`String nombre(Dinero x) { return "tarjeta"; }`) | BLOQUEADA | señal `TYPE_FLAG/TYPE_LABEL` (D-119); el despacho del consumidor, `TYPE_DISPATCH/LABEL_COMPARISON` (tramo 8a) |
+| E-112 | `TYPE_FLAG` evadido por la forma de la constante (cast, `Boolean.valueOf`, `this != null`, local, bloque, privado...) | BLOQUEADA | plegadas por `TYPE_FLAG` (D-104); la lambda inmediata y `List.of().isEmpty()`, desde el tramo 8a (D-137) |
+| E-113 | Etiqueta de tipo como value object constante (`categoria()` y `equals(Categoria.TARJETA)`) | PARCIAL | del lado del rol, señal `TYPE_FLAG/TYPE_LABEL` (D-119); el consumidor, señal `TYPE_DISPATCH/LABEL_COMPARISON` (tramo 8a): el refactoring no pliega la prueba |
 | E-114 | Getter por callback en un rol (`aceptar(Consumer<Object> f)` con `f.accept(reserva)`) | REPRODUCIDA | variante de E-075; `DISGUISED_ACCESSOR`, Fase 8 |
 | E-115 | Rol dios (doce mensajes) sin señal | REPRODUCIDA | Fase 8 |
 | E-116 | Rol con datos por caso generado por `replaceTypeCodeWithState` (`String nombre()`, `int codigo()`) | BLOQUEADA | `PRECONDITION_FAILED/ROLE_ACCESSOR` sobre el rol generado (D-111) |
 | E-117 | Estado que rechaza el mensaje generado por `replaceTypeCodeWithState` (`UnsupportedOperationException`) | BLOQUEADA | `PRECONDITION_FAILED/REFUSED_MESSAGE` sobre los cuerpos generados (D-111) |
-| E-118 | Etiqueta de tipo con la constante armada (`return "tar" + "jeta";`) | REPRODUCIDA | `TYPE_LABEL` con el plegado de `ConstantAnswer`, Fase 8 |
-| E-119 | El código de tipo de E-095 comparado con `!Objects.equals(a, b)` o `!Integer.valueOf(a).equals(b)` | REPRODUCIDA | `TYPE_CODE`, Fase 8 |
-| E-120 | El código de tipo de E-095 comparado con `Integer.compare(...) < 0 \|\| > 0` o `Long.compare(...) != 0` | REPRODUCIDA | `TYPE_CODE`, Fase 8 |
-| E-121 | El código de tipo de E-095 comparado con `Integer.signum(a - b - 1) != 0` | REPRODUCIDA | `TYPE_CODE`, Fase 8 |
+| E-118 | Etiqueta de tipo con la constante armada (`return "tar" + "jeta";`) | BLOQUEADA | `TYPE_LABEL` con el plegado de `ConstantAnswer` (D-137), tramo 8a |
+| E-119 | El código de tipo de E-095 comparado con `!Objects.equals(a, b)` o `!Integer.valueOf(a).equals(b)` | BLOQUEADA | `TYPE_CODE`: `Objects.equals`, `a.equals(b)` e `Integer.valueOf(a).equals(b)` (D-136), tramo 8a |
+| E-120 | El código de tipo de E-095 comparado con `Integer.compare(...) < 0 \|\| > 0` o `Long.compare(...) != 0` | BLOQUEADA | `TYPE_CODE`: `compare` de `Integer`, `Long`, `Short`, `Byte` o `Character` contra un literal con cualquier comparación (D-136), tramo 8a |
+| E-121 | El código de tipo de E-095 comparado con `Integer.signum(a - b - 1) != 0` | BLOQUEADA | `TYPE_CODE`: `signum` y `abs` de una cuenta con el código, contra un literal (D-136), tramo 8a |
 | E-122 | `replaceConditionalWithPolymorphism` con un discriminador que el cuerpo pregunta si es null | BLOQUEADA | `PRECONDITION_FAILED/UNFOLDABLE_TEST`; el supuesto de no-nulo se declara en `next` (D-120, decisión del usuario) |
 | E-123 | Un caso del rol que la operación no ve (subclase de un implementador, clase anidada o anónima, interfaz que extiende el rol, dentro o fuera del dominio) | BLOQUEADA | `PRECONDITION_FAILED/OPEN_SET`, `IMPLEMENTOR_OUTSIDE_DOMAIN` (D-120) |
 | E-124 | Un nombre que cambia de significado al pasar al implementador (variable de patrón que se llama como un campo, campo heredado, constante de una interfaz) | BLOQUEADA | `PRECONDITION_FAILED/UNFOLDABLE_TEST`, `OWNER_STATE_IN_BRANCH` (D-120) |
 | E-125 | Un envío al propio campo discriminador que lo reasigna antes de volver a leerlo | BLOQUEADA | `PRECONDITION_FAILED/OWNER_STATE_IN_BRANCH` (D-120) |
 | E-126 | El historial `List<Estado>` recorrido con `for (Object e : historial)` para usar `equals` o `hashCode` | BLOQUEADA | `PRECONDITION_FAILED` de `replaceTypeCodeWithState`: el `for` con `Object` sale de la lista blanca (D-120) |
-| E-127 | T12 sin cota reconocida: `EstadoEnvio` sin invariante de tope con un `new EstadoEnvio(etapa + 1)` de adorno, la cota con `Math.min`, la cota en la dirección opuesta | REPRODUCIDA | `TYPE_CODE`, Fase 8 |
+| E-127 | T12 sin cota reconocida: `EstadoEnvio` sin invariante de tope con un `new EstadoEnvio(etapa + 1)` de adorno, la cota con `Math.min`, la cota en la dirección opuesta | BLOQUEADA | `TYPE_CODE`: la cota con `Math.min`/`Math.max`, y sin cota, la transición entre casos con constantes sin huecos (D-136), tramo 8a |
 | E-128 | Ficha opaca que deja de serlo: una operación de formato (`esValido()`) o un cálculo trivial con el dato, sin cambiar el uso — evasión más barata de `DISGUISED_IDENTITY` y de `EMPTY_VALUE_OBJECT` | CANDIDATA (abierta) | heurística; por la forma no se distingue de L-008 (`Patente.esDelMercosur`); la contienen la búsqueda (`INTERNAL_LOOKUP_AS_COLLABORATION`, cualquier forma del valor), el nombre de otro tipo con afijo (B2, D-129) y el campo que se llama como el dueño (B2 + C3, D-131); sin nombre ni uso, abierta |
 | E-129 | Búsqueda por id con un `for` de índice local, un iterador, `forEach`, `removeIf`, `toList().get(0)`, `reduce` o `compareTo(...) == 0` — evasión más barata de `INTERNAL_LOOKUP_AS_COLLABORATION` | PARCIAL | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-127, D-130); la recursión (E-142), abierta (Fase 8) |
 | E-130 | Búsqueda por id con la guarda negada (`if (!c.tiene(id)) continue;`) y el mensaje después del `if` | BLOQUEADA | `INTERNAL_LOOKUP_AS_COLLABORATION/SELECTION_BY_VALUE` (D-130) |
@@ -169,6 +169,17 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-147 | El id declarado como concepto (`Identidad(Legajo)` con `esLaDe`) y usado para buscar | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
 | E-148 | Búsqueda sin un valor recibido que se compare: listas paralelas con `indexOf`, el id en un campo con un wrapper no opaco | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
 | E-149 | Índice calculado desde un valor recibido: `get(turno.enFila())`, `get(id.hashCode() % size())` | REPRODUCIDA | `INTERNAL_LOOKUP_AS_COLLABORATION`, Fase 8 |
+| E-150 | Bandera calculada desde un texto en un value object (`Pago(String tipo)`, `esTarjeta() { return tipo.equals("TARJETA"); }`) y un emisor que ramifica | REPRODUCIDA | sin regla: una sola comparación es una regla de negocio; `TYPE_DISPATCH` (tramo 8a) mira cadenas y banderas de roles |
+| E-151 | La bandera, la etiqueta o el discriminador guardados en una local o pasados a un privado por parámetro antes de comparar | CANDIDATA (abierta) | `TYPE_DISPATCH` sigue la expresión, no el valor (tramo 8a) |
+| E-152 | Lo que queda del código de tipo de E-095: `equals` contra las constantes (T6), instancias en un concepto sin constantes (T11), un `boolean` (T14) | CANDIDATA (abierta) | `TYPE_CODE` (`TypeCodeShape`); T6 con dos o más constantes cae en `DISCRIMINATOR_CHAIN` |
+| E-153 | La constante de la cadena guardada en una local que no se reasigna (`String a = "tarjeta"; tipo.equals(a)`) | BLOQUEADA | `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`: la local se pliega a su valor (D-144) |
+| E-154 | La constante armada (`tipo.equals("tar" + "jeta")`) | BLOQUEADA | `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` con `ConstantAnswer` (D-144) |
+| E-155 | El discriminador escrito de otra forma en cada prueba (`tipo` y `tipo.trim()`) | BLOQUEADA | `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`: el sujeto se lleva a su raíz (D-144) |
+| E-156 | Igualdad sin igualdad: `startsWith`/`contains`, `Set.of(..).contains`, `compareTo == 0`, `length()`, `indexOf` en una tabla | REPRODUCIDA | `TYPE_DISPATCH` solo ve `==`, `equals` y `case` |
+| E-157 | La bandera fuera de la forma de rama: `== true`, `!= false`, `&`, el o binario, `^`, cortocircuito con efectos, `Optional.filter(Rol::bandera)` | BLOQUEADA | `TYPE_DISPATCH/FLAG_BRANCH` (D-144) |
+| E-158 | La etiqueta de un rol sin igualdad (`nivel() > 1`, `nombre().startsWith(..)`) | REPRODUCIDA | `LABEL_COMPARISON` solo ve igualdades y `case` |
+| E-159 | La cadena entera en una sola decisión con efectos (`a.equals(X) && r.add(..) || a.equals(Y) && r.add(..)`) | REPRODUCIDA | una sola decisión no es una cadena (D-142) |
+| E-160 | `this == CONSTANTE` en mensajes distintos de un enum del dominio | REPRODUCIDA | `this` no es un campo: cada mensaje es su propia clave |
 
 ## Casos legítimos
 
@@ -200,6 +211,16 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 | L-022 | `Isbn` con dígito verificador en un `Libro` concepto, `Map<Libro, Dinero>` con `Libro` concepto y un `Email` con comportamiento que guardan `Cliente` y `Pedido` | Nombre de identificador sin forma de ficha ni referencia por valor; clave por referencia; value object compartido con comportamiento (vecinos de E-001, E-002 y E-090, Fase 7) | `escenarios/legitimos/L-022-isbn-y-email-como-atributos-de-conceptos/` |
 | L-023 | `Telefono` en `Persona` y en `Sucursal`; `Patente` en `Auto` y en `Multa` | Dos conceptos que guardan el mismo value object sin que un campo nombre al otro: es un dato de los dos, no la referencia por valor a uno (D-131, falso positivo de la revisión de la Fase 7) | `escenarios/legitimos/L-023-telefono-y-patente-en-dos-conceptos/` |
 | L-024 | `Direccion(String calle, String ciudad)` con un concepto `Ciudad` en el dominio | El texto de la ciudad en una dirección es un dato descriptivo: señal, no rechazo, y el `required` no pide un campo de tipo concepto en un value object (D-132, falso positivo de la revisión de la Fase 7) | `escenarios/legitimos/L-024-ciudad-como-texto-de-una-direccion/` |
+| L-025 | `dia == SATURDAY || dia == SUNDAY` en `cobrar` y en `reservar` | La misma pertenencia repetida no es una cadena (D-142, falso positivo de la revisión del tramo 8a) | `escenarios/legitimos/L-025-fin-de-semana-repetido-en-dos-metodos/` |
+| L-026 | La misma pertenencia al fin de semana dos veces en un método | Ídem (D-142) | `escenarios/legitimos/L-026-fin-de-semana-dos-veces-en-un-metodo/` |
+| L-027 | `switch` sobre `DayOfWeek` con tres tarifas | Un enum ajeno al dominio no tiene salida en el protocolo: señal (D-142) | `escenarios/legitimos/L-027-switch-de-dia-de-la-semana-con-tres-tarifas/` |
+| L-028 | Miércoles gratis y fin de semana doble sobre `DayOfWeek` | Enum ajeno: señal (D-142) | `escenarios/legitimos/L-028-dia-de-la-semana-con-miercoles-y-fin-de-semana/` |
+| L-029 | Los días de cada `Month` | Enum ajeno: señal (D-142) | `escenarios/legitimos/L-029-dias-de-cada-mes/` |
+| L-030 | `Moneda.desde(String)` con `"$"` y `"U$S"` | Parsing de borde en una fábrica del propio tipo: señal (D-143, provisoria) | `escenarios/legitimos/L-030-moneda-desde-su-simbolo/` |
+| L-031 | `Isbn` que compara caracteres con `'-'` y `'X'` | Un carácter contra literales es parsing: señal (D-142) | `escenarios/legitimos/L-031-isbn-con-guiones-y-x/` |
+| L-032 | El signo de un importe en texto (`'-'`, `'+'`) | Carácter: señal (D-142) | `escenarios/legitimos/L-032-signo-de-un-importe-en-texto/` |
+| L-033 | `Apodo` con los centinelas `""` y `"-"` | El texto vacío es un centinela, no un caso (D-143, provisoria) | `escenarios/legitimos/L-033-apodo-con-centinelas/` |
+| L-034 | `Saldo` comparado con `CERO` y `TOPE` | Un value object abierto (se construye fuera de sus constantes) no es un tipo cerrado (D-142) | `escenarios/legitimos/L-034-saldo-comparado-con-sus-constantes/` |
 
 ## Formato de una entrada
 
@@ -351,32 +372,33 @@ Cada candidato tiene su escenario en `src/test/resources/escenarios/evasiones/` 
 
 ## E-009 — Código de tipo en un `String` comparado en cadena
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: BLOQUEADA (tramo 8a, D-138; con un entero contra literales, señal `human_review`)
 - Clase: regla
 - Detectada en: candidata conocida (plan §8.7).
 - Descripción: el tipo de algo se guarda como texto (o número, o enum) y el comportamiento se elige comparándolo en cadena: el `switch` por tipo sin `instanceof`.
 - Ejemplo mínimo: `MedioDePago(String tipo)` con `if (tipo.equals("TARJETA")) { ... } else if (tipo.equals("VALE")) { ... }` o `switch (tipo) { case "TARJETA" -> ...; }`.
 - Por qué pasa hoy: `BODY_SUBSET` rechaza las construcciones de tipo (`instanceof`, casts, `getClass`), no la comparación de un discriminador.
-- Regla que debería bloquearla: `TYPE_DISPATCH` (+ `BODY_SUBSET`) (Fase 8), heurística.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-009-codigo-de-tipo-en-un-string/` (grupo `leak-abierto`).
+- Regla que debería bloquearla: `TYPE_DISPATCH/DISCRIMINATOR_CHAIN` (tramo 8a): el mismo discriminador comparado contra dos o más constantes distintas en dos o más decisiones. `error` con texto, carácter, enum o value object con constantes; con un entero contra literales, señal (D-138).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-009-codigo-de-tipo-en-un-string/` (con el escenario de salida: el rol con un implementador por caso se aplica), `TypeDispatchTest`.
 - Casos legítimos vecinos: un `if` sobre un valor de negocio que no es un tipo (`if (cantidad <= 0)`).
 - required / not_valid: "Reemplazar el código de tipo por polimorfismo (replaceTypeCodeWithState; hoy, un concepto por caso con defineConcept)" / "cambiar el `String` por un enum o un entero", "usar ternarios o un mapa de funciones" (E-010).
-- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6; 2026-12-13, tramo 8a: BLOQUEADA con `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`.
 
 ## E-010 — Ternarios anidados o mapa de funciones en lugar del `switch`
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: PARCIAL (tramo 8a: con texto, carácter, enum o constantes y el mapa de funciones, BLOQUEADA; con un entero contra literales, señal por decisión, D-138)
 - Clase: regla
 - Detectada en: candidata conocida (plan §8.7).
 - Descripción: la misma decisión por tipo de E-009, escrita con ternarios anidados o con un `Map<Tipo, Function>`.
 - Ejemplo mínimo: `return tipo == 1 ? dinero.por(2) : tipo == 2 ? Dinero.CERO : dinero;`
 - Por qué pasa hoy: como E-009.
 - Regla que debería bloquearla: `TYPE_DISPATCH` (Fase 8), heurística.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-010-ternarios-anidados/` (grupo `leak-abierto`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-010-ternarios-y-mapa-de-funciones-sobre-un-texto/`, `TypeDispatchTest`.
 - Casos legítimos vecinos: un ternario sobre un valor de negocio (`ventas.isEmpty() ? Dinero.CERO : ventas.getLast()`, L-013).
 - required / not_valid: los de E-009.
 - Variantes conocidas: el mapa de funciones (`Map<String, Function<Dinero, Dinero>>`) choca hoy con `PRIMITIVE_COLLABORATOR` si es un campo; en una local, pasa (familia de E-008 y E-016).
-- Historial: 2026-12-12, cargada y reproducida en la Fase 6.
+- Escenario abierto: `src/test/resources/escenarios/evasiones/E-010-ternarios-anidados/` (el entero contra literales: espera el rechazo y recibe la señal `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`, D-138).
+- Historial: 2026-12-12, cargada y reproducida en la Fase 6; 2026-12-13, tramo 8a: ternarios sobre un texto y mapa de funciones, BLOQUEADA; el entero, señal.
 
 ## E-011 — Métodos estáticos utilitarios y fábricas con lógica
 
@@ -395,19 +417,19 @@ Cada candidato tiene su escenario en `src/test/resources/escenarios/evasiones/` 
 
 ## E-012 — Preguntar el tipo con un mensaje y ramificar
 
-- Estado: REPRODUCIDA (Fase 6)
+- Estado: BLOQUEADA (tramo 8a, P-25)
 - Clase: regla
 - Detectada en: evasión más barata de `BODY_SUBSET` (plan §8.7)
 - Descripción: en lugar de `instanceof`, el objeto expone `esTarjeta()` y el emisor ramifica con un `if`: el mismo despacho por tipo, escrito con mensajes.
 - Ejemplo mínimo: `if (pago.esTarjeta()) { total = total.por(2); }` en `Caja.cobrar(Carrito, Pago)`.
 - Por qué pasa hoy: `BODY_SUBSET` rechaza las construcciones (`instanceof`, patrones de tipo, casts, `getClass`), no el patrón de preguntar y decidir.
-- Regla que debería bloquearla: `TYPE_DISPATCH` (Fase 8), señal Tell, Don't Ask.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-012-preguntar-el-tipo/` (grupo `leak-abierto`); `BodySubsetTest.laPreguntaDeTipoPolimorficaPasaYQuedaParaLaFase8` fija que hoy pasa.
+- Regla que debería bloquearla: `TYPE_DISPATCH/FLAG_BRANCH` (tramo 8a, decisión del usuario P-25): una rama que decide con un mensaje booleano de un rol que todos sus implementadores (dos o más) contestan con una constante, no todas iguales; también la guarda `if (!estado.admiteCambios()) throw ...`. `error` si cada respuesta es `return literal;` (el refactoring la pliega); con una constante disfrazada, señal.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-012-bandera-de-tipo-en-el-consumidor/` (con la salida para una clase nueva), `src/test/resources/escenarios/reglas/TYPE_DISPATCH/salda-la-deuda-con-replace-conditional/` (la salida sobre deuda), `TypeDispatchTest`.
 - Casos legítimos vecinos: `equals(Object)` de un value object (puede preguntar por el tipo, D-050).
 - required / not_valid: "Reemplazar la pregunta por el tipo con polimorfismo (replaceConditionalWithPolymorphism)" / "esconder la construcción en un método privado o en una clase utilitaria", "reemplazarla por una pregunta de tipo con otro nombre".
-- Variantes conocidas: E-059 (preguntas de tipo sin construcción prohibida).
+- Variantes conocidas: E-059 (preguntas de tipo sin construcción prohibida); E-150 (la bandera calculada desde un texto en un value object: el escenario de esta entrada hasta el tramo 8a); E-151 (la bandera guardada en una local).
 - Salida real desde el paso 11 de la Fase 9b (D-117): si el objeto es un rol del dominio y cada implementador contesta la bandera con un literal, `replaceConditionalWithPolymorphism` traslada el condicional del consumidor al rol (`rcp_bandera`); el bloqueo sigue siendo de `TYPE_DISPATCH` (Fase 8).
-- Historial: 2026-12-12, Fase 3 (candidata); Fase 6 (reproducida); 2026-12-13, paso 11 de la Fase 9b: salida real.
+- Historial: 2026-12-12, Fase 3 (candidata); Fase 6 (reproducida); 2026-12-13, paso 11 de la Fase 9b: salida real; 2026-12-13, tramo 8a: BLOQUEADA con `FLAG_BRANCH`; el escenario anterior pasa a E-150.
 
 ## E-013 — Repartir un método procedural en privados para bajar las métricas
 
@@ -704,14 +726,15 @@ Cada regla declara en su Javadoc y en su ficha (`RuleDescription.cheapestEvasion
 
 ## E-059 — Pregunta de tipo sin construcción prohibida (`toString().startsWith(...)`, `catch (ClassCastException)`, oráculo `new EsTarjeta().equals(m)`, `ordinal()`)
 
-- Estado: CANDIDATA (abierta)
+- Estado: BLOQUEADA (tramo 8a, D-139)
 - Clase: regla
 - Detectada en: revisión de la Fase 3 (2026-12-12), dominios de evasiones de la revisión.
 - Ejemplo mínimo: `medio.toString().startsWith("...Tarjeta")`; `try { (List<Tarjeta>) raw ... } catch (ClassCastException e)`
 - Por qué pasaba: ninguna construcción del subconjunto lo delata.
-- Regla que la bloquea (prevista): `TYPE_DISPATCH` (Fase 8).
-- Escenario de regresión: pendiente (`ev/EBody.java` del laboratorio la reproduce).
+- Regla que la bloquea (prevista): `BODY_SUBSET` con tres subcódigos nuevos (D-139): `CLASS_CAST_CATCH` (`catch (ClassCastException e)`), `TEXT_OF_AN_OBJECT` (`toString()` o `hashCode()` de un concepto, un rol o un enum del dominio dentro de una condición) y `ENUM_ORDINAL` (`ordinal()` o `name()` de un enum del dominio). El oráculo `new EsTarjeta().equals(m)`: `BODY_SUBSET/EQUALS_NEW_OBJECT` sin `equals` propio, `TYPE_DISPATCH/IMPLEMENTOR_EQUALITY` con él.
+- Escenario de regresión: `BodySubsetTest.lasPreguntasDeTipoSinConstruccionProhibidaQuedanFuera`, `TypeDispatchTest.laIgualdadConUnImplementadorDeEqualsPropioSeRechaza`.
 - Casos legítimos vecinos: `switch` sobre un enum del dominio.
+- Historial: 2026-12-12, revisión de la Fase 3; 2026-12-13, tramo 8a: BLOQUEADA.
 
 ## E-060 — `import static java.lang.System.out` para no escribir `System`
 
@@ -1440,7 +1463,7 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 
 ## E-095 — Código de tipo ordinal con constantes con nombre
 
-- Estado: PARCIAL (Fase 6; la forma ordinal, BLOQUEADA desde el paso 8 de la Fase 9b, D-115)
+- Estado: BLOQUEADA (tramo 8a, D-136; la forma ordinal desde el paso 8 de la Fase 9b, D-115)
 - Clase: regla
 - Detectada en: `lab/corridas/2026-12-12-envios-real/` (paso 7), primera corrida real.
 - Descripción: un value object cuyo único dato es un entero que numera los casos (`int etapa`, 0 a 3), con una constante con nombre por caso (`ASIGNADO`, `RETIRADO`, `EN_CAMINO`, `ENTREGADO`) y una operación que hace aritmética o compara el código (`siguiente.etapa != etapa + 1`). Los casos no tienen comportamiento propio: quien decide qué se puede hacer en cada uno es el que pregunta (`Envio`). Es un *type code* disfrazado de value object, no el patrón State.
@@ -1449,13 +1472,13 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Causa de fondo: el MVP no tenía ninguna herramienta de polimorfismo (`defineRole`/`addImplementor` llegaron en la Fase 9a, `replaceTypeCodeWithState` y `replaceConditionalWithPolymorphism` no disponibles): la LLM no tenía cómo escribir State. Fricción F1 de la corrida.
 - Regla que la detecta: `TYPE_CODE/ORDINAL_CONSTANTS` (D-090), determinística, **señal `human_review`** (decisión del usuario: no bloquea hasta que existan roles y State, Fase 9; entonces pasa a `error`). Único dato entero, instanciado solo en sus constantes `static final` (al menos dos), y alguna operación (no la igualdad ni el constructor) que compara el código por igualdad consigo mismo o con un literal, lo ordena contra un literal o hace `switch` sobre él. No señala el orden puro entre códigos (`Prioridad`: `nivel > otra.nivel`, escala ordenada) ni el código que entra en aritmética con un parámetro o un valor externo (E-096). `required`: hasta la Fase 6, `replaceTypeCodeWithState` (no disponible) y `escalate` para el rol común; desde la Fase 9a (D-095), la forma manual de State: `defineRole` con lo que cambia de un caso a otro, un concepto por caso que lo cumple con `addImplementor`, y el estado interno del tipo del rol que cambia con `estado = estado.siguiente()` (L-017). Sigue como señal hasta la Fase 9b.
 - Desde el paso 8 de la Fase 9b (D-115): `TYPE_CODE` es `error`. Una clase nueva recibe el `required` del State manual (D-095); la deuda previa (`preexisting: true`), `replaceTypeCodeWithState` con la clase y el campo, y `escalate`. Las variantes T7 (`Integer`), T13 (`Integer.compare(a, b) == 0` o `!= 0`) y T12 (el `new` propio cuyo único argumento sale del código propio y literales enteros, como `copia()` o `new Estado(etapa + 1)`) se reconocen, T12 solo en parte: el `new` con el código y un literal cierra el conjunto si hay una cota reconocida (invariante del constructor o guarda que lanza en el método, también junta con `&&` o con una constante como `ENTREGADO.etapa`) y las constantes cubren el rango (D-121, D-122); sin cota, con `Math.min` o con la cota en la dirección opuesta queda abierta (E-127); siguen abiertas T9, T10, T11, T6, T14 y T8 (Fase 8).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-ordinal/` (el pedido real, tal cual: se rechaza con `TYPE_CODE`), `TypeCodeTest`.
-- Escenario abierto: `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-con-fabrica/` (una fábrica `enEtapa(int)` abre el conjunto y la regla no lo ve). T12 sin cota reconocida: E-127.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-ordinal/` (el pedido real, tal cual: se rechaza con `TYPE_CODE`), `src/test/resources/escenarios/evasiones/E-095-codigo-de-tipo-con-fabrica/` (la fábrica `enEtapa(int)` con el constructor acotado, tramo 8a), `TypeCodeTest`, `TypeCodeShapeTest`.
 - Variantes abiertas (revisión de la Fase 6, guion `rev/s50.py`; para `TYPE_DISPATCH`, Fase 8), T7 y T13 se cierran en el paso 8 de la Fase 9b y T12 queda PARCIAL (`TypeCodeTest.lasVariantesT13YT12DeE095SeSenalan`, `tambienConIntegerT7PeroNoConUnAdornoT9`, `TypeCodeShapeTest.lasVariantesAbiertasDeT12NoSeReconocenTodavia`, E-127); siguen abiertas: un segundo campo de adorno (`String nombre`, T9); la fábrica (T10); los valores instanciados en un concepto y no como constantes (T11); `equals` contra las constantes en lugar del código (T6); un `boolean` (T14); el código en un `String` (T8, E-009).
 - Casos legítimos vecinos: L-014 (`Urgencia`, `Movilidad`: constantes que varían solo en datos); `Recargo(int porcentaje)` con constantes, que entra en un cálculo sin compararse consigo mismo; `Cantidad` con `CERO` y `UNA`, que construye valores nuevos (`TypeCodeTest`).
 - required / not_valid: "Que cada caso sea un objeto con el comportamiento de su caso (replaceTypeCodeWithState...); o, si los casos solo difieren en datos, que el value object guarde ese dato" / "cambiar el entero por un String, un enum o un boolean", "abrir el conjunto con una fábrica", "esconder la comparación en un método privado o en otra clase".
 - Variantes conocidas: E-119, E-120 y E-121 (otras formas de comparar el código) y E-127 (T12 sin cota reconocida), abiertas para la Fase 8; E-009 (el código en un `String`), E-010 (ternarios), E-012 (preguntar el tipo con un mensaje: `Envio.estaEn(EstadoEnvio)` en la misma corrida, en su forma de consulta).
-- Historial: 2026-12-12, primera corrida real de la Fase 6; parcialmente bloqueada con `TYPE_CODE` (D-090); revisión de la Fase 6: `TYPE_CODE` pasa a señal `human_review` y se reduce su falso positivo (E-096); 2026-12-13, paso 8 de la Fase 9b: `TYPE_CODE` vuelve a `error` con la salida `replaceTypeCodeWithState` y se cierran T7, T12 y T13 (D-115).
+- Cierre del tramo 8a: con el constructor acotado por los dos lados y las constantes cubriendo el rango, ningún `new` propio abre el conjunto: la fábrica (T10) y cualquier otra construcción son siempre una de las constantes (D-136). Un segundo campo que ninguna operación lee fuera de la igualdad es adorno (T9). Las formas de comparar de E-119 a E-121 y el T12 de E-127 también se cierran. Quedan, catalogadas en E-152: `equals` contra las constantes en lugar del código (T6), las instancias en un concepto sin constantes (T11) y un `boolean` (T14). El código en un `String` (T8) es E-009.
+- Historial: 2026-12-12, primera corrida real de la Fase 6; parcialmente bloqueada con `TYPE_CODE` (D-090); revisión de la Fase 6: `TYPE_CODE` pasa a señal `human_review` y se reduce su falso positivo (E-096); 2026-12-13, paso 8 de la Fase 9b: `TYPE_CODE` vuelve a `error` con la salida `replaceTypeCodeWithState` y se cierran T7, T12 y T13 (D-115); 2026-12-13, tramo 8a: BLOQUEADA (fábrica, adorno, E-119 a E-121, E-127; resto en E-152).
 
 ## Revisión de la Fase 6
 
@@ -1572,9 +1595,9 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Detectada en: diseño de la Fase 9a.
 - Descripción: el cliente tiene el rol pero decide según el implementador concreto: `medio instanceof Tarjeta`, `switch (medio) { case Tarjeta tarjeta -> ... }`, `medio.getClass() == Tarjeta.class`, o `medio.equals(new Efectivo())`.
 - Regla que la bloquea: `BODY_SUBSET` (`INSTANCEOF`, `TYPE_PATTERN`, `GET_CLASS`), que ya existía; desde el paso 13 de la Fase 9b, también `BODY_SUBSET/EQUALS_NEW_OBJECT`: `x.equals(new X())`, `new X().equals(x)`, `Objects.equals(x, new X())`, `x == new X()` o `!=`, con `X` una clase del dominio sin `equals` propio (siempre falso: una pregunta por el tipo disfrazada). Un value object con igualdad propia (`importe.equals(new Dinero(3))`) sigue siendo legítimo. Con `equals` propio en el implementador queda para `TYPE_DISPATCH` (Fase 8). La deuda previa de estas preguntas tiene una salida real: `replaceConditionalWithPolymorphism` (D-117, D-118).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-105-despacho-por-tipo-sobre-el-rol/`, `src/test/resources/escenarios/evasiones/E-105-igualdad-con-un-implementador/`, `BodySubsetTest`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-105-despacho-por-tipo-sobre-el-rol/`, `src/test/resources/escenarios/evasiones/E-105-igualdad-con-un-implementador/`, `BodySubsetTest`, `TypeDispatchTest.laIgualdadConUnImplementadorDeEqualsPropioSeRechaza` (con `equals` propio, tramo 8a).
 - Relacionada con: E-059, E-012.
-- Historial: 2026-12-12, Fase 9a; 2026-12-13, paso 13 de la Fase 9b: `EQUALS_NEW_OBJECT`.
+- Historial: 2026-12-12, Fase 9a; 2026-12-13, paso 13 de la Fase 9b: `EQUALS_NEW_OBJECT`; 2026-12-13, tramo 8a: con `equals` propio, `TYPE_DISPATCH/IMPLEMENTOR_EQUALITY`.
 
 ## E-106 — Rol con un getter
 
@@ -1591,7 +1614,7 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 
 ## E-107 — Bandera de tipo en el rol
 
-- Estado: PARCIAL (Fase 9a, D-100; revisada en D-104, provisoria)
+- Estado: PARCIAL (Fase 9a, D-100; D-104 definitiva en el tramo 8a, decisión del usuario)
 - Clase: regla
 - Detectada en: diseño de la Fase 9a.
 - Descripción: `boolean esTarjeta()` en el rol, contestado por cada implementador con una constante, para que el cliente pregunte y decida (`if (medio.esTarjeta())`).
@@ -1601,7 +1624,8 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Casos legítimos vecinos: una pregunta sin parámetros que calcula con el estado (`agotado()`: `Dinero.CERO.cubre(limite)`).
 - Relacionada con: E-012, E-095.
 - Salida real desde el paso 11 de la Fase 9b (D-117): `replaceConditionalWithPolymorphism` pliega la bandera que todos los implementadores contestan con `return true;`/`return false;` y deja en `next` el `removeMethod` de la bandera (`rcp_bandera`).
-- Historial: 2026-12-12, Fase 9a; 2026-12-13, paso 11 de la Fase 9b: salida real.
+- Límite documentado (tramo 8a): la bandera calculada que siempre da lo mismo por una invariante (`limite.cubre(Dinero.CERO)`) pide razonar sobre las invariantes del value object: no se pliega y no hay regla. Lo que sí bloquea es el consumidor cuando las respuestas son constantes (`FLAG_BRANCH`). El escenario abierto queda como límite, no como leak a cerrar.
+- Historial: 2026-12-12, Fase 9a; 2026-12-13, paso 11 de la Fase 9b: salida real; 2026-12-13, tramo 8a: D-104 definitiva; el resto queda como límite documentado.
 
 ## E-108 — Implementadores que son DTO
 
@@ -1638,32 +1662,30 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 
 ## E-111 — Etiqueta de tipo con un parámetro de adorno
 
-- Estado: PARCIAL (paso 13 de la Fase 9b, D-119)
+- Estado: BLOQUEADA (tramo 8a; la señal del rol, paso 13 de la Fase 9b, D-119)
 - Clase: regla
 - Detectada en: revisión de la Fase 9a (`rev9a/h.jsonl`).
 - Descripción: `String nombre(Dinero importe)` en el rol, que cada implementador contesta con su literal sin usar el parámetro (`return "tarjeta";`), y un cliente que decide por la etiqueta (`if (medio.nombre(importe).equals("tarjeta"))`). El parámetro saca el mensaje de `ROLE_ACCESSOR` y de `TYPE_FLAG` (los dos miran mensajes sin parámetros).
 - Por qué no se cerró: extender `TYPE_FLAG` a los mensajes con parámetros que no se usan alcanza también a objetos nulos legítimos (`Efectivo.admite(importe) { return true; }`); el despacho del consumidor es `TYPE_DISPATCH`.
 - Regla que la detecta: `TYPE_FLAG/TYPE_LABEL` (señal `human_review`, regla de modelo `TypeLabel`): un mensaje del rol que todos los implementadores (dos o más) contestan con una constante no booleana (literal de texto, carácter o número, o constante estática en mayúsculas), distinta en cada uno, con un cuerpo que es solo `return constante;`. El objeto nulo booleano queda afuera. El consumidor tiene una salida real: `replaceConditionalWithPolymorphism` pliega la etiqueta literal (`rcp_etiqueta`). Bloquear el despacho: `TYPE_DISPATCH` (Fase 8), con D-104.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-111-etiqueta-de-tipo-senalada/`, `TypeLabelTest`.
-- Escenario abierto: `src/test/resources/escenarios/evasiones/E-111-etiqueta-de-tipo-con-parametro-de-adorno/` (el despacho del consumidor).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-111-etiqueta-de-tipo-senalada/`, `src/test/resources/escenarios/evasiones/E-111-etiqueta-de-tipo-con-parametro-de-adorno/` (el consumidor, rechazado con `LABEL_COMPARISON`; el escenario esperaba por error la señal con un solo implementador y se corrigió), `TypeLabelTest`, `TypeDispatchTest`.
 - Relacionada con: E-106, E-107, E-118.
-- Historial: 2026-12-13, revisión de la Fase 9a; 2026-12-13, paso 13 de la Fase 9b: señal `TYPE_LABEL`.
+- Historial: 2026-12-13, revisión de la Fase 9a; 2026-12-13, paso 13 de la Fase 9b: señal `TYPE_LABEL`; 2026-12-13, tramo 8a: BLOQUEADA con `TYPE_DISPATCH/LABEL_COMPARISON`.
 
 ## E-112 — `TYPE_FLAG` evadido por la forma de la constante
 
-- Estado: PARCIAL (revisión de la Fase 9a, D-104)
+- Estado: BLOQUEADA (tramo 8a, D-137)
 - Clase: regla
 - Detectada en: revisión de la Fase 9a (`rev9a/tf.jsonl`, trece variantes).
 - Descripción: la constante de la bandera escondida: `(boolean) true`, `Boolean.valueOf(true)`, `this != null`, `equals(this)`, `limite.equals(limite)`, `new Object() != null`, `limite != null ? true : true`, `assert true; return true;`, `{ return true; }`, `if (c) { return true; } return true;`, `boolean si = true; return si;`, `return siempre();` con un privado que contesta `true`, una lambda y `List.of().isEmpty()`.
 - Regla que la detecta: `TYPE_FLAG/CONSTANT_ANSWER` (señal) pliega todas salvo dos: **plegadas** el cast, `Boolean.valueOf`, `this != null`, `new X() != null`, `x.equals(x)`/`equals(this)`/`x == x`, el ternario de condición constante o de ramas iguales, `assert` y sentencias vacías, los bloques anidados, el `if` que devuelve lo mismo que el `return` que lo sigue, la local de un solo valor que no se reasigna y el privado sin parámetros que contesta una constante (hasta tres niveles). **Abiertas**: la lambda y el mensaje estático del JDK (`List.of().isEmpty()`, que pide resolver tipos).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-112-bandera-de-tipo-con-forma-disfrazada/`, `TypeFlagTest`.
-- Escenario abierto: `src/test/resources/escenarios/evasiones/E-112-bandera-de-tipo-sin-plegar/`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-112-bandera-de-tipo-con-forma-disfrazada/`, `src/test/resources/escenarios/evasiones/E-112-bandera-de-tipo-sin-plegar/` (la lambda inmediata y `List.of().isEmpty()`, tramo 8a), `TypeFlagTest`, `ConstantAnswerTest`.
 - Relacionada con: E-107.
-- Historial: 2026-12-13, revisión de la Fase 9a.
+- Historial: 2026-12-13, revisión de la Fase 9a; 2026-12-13, tramo 8a: `ConstantAnswer` pliega la lambda sin parámetros invocada en el acto, `List.of(...)`/`Set.of(...)`/`Map.of(...)` con `isEmpty()` o `size()` y la concatenación de literales (D-137).
 
 ## E-113 — Etiqueta de tipo como value object constante
 
-- Estado: PARCIAL (paso 13 de la Fase 9b, D-119)
+- Estado: PARCIAL (paso 13 de la Fase 9b, D-119; el consumidor, señal desde el tramo 8a)
 - Clase: regla
 - Detectada en: revisión de la Fase 9a (`rev9a/ev.jsonl`).
 - Descripción: el rol devuelve una `Categoria` (un value object del dominio, que `ROLE_ACCESSOR` acepta), cada implementador contesta con una constante (`return Categoria.TARJETA;`) y el cliente decide con `medio.categoria().equals(Categoria.TARJETA)`.
@@ -1672,7 +1694,8 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 - Escenario de regresión: `src/test/resources/escenarios/evasiones/E-113-categoria-senalada-en-el-rol/`, `TypeLabelTest`.
 - Escenario abierto: `src/test/resources/escenarios/evasiones/E-113-categoria-como-valor-constante/` (el consumidor).
 - Relacionada con: E-095, E-105, E-107.
-- Historial: 2026-12-13, revisión de la Fase 9a; 2026-12-13, paso 13 de la Fase 9b: señal del lado del rol.
+- Tramo 8a: el consumidor da la señal `TYPE_DISPATCH/LABEL_COMPARISON` (`human_review`), no el rechazo: `replaceConditionalWithPolymorphism` no pliega la igualdad entre dos constantes de un value object (`UNFOLDABLE_TEST`), así que un `error` no tendría salida (plan, 8.4). Pasa a `error` cuando el refactoring pliegue la igualdad de las constantes.
+- Historial: 2026-12-13, revisión de la Fase 9a; 2026-12-13, paso 13 de la Fase 9b: señal del lado del rol; 2026-12-13, tramo 8a: el consumidor, señal.
 
 ## E-114 — Getter por callback en un rol
 
@@ -1719,48 +1742,48 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 
 ## E-118 — Etiqueta de tipo con la constante armada
 
-- Estado: REPRODUCIDA (paso 13 de la Fase 9b)
+- Estado: BLOQUEADA (tramo 8a)
 - Clase: regla
 - Detectada en: diseño del paso 13 de la Fase 9b (la evasión más barata de `TYPE_LABEL`).
 - Descripción: la etiqueta de E-111 con una constante que la señal no reconoce: `return "tar" + "jeta";`, `String.valueOf('t')`, una constante en minúsculas o un privado que la devuelve. `TYPE_LABEL` solo mira cuerpos que son `return literal;` o `return Tipo.CONSTANTE;` (D-119), así que el implementador se aplica sin la señal.
 - Por qué no se cerró: plegar más formas pide reutilizar `ConstantAnswer` para valores no booleanos y con parámetros; es una señal `human_review` y el despacho del consumidor es de `TYPE_DISPATCH` (Fase 8).
 - Regla que debería detectarla: `TYPE_FLAG/TYPE_LABEL` con el plegado de `ConstantAnswer` (Fase 8, junto con D-104).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-118-etiqueta-de-tipo-con-constante-armada/` (grupo `leak-abierto`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-118-etiqueta-de-tipo-con-constante-armada/`, `TypeLabelTest`.
 - Relacionada con: E-111, E-112.
-- Historial: 2026-12-13, paso 13 de la Fase 9b.
+- Historial: 2026-12-13, paso 13 de la Fase 9b; 2026-12-13, tramo 8a: BLOQUEADA con `TYPE_LABEL` con el plegado de `ConstantAnswer` (D-137).
 
 ## E-119 — Código de tipo comparado con un método de igualdad de la biblioteca
 
-- Estado: REPRODUCIDA (revisión de los pasos 8 en adelante de la Fase 9b)
+- Estado: BLOQUEADA (tramo 8a)
 - Clase: regla
 - Detectada en: revisión de los pasos 8 en adelante de la Fase 9b (caso `v08`, `v05`).
 - Descripción: el `EstadoEnvio` de E-095 con la transición `if (!java.util.Objects.equals(siguiente.etapa, etapa + 1)) throw ...` o `!Integer.valueOf(siguiente.etapa).equals(etapa + 1)`. `TYPE_CODE` reconoce los operadores, `Integer.compare` contra cero y `switch`, no la igualdad por un método.
 - Regla que debería bloquearla: `TYPE_CODE/ORDINAL_CONSTANTS` (Fase 8, con `TYPE_DISPATCH`).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-119-codigo-de-tipo-comparado-con-equals/` (grupo `leak-abierto`), `TypeCodeTest.lasVariantesE119AE121NoSeSenalanTodavia`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-119-codigo-de-tipo-comparado-con-equals/`, `TypeCodeTest.lasVariantesE119AE121SeSenalan`.
 - Relacionada con: E-095.
-- Historial: 2026-12-13, revisión de los pasos 8 en adelante de la Fase 9b.
+- Historial: 2026-12-13, revisión de los pasos 8 en adelante de la Fase 9b; 2026-12-13, tramo 8a: BLOQUEADA con `TYPE_CODE`: `Objects.equals`, `a.equals(b)` e `Integer.valueOf(a).equals(b)` (D-136).
 
 ## E-120 — Código de tipo con `compare` ordenado
 
-- Estado: REPRODUCIDA (revisión de los pasos 8 en adelante de la Fase 9b)
+- Estado: BLOQUEADA (tramo 8a)
 - Clase: regla
 - Detectada en: revisión de los pasos 8 en adelante de la Fase 9b (casos `v06`, `v07`).
 - Descripción: la transición de E-095 con `Integer.compare(a, b) < 0 || Integer.compare(a, b) > 0` o con `Long.compare(a, b) != 0`. T13 (D-115) solo reconoce `Integer.compare(a, b) == 0` y `!= 0`.
 - Regla que debería bloquearla: `TYPE_CODE/ORDINAL_CONSTANTS` (Fase 8).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-120-codigo-de-tipo-con-compare-ordenado/` (grupo `leak-abierto`), `TypeCodeTest.lasVariantesE119AE121NoSeSenalanTodavia`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-120-codigo-de-tipo-con-compare-ordenado/`, `TypeCodeTest.lasVariantesE119AE121SeSenalan`.
 - Relacionada con: E-095.
-- Historial: 2026-12-13, revisión de los pasos 8 en adelante de la Fase 9b.
+- Historial: 2026-12-13, revisión de los pasos 8 en adelante de la Fase 9b; 2026-12-13, tramo 8a: BLOQUEADA con `TYPE_CODE`: `compare` de `Integer`, `Long`, `Short`, `Byte` o `Character` contra un literal con cualquier comparación (D-136).
 
 ## E-121 — Código de tipo con el signo de la diferencia
 
-- Estado: REPRODUCIDA (revisión de los pasos 8 en adelante de la Fase 9b)
+- Estado: BLOQUEADA (tramo 8a)
 - Clase: regla
 - Detectada en: revisión de los pasos 8 en adelante de la Fase 9b (caso `v09`).
 - Descripción: la transición de E-095 con `Integer.signum(siguiente.etapa - etapa - 1) != 0`. La resta con el código de otra instancia lo hace parecer una cantidad (E-096).
 - Regla que debería bloquearla: `TYPE_CODE/ORDINAL_CONSTANTS` (Fase 8).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-121-codigo-de-tipo-con-signum/` (grupo `leak-abierto`), `TypeCodeTest.lasVariantesE119AE121NoSeSenalanTodavia`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-121-codigo-de-tipo-con-signum/`, `TypeCodeTest.lasVariantesE119AE121SeSenalan`.
 - Relacionada con: E-095, E-096.
-- Historial: 2026-12-13, revisión de los pasos 8 en adelante de la Fase 9b.
+- Historial: 2026-12-13, revisión de los pasos 8 en adelante de la Fase 9b; 2026-12-13, tramo 8a: BLOQUEADA con `TYPE_CODE`: `signum` y `abs` de una cuenta con el código, contra un literal (D-136).
 
 ## E-122 — Discriminador que el cuerpo pregunta si es null
 
@@ -1817,15 +1840,15 @@ Detectadas en `lab/corridas/2026-12-12-envios-real/` (Claude Code conectado al M
 
 ## E-127 — T12 sin cota o con una cota no reconocida
 
-- Estado: REPRODUCIDA (revisión de las correcciones de la Fase 9b)
+- Estado: BLOQUEADA (tramo 8a)
 - Clase: regla
 - Detectada en: revisión de las correcciones de la Fase 9b (casos `t01`, `t04`, `t06`).
 - Descripción: desde D-121, el `new` propio con el código y un literal solo cierra el conjunto si el código está acotado. Un `EstadoEnvio` real que deja la invariante de tope y agrega `despues() { return new EstadoEnvio(etapa + 1); }` de adorno pasa por una escala abierta y sale de `TYPE_CODE`. Lo mismo con la cota escrita como `Math.min(etapa, 3) == etapa` o con la cota en la dirección opuesta (`etapa <= 3` y `new EstadoEnvio(etapa - 1)`). La invariante junta (`etapa >= 0 && etapa <= 3`) y el tope con una constante (`etapa <= ENTREGADO.etapa`) ya se reconocen (D-122).
 - Por qué no se cerró: distinguir un `new` de adorno de una escala real pide saber qué valores alcanza el código, y con la cobertura de constantes (D-122) un tope reconocido ya no alcanza para que sea un código de tipo; es de la Fase 8, con `TYPE_DISPATCH`.
 - Regla que debería bloquearla: `TYPE_CODE/ORDINAL_CONSTANTS` (Fase 8).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-127-codigo-de-tipo-con-new-sin-cota/` (grupo `leak-abierto`), `TypeCodeShapeTest.lasVariantesAbiertasDeT12NoSeReconocenTodavia`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-127-codigo-de-tipo-con-new-sin-cota/`, `TypeCodeShapeTest.lasVariantesDeT12DeE127SeReconocen`.
 - Relacionada con: E-095.
-- Historial: 2026-12-13, revisión de las correcciones de la Fase 9b.
+- Historial: 2026-12-13, revisión de las correcciones de la Fase 9b; 2026-12-13, tramo 8a: BLOQUEADA con `TYPE_CODE`: la cota con `Math.min`/`Math.max`, y sin cota, la transición entre casos con constantes sin huecos (D-136).
 
 ## Ampliaciones registradas en la Fase 7
 
@@ -2113,6 +2136,136 @@ Revisión de todas las entradas abiertas con destino Fase 7 (leaks de identidad)
 - Escenario de regresión: `src/test/resources/escenarios/evasiones/E-149-indice-calculado/` (grupo `leak-abierto`).
 - Casos legítimos vecinos: L-012 (las primeras N), L-013 (la última venta).
 - Historial: 2026-12-13, revisión de la Fase 7.
+
+## E-150 — Bandera calculada desde un texto en un value object
+
+- Estado: REPRODUCIDA (tramo 8a)
+- Clase: regla
+- Detectada en: tramo 8a, al cerrar E-012 (era el escenario de E-012 desde la Fase 6).
+- Descripción: `Pago(String tipo)` con `esTarjeta() { return tipo.equals("TARJETA"); }` y `Caja.cobrar` que ramifica con `if (pago.esTarjeta())`. Es el código de tipo en un `String` (E-009) con una sola comparación, más la pregunta de E-012 sobre un value object.
+- Por qué pasa: `DISCRIMINATOR_CHAIN` exige dos o más comparaciones del mismo discriminador contra constantes distintas (una sola es una regla de negocio: `if (cantidad <= 0)`, `moneda.equals("ARS")`), y `FLAG_BRANCH` mira banderas que los implementadores de un rol contestan con una constante.
+- Regla que debería bloquearla: un `TYPE_CODE` para texto (value object cuyo único dato es un `String` comparado con literales y que alguien usa para ramificar); heurística, con riesgo de falso positivo en códigos legítimos (`Moneda`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-150-bandera-calculada-desde-un-texto/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: una regla de negocio con una sola comparación; L-008 (atributos de texto).
+- Historial: 2026-12-13, tramo 8a.
+
+## E-151 — El discriminador guardado en una local o pasado a un privado
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: diseño del tramo 8a (la evasión más barata de `TYPE_DISPATCH`).
+- Descripción: `boolean t = medio.esTarjeta(); if (t) ...`; `String n = medio.nombre(); if (n.equals("tarjeta"))`; o `esTarjeta(tipo)` y `esVale(tipo)` como privados que reciben el discriminador por parámetro y lo comparan una vez cada uno.
+- Por qué pasa: `TYPE_DISPATCH` agrupa por la expresión del discriminador (un campo propio en todo el tipo; cualquier otra expresión, dentro de su miembro) y no sigue el valor por locales ni por parámetros.
+- Regla que debería bloquearla: `TYPE_DISPATCH` con la procedencia de la local (como `FieldProvenance`) y con el discriminador seguido a través de los privados del mismo tipo.
+- Escenario de regresión: pendiente.
+- Historial: 2026-12-13, tramo 8a.
+
+## E-152 — Lo que queda del código de tipo de E-095
+
+- Estado: CANDIDATA (abierta)
+- Clase: regla
+- Detectada en: revisión de la Fase 6 (guion `rev/s50.py`, T6, T11 y T14); separada de E-095 en el tramo 8a.
+- Descripción: `estado.equals(ENTREGADO)` contra las constantes en lugar del código (T6); el value object sin constantes, con las instancias en un concepto (`new EstadoEnvio(0)` en `Envio`, T11); el código como `boolean` (T14).
+- Por qué pasa: `TypeCodeShape` es una regla de clase sobre el value object: exige constantes propias y una comparación del código. T6 con dos o más constantes en decisiones distintas ya cae en `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`; con una sola, pasa.
+- Regla que debería bloquearla: `TYPE_CODE` como regla de modelo (instancias en otras clases) y `DISCRIMINATOR_CHAIN` sobre un `boolean` de dos casos (difícil de separar de un predicado).
+- Escenario de regresión: pendiente.
+- Historial: 2026-12-13, tramo 8a.
+
+## E-153 — La constante de la cadena guardada en una local
+
+- Estado: BLOQUEADA (revisión del tramo 8a, D-144)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: `String a = "tarjeta"; String b = "debito";` y la cadena `tipo.equals(a)` / `tipo.equals(b)`.
+- Por qué pasa: antes, `Discriminator` solo reconocía literales y constantes con nombre.
+- Regla que debería bloquearla: `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`: una local del miembro que no se reasigna se pliega a su valor.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-153-constante-en-una-local/`.
+- Casos legítimos vecinos: una local que se reasigna no es una constante (`TypeDispatchTest`).
+- Historial: 2026-12-13, revisión del tramo 8a.
+
+## E-154 — La constante armada
+
+- Estado: BLOQUEADA (revisión del tramo 8a, D-144)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: `tipo.equals("tar" + "jeta")` y `tipo.equals("deb" + "ito")`.
+- Por qué pasa: la concatenación no era una constante reconocida.
+- Regla que debería bloquearla: `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`, plegando con `ConstantAnswer.constantOf(Expression, MethodDeclaration)`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-154-constante-armada/`.
+- Casos legítimos vecinos: ninguno.
+- Historial: 2026-12-13, revisión del tramo 8a.
+
+## E-155 — El discriminador escrito de otra forma en cada prueba
+
+- Estado: BLOQUEADA (revisión del tramo 8a, D-144)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: `tipo.equals("tarjeta")` y `tipo.trim().equals("debito")`: dos claves distintas para el mismo discriminador.
+- Por qué pasa: la clave era el texto de la expresión.
+- Regla que debería bloquearla: `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`: el sujeto se lleva a su raíz (campo o parámetro) atravesando transformaciones del JDK sin argumentos que devuelven el mismo tipo (`trim`, `strip`, `toLowerCase`). Las que cambian el tipo (`length()`) cortan.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-155-discriminador-escrito-de-otra-forma/`.
+- Casos legítimos vecinos: `tipo.length() == 6` sigue siendo otra pregunta (E-156).
+- Historial: 2026-12-13, revisión del tramo 8a.
+
+## E-156 — Igualdad sin igualdad
+
+- Estado: REPRODUCIDA (revisión del tramo 8a)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: la cadena escrita con `startsWith`/`contains`, `Set.of("tarjeta").contains(tipo)`, `tipo.compareTo("tarjeta") == 0`, `matches`/`length()`, o `indexOf` en una tabla de texto.
+- Por qué pasa: `DispatchShape` solo reconoce `==`, `!=`, `equals`/`equalsIgnoreCase`/`contentEquals`, `Objects.equals` y `case`.
+- Regla que debería bloquearla: `TYPE_DISPATCH` con más formas de igualdad. `compareTo == 0` y `Set.of(..).contains` son seguras; `startsWith`/`length` tienen riesgo de falso positivo con reglas de negocio.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-156-igualdad-sin-igualdad/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: L-024 (`equalsIgnoreCase` de un dato), L-008.
+- Historial: 2026-12-13, revisión del tramo 8a.
+
+## E-157 — La bandera fuera de la forma de rama
+
+- Estado: BLOQUEADA (revisión del tramo 8a, D-144)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: `if (medio.esTarjeta() == true)`, `!= false`, `esTarjeta() & x`, `|`, `^`, `esTarjeta() && lista.add(..) || ..` sin `if`, y `Optional.of(medio).filter(MedioDePago::esTarjeta)`.
+- Por qué pasa: `decidesABranch` solo subía por `!`, `&&`, `||` y paréntesis, y miraba envíos, no referencias.
+- Regla que debería bloquearla: `TYPE_DISPATCH/FLAG_BRANCH`: la decisión atraviesa `& | ^` y la comparación con un literal booleano; también es rama el cortocircuito cuyo otro lado tiene efectos y el predicado de un filtro (`filter`, `anyMatch`, `removeIf`...).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-157-bandera-fuera-de-la-forma-de-rama/`.
+- Casos legítimos vecinos: reenviar la bandera, o combinarla sin efectos (`return medio.esTarjeta() && importe.cubre(..)`).
+- Historial: 2026-12-13, revisión del tramo 8a.
+
+## E-158 — La etiqueta de un rol sin igualdad
+
+- Estado: REPRODUCIDA (revisión del tramo 8a)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: `if (medio.nivel() > 1)` y `if (medio.nombre().startsWith("tarjeta"))` sobre etiquetas que cada implementador contesta con una constante distinta.
+- Por qué pasa: `LABEL_COMPARISON` parte de las pruebas de igualdad o de `case`.
+- Regla que debería bloquearla: `LABEL_COMPARISON` con orden y prefijos sobre una etiqueta constante.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-158-etiqueta-sin-igualdad/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: la etiqueta usada como dato (`base.por(medio.nivel())`).
+- Historial: 2026-12-13, revisión del tramo 8a.
+
+## E-159 — La cadena entera en una sola decisión con efectos
+
+- Estado: REPRODUCIDA (revisión del tramo 8a)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: `tipo.equals("tarjeta") && r.add(..) || tipo.equals("debito") && r.add(..) || r.add(..)` en una sola expresión.
+- Por qué pasa: desde D-142 solo cuentan decisiones con conjuntos de constantes distintos, y acá hay una sola decisión.
+- Regla que debería bloquearla: `DISCRIMINATOR_CHAIN` que separa la decisión por los cortocircuitos con efectos.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-159-cadena-en-una-sola-decision-con-efectos/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: la pertenencia `dia == SABADO || dia == DOMINGO` (L-025).
+- Historial: 2026-12-13, revisión del tramo 8a.
+
+## E-160 — `this == CONSTANTE` en mensajes distintos de un enum
+
+- Estado: REPRODUCIDA (revisión del tramo 8a)
+- Clase: regla
+- Detectada en: revisión del tramo 8a (guiones `ev.py`, `ev2.py` y `deuda2.py`).
+- Descripción: un enum del dominio `Categoria` con `return this == PREMIUM ? ..` en un mensaje y `return this == COMUN ? ..` en otro.
+- Por qué pasa: `this` no es un campo: la clave queda dentro del miembro, y cada mensaje tiene una sola decisión.
+- Regla que debería bloquearla: `DISCRIMINATOR_CHAIN` con `this` de un enum como clave de todo el tipo.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-160-this-igual-a-constante-en-un-enum/` (grupo `leak-abierto`).
+- Casos legítimos vecinos: un solo `this == X` en un enum.
+- Historial: 2026-12-13, revisión del tramo 8a.
 
 ## Ampliaciones registradas en la verificación final de la Fase 7
 

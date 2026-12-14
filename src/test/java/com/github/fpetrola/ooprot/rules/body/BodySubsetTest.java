@@ -421,9 +421,44 @@ class BodySubsetTest {
 
     // --- evasión más barata (E-012): reemplazar instanceof por una pregunta de tipo; Fase 8 ---
 
+    /**
+     * Enviarle un mensaje al rol y comparar el resultado no es una construcción de tipo: no es de {@code BODY_SUBSET}. La
+     * pregunta de tipo con un mensaje (bandera o etiqueta) la rechaza {@code TYPE_DISPATCH} (tramo 8a, TypeDispatchTest).
+     */
     @Test
-    void laPreguntaDeTipoPolimorficaPasaYQuedaParaLaFase8() {
+    void laPreguntaDeTipoConUnMensajeNoEsDeBodySubsetLaVeTypeDispatch() {
         assertThat(violaciones(cajeroCon("return medio.pagar(monto).equals(monto) ? monto : monto;"))).isEmpty();
+    }
+
+    // --- E-059 (tramo 8a, D-139): preguntas de tipo sin construcción prohibida ---
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "try { return medio.pagar(monto); } catch (ClassCastException e) { return monto; }|CLASS_CAST_CATCH",
+        "try { return medio.pagar(monto); } catch (java.lang.ClassCastException e) { return monto; }|CLASS_CAST_CATCH",
+        "if (medio.toString().startsWith(\"Tarjeta\")) { return monto; } return medio.pagar(monto);|TEXT_OF_AN_OBJECT",
+        "return medio.hashCode() == 7 ? monto : medio.pagar(monto);|TEXT_OF_AN_OBJECT",
+        "if (Turno.MANANA.ordinal() == 0) { return monto; } return medio.pagar(monto);|ENUM_ORDINAL",
+        "if (Turno.MANANA.name().equals(\"MANANA\")) { return monto; } return medio.pagar(monto);|ENUM_ORDINAL"
+    })
+    void lasPreguntasDeTipoSinConstruccionProhibidaQuedanFuera(String cuerpo, String subcodigo) {
+        Map<String, String> clases = new java.util.HashMap<>(dominioCon(cajeroCon(cuerpo)));
+        clases.put("Turno", "/** Una franja. */\npublic enum Turno {\n    MANANA, TARDE\n}\n");
+
+        List<Violation> violaciones = DominioDePrueba.con(raiz, clases).violaciones("Cajero", regla);
+
+        assertThat(codigos(violaciones)).as(cuerpo).containsExactly("BODY_SUBSET/" + subcodigo);
+    }
+
+    /** El texto de un value object o de un dato del JDK en una condición, y el toString fuera de una condición, pasan. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "if (monto.toString().isEmpty()) { return monto; } return medio.pagar(monto);",
+        "String texto = medio.toString(); return medio.pagar(monto);",
+        "if (String.valueOf(7).hashCode() == 7) { return monto; } return medio.pagar(monto);"
+    })
+    void elTextoDeUnValorOFueraDeUnaCondicionPasa(String cuerpo) {
+        assertThat(violaciones(cajeroCon(cuerpo))).as(cuerpo).isEmpty();
     }
 
     // --- D-091: con el estado interno reasignable, asignar el de otro objeto es lo que queda fuera ---

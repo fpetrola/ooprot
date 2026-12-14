@@ -36,6 +36,10 @@ import com.github.javaparser.ast.expr.UnaryExpr;
 import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.type.PrimitiveType;
 import com.github.javaparser.ast.type.Type;
+import com.github.javaparser.ast.stmt.Statement;
+import com.github.javaparser.ast.stmt.IfStmt;
+import com.github.javaparser.ast.body.ConstructorDeclaration;
+import com.github.javaparser.ast.body.CompactConstructorDeclaration;
 
 /**
  * El reconocedor de un código de tipo ordinal (E-095), compartido por la regla {@code TYPE_CODE} y por el refactoring
@@ -166,11 +170,44 @@ public final class TypeCodeShape {
                 }
             }
         }
-        if (names.size() != 1 || !(types.getFirst() instanceof PrimitiveType primitive
-                && INTEGRAL.contains(primitive.asString()) || BOXED.contains(types.getFirst().asString()))) {
+        if (names.size() > 1 && !(declared instanceof RecordDeclaration)) {
+            for (int index = names.size() - 1; index >= 0; index--) {
+                if (!isCodeType(types.get(index)) && isOrnament(declared, names.get(index))) {
+                    names.remove(index);
+                    types.remove(index);
+                }
+            }
+        }
+        if (names.size() != 1 || !isCodeType(types.getFirst())) {
             return Optional.empty();
         }
         return Optional.of(names.getFirst());
+    }
+
+    private static boolean isCodeType(Type type) {
+        return type instanceof PrimitiveType primitive && INTEGRAL.contains(primitive.asString())
+                || BOXED.contains(type.asString());
+    }
+
+    /**
+     * T9 (tramo 8a, D-136): un campo de adorno, que ninguna operación lee fuera de la igualdad ({@code equals},
+     * {@code hashCode}, {@code toString}, {@code compareTo}) y del constructor. No cambia qué es el value object: un
+     * segundo campo que una operación usa sí es un dato de cada caso (L-014).
+     */
+    private static boolean isOrnament(TypeDeclaration<?> declared, String field) {
+        for (MethodDeclaration method : declared.getMethods()) {
+            String signature = method.getNameAsString() + "/" + method.getParameters().size();
+            if (EQUALITY_PROTOCOL.contains(signature) || shadows(method, field)) {
+                continue;
+            }
+            boolean read = method.findAll(NameExpr.class).stream().anyMatch(name -> name.getNameAsString().equals(field))
+                    || method.findAll(FieldAccessExpr.class).stream()
+                            .anyMatch(access -> access.getNameAsString().equals(field));
+            if (read) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -196,10 +233,31 @@ public final class TypeCodeShape {
 
     private static boolean instantiatedOutsideItsConstants(TypeDeclaration<?> declared) {
         Optional<String> code = onlyIntegralField(declared);
+        boolean closedByConstructor = code.isPresent() && closedByConstructor(declared, code.get());
         return declared.findAll(ObjectCreationExpr.class).stream()
                 .filter(creation -> isOwnCreation(declared, creation))
-                .anyMatch(creation -> !isConstantInitializer(declared, creation)
+                .anyMatch(creation -> !isConstantInitializer(declared, creation) && !closedByConstructor
                         && !(code.isPresent() && fromOwnCode(creation, code.get())));
+    }
+
+    /**
+     * T10 y E-095 resto (tramo 8a, D-136): si el constructor acota el código por los dos lados (invariantes o guardas que
+     * lanzan) y las constantes cubren ese rango sin huecos (D-122), toda instancia es una de las constantes: ningún
+     * {@code new} propio abre el conjunto, ni una fábrica {@code enEtapa(int)} que construye desde un parámetro.
+     */
+    private static boolean closedByConstructor(TypeDeclaration<?> declared, String code) {
+        List<Long> values = constantValues(declared);
+        if (values.isEmpty()) {
+            return false;
+        }
+        List<IfStmt> guards = new ArrayList<>();
+        declared.getConstructors().forEach(constructor -> guards.addAll(constructor.findAll(
+                IfStmt.class)));
+        declared.findAll(CompactConstructorDeclaration.class).forEach(constructor ->
+                guards.addAll(constructor.findAll(IfStmt.class)));
+        OptionalLong top = limitOf(guards, code, true, constants(declared));
+        OptionalLong floor = limitOf(guards, code, false, constants(declared));
+        return top.isPresent() && floor.isPresent() && covers(values, floor.getAsLong(), top.getAsLong());
     }
 
     /**
@@ -238,9 +296,54 @@ public final class TypeCodeShape {
         if (values.isEmpty()) {
             return false;
         }
-        OptionalLong top = up ? bound(method.get(), code, true) : OptionalLong.of(java.util.Collections.max(values));
-        OptionalLong floor = down ? bound(method.get(), code, false) : OptionalLong.of(java.util.Collections.min(values));
-        return top.isPresent() && floor.isPresent() && covers(values, floor.getAsLong(), top.getAsLong());
+        OptionalLong top = up ? bound(method.get(), code, true) : OptionalLong.of(Collections.max(values));
+        OptionalLong floor = down ? bound(method.get(), code, false) : OptionalLong.of(Collections.min(values));
+        if (top.isPresent() && floor.isPresent()) {
+            return covers(values, floor.getAsLong(), top.getAsLong());
+        }
+        return hasTransition(declared, code)
+                && covers(values, Collections.min(values), Collections.max(values));
+    }
+
+    /**
+     * E-127 (tramo 8a, D-136): una transición entre casos, la igualdad del código de otra instancia con el propio corrido
+     * en un literal ({@code siguiente.etapa != etapa + 1}, también con {@code Objects.equals} o {@code compare}). Una
+     * escala no pregunta si otro valor es exactamente el siguiente: con esa pregunta y constantes sin huecos, un
+     * {@code new} sin cota reconocida ({@code despues()} de adorno, la cota invertida) no abre el conjunto.
+     */
+    private static boolean hasTransition(TypeDeclaration<?> declared, String code) {
+        for (MethodDeclaration method : declared.getMethods()) {
+            String signature = method.getNameAsString() + "/" + method.getParameters().size();
+            if (EQUALITY_PROTOCOL.contains(signature) || shadows(method, code)) {
+                continue;
+            }
+            for (Node node : method.findAll(Node.class)) {
+                Optional<List<Expression>> operands = equalityOperands(node, code);
+                if (operands.isPresent() && isTransition(operands.get().get(0), operands.get().get(1), code)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isTransition(Expression one, Expression other, String code) {
+        return (mentionsOtherCode(one, code) && mentionsOwnCode(other, code)
+                || mentionsOtherCode(other, code) && mentionsOwnCode(one, code))
+                && (hasLiteral(one) || hasLiteral(other));
+    }
+
+    private static boolean mentionsOtherCode(Expression expression, String code) {
+        return isCode(expression, code) && expression.findFirst(Expression.class, found ->
+                found instanceof FieldAccessExpr access && access.getNameAsString().equals(code)
+                        && !access.getScope().isThisExpr()
+                        || found instanceof MethodCallExpr call && call.getNameAsString().equals(code)
+                                && call.getArguments().isEmpty() && call.getScope().isPresent()).isPresent();
+    }
+
+    private static boolean mentionsOwnCode(Expression expression, String code) {
+        return isCode(expression, code)
+                && expression.findFirst(Expression.class, found -> isOwnCodeReference(found, code)).isPresent();
     }
 
     /**
@@ -278,10 +381,10 @@ public final class TypeCodeShape {
 
     private static OptionalLong literalValue(Expression expression) {
         Expression value = unwrapped(expression);
-        boolean negative = value instanceof com.github.javaparser.ast.expr.UnaryExpr unary
-                && unary.getOperator() == com.github.javaparser.ast.expr.UnaryExpr.Operator.MINUS;
+        boolean negative = value instanceof UnaryExpr unary
+                && unary.getOperator() == UnaryExpr.Operator.MINUS;
         if (negative) {
-            value = unwrapped(((com.github.javaparser.ast.expr.UnaryExpr) value).getExpression());
+            value = unwrapped(((UnaryExpr) value).getExpression());
         }
         if (!value.isIntegerLiteralExpr()) {
             return OptionalLong.empty();
@@ -335,26 +438,32 @@ public final class TypeCodeShape {
      * (D-121, decisión del usuario).
      */
     private static OptionalLong bound(MethodDeclaration method, String code, boolean upper) {
-        List<com.github.javaparser.ast.stmt.IfStmt> guards = new ArrayList<>(
-                method.findAll(com.github.javaparser.ast.stmt.IfStmt.class));
+        List<IfStmt> guards = new ArrayList<>(
+                method.findAll(IfStmt.class));
         Optional<Node> type = method.getParentNode();
         type.ifPresent(found -> {
-            found.findAll(com.github.javaparser.ast.body.ConstructorDeclaration.class).forEach(constructor ->
-                    guards.addAll(constructor.findAll(com.github.javaparser.ast.stmt.IfStmt.class)));
-            found.findAll(com.github.javaparser.ast.body.CompactConstructorDeclaration.class).forEach(constructor ->
-                    guards.addAll(constructor.findAll(com.github.javaparser.ast.stmt.IfStmt.class)));
+            found.findAll(ConstructorDeclaration.class).forEach(constructor ->
+                    guards.addAll(constructor.findAll(IfStmt.class)));
+            found.findAll(CompactConstructorDeclaration.class).forEach(constructor ->
+                    guards.addAll(constructor.findAll(IfStmt.class)));
         });
         Map<String, Expression> constants = method.getParentNode().filter(TypeDeclaration.class::isInstance)
                 .map(found -> constants((TypeDeclaration<?>) found)).orElse(Map.of());
+        return limitOf(guards, code, upper, constants);
+    }
+
+    /** La cota más estrecha en esa dirección que dan las guardas que solo lanzan. */
+    private static OptionalLong limitOf(List<IfStmt> guards, String code, boolean upper,
+            Map<String, Expression> constants) {
         List<OptionalLong> found = new ArrayList<>();
-        for (com.github.javaparser.ast.stmt.IfStmt guard : guards) {
+        for (IfStmt guard : guards) {
             if (!throwsOnly(guard.getThenStmt())) {
                 continue;
             }
             Expression condition = unwrapped(guard.getCondition());
-            boolean holds = condition instanceof com.github.javaparser.ast.expr.UnaryExpr not
-                    && not.getOperator() == com.github.javaparser.ast.expr.UnaryExpr.Operator.LOGICAL_COMPLEMENT;
-            Expression inner = holds ? unwrapped(((com.github.javaparser.ast.expr.UnaryExpr) condition).getExpression())
+            boolean holds = condition instanceof UnaryExpr not
+                    && not.getOperator() == UnaryExpr.Operator.LOGICAL_COMPLEMENT;
+            Expression inner = holds ? unwrapped(((UnaryExpr) condition).getExpression())
                     : condition;
             // Lo que tiene que cumplirse se parte por &&; lo que lanza, por || (invariante junta, D-122).
             for (Expression part : parts(inner, holds ? BinaryExpr.Operator.AND : BinaryExpr.Operator.OR)) {
@@ -375,7 +484,7 @@ public final class TypeCodeShape {
         return List.of(value);
     }
 
-    private static boolean throwsOnly(com.github.javaparser.ast.stmt.Statement statement) {
+    private static boolean throwsOnly(Statement statement) {
         return statement.isThrowStmt() || statement.isBlockStmt() && statement.asBlockStmt().getStatements().size() == 1
                 && statement.asBlockStmt().getStatement(0).isThrowStmt();
     }
@@ -389,6 +498,10 @@ public final class TypeCodeShape {
             Map<String, Expression> constants) {
         if (!(condition instanceof BinaryExpr binary)) {
             return OptionalLong.empty();
+        }
+        OptionalLong clamp = clamp(binary, code, upper, holds, constants);
+        if (clamp.isPresent()) {
+            return clamp;
         }
         boolean codeLeft = isOwnCodeReference(unwrapped(binary.getLeft()), code);
         boolean codeRight = isOwnCodeReference(unwrapped(binary.getRight()), code);
@@ -415,6 +528,36 @@ public final class TypeCodeShape {
             case GREATER -> upper ? OptionalLong.empty() : OptionalLong.of(value + 1);
             default -> OptionalLong.empty();
         };
+    }
+
+    /**
+     * E-127 (tramo 8a, D-136): {@code Math.min(codigo, 3) == codigo} es un tope 3 y {@code Math.max(codigo, 0) == codigo}
+     * un piso 0, cuando la condición tiene que cumplirse (negada en la guarda que lanza).
+     */
+    private static OptionalLong clamp(BinaryExpr binary, String code, boolean upper, boolean holds,
+            Map<String, Expression> constants) {
+        if (!holds || binary.getOperator() != BinaryExpr.Operator.EQUALS) {
+            return OptionalLong.empty();
+        }
+        Expression left = unwrapped(binary.getLeft());
+        Expression right = unwrapped(binary.getRight());
+        Expression call = isOwnCodeReference(right, code) ? left : isOwnCodeReference(left, code) ? right : null;
+        if (!(call instanceof MethodCallExpr clamp) || clamp.getArguments().size() != 2
+                || clamp.getScope().filter(scope -> Set.of("Math", "java.lang.Math", "StrictMath").contains(
+                        scope.toString())).isEmpty()) {
+            return OptionalLong.empty();
+        }
+        boolean min = clamp.getNameAsString().equals("min");
+        boolean max = clamp.getNameAsString().equals("max");
+        if (!(min && upper || max && !upper)) {
+            return OptionalLong.empty();
+        }
+        Expression first = unwrapped(clamp.getArgument(0));
+        Expression second = unwrapped(clamp.getArgument(1));
+        if (isOwnCodeReference(first, code)) {
+            return boundValue(second, code, constants);
+        }
+        return isOwnCodeReference(second, code) ? boundValue(first, code, constants) : OptionalLong.empty();
     }
 
     /** Un literal entero, o el código de una constante del tipo ({@code ENTREGADO.etapa}, D-122). */
@@ -486,6 +629,12 @@ public final class TypeCodeShape {
                     found.putIfAbsent(binary.toString(), method.getNameAsString());
                 }
             }
+            for (MethodCallExpr call : method.findAll(MethodCallExpr.class)) {
+                Optional<List<Expression>> operands = equalityOperands(call, code);
+                if (operands.isPresent() && comparesCodeOrLiteral(operands.get(), code)) {
+                    found.putIfAbsent(call.toString(), method.getNameAsString());
+                }
+            }
             for (SwitchStmt switchStmt : method.findAll(SwitchStmt.class)) {
                 if (isCode(switchStmt.getSelector(), code)) {
                     found.putIfAbsent("switch (" + switchStmt.getSelector() + ")", method.getNameAsString());
@@ -520,27 +669,70 @@ public final class TypeCodeShape {
     }
 
     /**
-     * T13 (Fase 9b, paso 9): {@code Integer.compare(a, b) == 0} o {@code != 0}, con los dos argumentos código o literal y
-     * al menos uno código: la igualdad del código escrita con otra forma.
+     * T13 (Fase 9b, paso 9) y E-120, E-121 (tramo 8a, D-136): {@code Integer.compare(a, b)} (también de {@code Long},
+     * {@code Short}, {@code Byte} o {@code Character}) comparado con un literal con cualquier operador, y el signo o el
+     * valor absoluto de una cuenta con el código ({@code Integer.signum(s.etapa - etapa - 1) != 0},
+     * {@code Math.abs(etapa - 3) == 0}), con los argumentos código o literal y al menos uno código: la comparación del
+     * código escrita con otra forma.
      */
     private static boolean comparesWithIntegerCompare(BinaryExpr binary, String code) {
-        if (binary.getOperator() != BinaryExpr.Operator.EQUALS && binary.getOperator() != BinaryExpr.Operator.NOT_EQUALS) {
+        if (!COMPARING.contains(binary.getOperator())) {
             return false;
         }
-        Expression call = isZero(binary.getRight()) ? binary.getLeft() : isZero(binary.getLeft()) ? binary.getRight() : null;
+        Expression call = isIntegralLiteral(binary.getRight()) ? binary.getLeft()
+                : isIntegralLiteral(binary.getLeft()) ? binary.getRight() : null;
         while (call instanceof EnclosedExpr enclosed) {
             call = enclosed.getInner();
         }
-        return call instanceof MethodCallExpr compare && compare.getNameAsString().equals("compare")
-                && compare.getScope().filter(scope -> scope.toString().equals("Integer")
-                        || scope.toString().equals("java.lang.Integer")).isPresent()
-                && compare.getArguments().size() == 2
-                && isCodeOrLiteral(compare.getArgument(0), code) && isCodeOrLiteral(compare.getArgument(1), code)
-                && (isCode(compare.getArgument(0), code) || isCode(compare.getArgument(1), code));
+        if (!(call instanceof MethodCallExpr library) || library.getScope().isEmpty()
+                || !NUMBER_TYPES.contains(library.getScope().get().toString())) {
+            return false;
+        }
+        if (library.getNameAsString().equals("compare") && library.getArguments().size() == 2) {
+            return comparesCodeOrLiteral(library.getArguments(), code);
+        }
+        return Set.of("signum", "abs").contains(library.getNameAsString()) && library.getArguments().size() == 1
+                && isCode(library.getArgument(0), code);
     }
 
-    private static boolean isZero(Expression expression) {
-        return expression instanceof IntegerLiteralExpr literal && literal.getValue().equals("0");
+    private static final Set<String> NUMBER_TYPES = Set.of("Integer", "java.lang.Integer", "Long", "java.lang.Long",
+            "Short", "java.lang.Short", "Byte", "java.lang.Byte", "Character", "java.lang.Character", "Math",
+            "java.lang.Math", "StrictMath");
+
+    private static boolean comparesCodeOrLiteral(List<Expression> operands, String code) {
+        return operands.size() == 2 && isCodeOrLiteral(operands.get(0), code) && isCodeOrLiteral(operands.get(1), code)
+                && (isCode(operands.get(0), code) || isCode(operands.get(1), code));
+    }
+
+    /**
+     * Los dos lados de una igualdad: {@code a == b} y {@code a != b}, y (E-119, tramo 8a, D-136) {@code Objects.equals(a,
+     * b)}, {@code a.equals(b)} y {@code Integer.compare(a, b) == 0}. Vacío si el nodo no es una igualdad.
+     */
+    private static Optional<List<Expression>> equalityOperands(Node node, String code) {
+        if (node instanceof BinaryExpr binary && (binary.getOperator() == BinaryExpr.Operator.EQUALS
+                || binary.getOperator() == BinaryExpr.Operator.NOT_EQUALS)) {
+            if (comparesWithIntegerCompare(binary, code)) {
+                Expression call = isIntegralLiteral(binary.getRight()) ? binary.getLeft() : binary.getRight();
+                while (call instanceof EnclosedExpr enclosed) {
+                    call = enclosed.getInner();
+                }
+                if (call instanceof MethodCallExpr compare && compare.getArguments().size() == 2) {
+                    return Optional.of(List.of(compare.getArgument(0), compare.getArgument(1)));
+                }
+            }
+            return Optional.of(List.of(binary.getLeft(), binary.getRight()));
+        }
+        if (!(node instanceof MethodCallExpr call) || !call.getNameAsString().equals("equals")) {
+            return Optional.empty();
+        }
+        if (call.getArguments().size() == 2 && call.getScope().filter(scope -> scope.toString().equals("Objects")
+                || scope.toString().equals("java.util.Objects")).isPresent()) {
+            return Optional.of(List.of(call.getArgument(0), call.getArgument(1)));
+        }
+        if (call.getArguments().size() == 1 && call.getScope().isPresent()) {
+            return Optional.of(List.of(call.getScope().get(), call.getArgument(0)));
+        }
+        return Optional.empty();
     }
 
     private static boolean hasLiteral(Expression expression) {
@@ -583,7 +775,10 @@ public final class TypeCodeShape {
         return switch (expression) {
             case NameExpr name -> name.getNameAsString().equals(code);
             case FieldAccessExpr access -> access.getNameAsString().equals(code);
-            case MethodCallExpr call -> call.getNameAsString().equals(code) && call.getArguments().isEmpty();
+            case MethodCallExpr call -> call.getNameAsString().equals(code) && call.getArguments().isEmpty()
+                    || call.getNameAsString().equals("valueOf") && call.getArguments().size() == 1
+                            && call.getScope().filter(scope -> NUMBER_TYPES.contains(scope.toString())).isPresent()
+                            && isCode(call.getArgument(0), code);
             case EnclosedExpr enclosed -> isCode(enclosed.getInner(), code);
             case UnaryExpr unary -> isCode(unary.getExpression(), code);
             case BinaryExpr binary -> ARITHMETIC.contains(binary.getOperator())

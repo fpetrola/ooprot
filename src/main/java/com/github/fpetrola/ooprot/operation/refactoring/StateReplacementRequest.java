@@ -52,6 +52,9 @@ import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.type.Type;
+import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import com.github.javaparser.ast.expr.TypePatternExpr;
+import com.github.javaparser.ast.ImportDeclaration;
 
 /**
  * Lo que pidió el agente con {@code replaceTypeCodeWithState} (Fase 9b): la clase dueña, su campo con el código de
@@ -110,8 +113,18 @@ final class StateReplacementRequest {
     }
 
     ChangeSet transform(DomainSnapshot snapshot) {
-        return analyze(snapshot).changes(snapshot);
+        return analyze(snapshot).changes(snapshot).toleratingInResult(Set.of(PREDICATE_BRANCH + "@role=" + role));
     }
+
+    /**
+     * Lo que el resultado deja para {@code replaceConditionalWithPolymorphism}: un predicado que el código de tipo ya
+     * tenía ({@code temprano() { return etapa < 2; }}) queda en el rol de estado, y cada caso lo contesta con una
+     * constante; la rama que lo usa pasa a ser {@code TYPE_DISPATCH/FLAG_BRANCH}. No bloquea esta escritura, solo para
+     * las banderas del rol de estado generado ({@code stateRoleName}, D-146); viaja como señal y {@code validateSession}
+     * la exige saldada (D-140). La pertenencia escrita en el consumidor ({@code estado == A || estado == B}) no pasa a
+     * predicado: se traslada tal cual.
+     */
+    private static final String PREDICATE_BRANCH = "TYPE_DISPATCH/FLAG_BRANCH";
 
     /** El plan del refactoring, o {@link RejectedException} con todos los impedimentos. */
     StatePlan analyze(DomainSnapshot snapshot) {
@@ -324,8 +337,8 @@ final class StateReplacementRequest {
             return name;
         }
         if (isTextCode(declared)) {
-            throw unsupported(name + " es un código de tipo con un String (forma D, E-009): entra con TYPE_DISPATCH en"
-                    + " la Fase 8", name.toString());
+            throw unsupported(name + " es un código de tipo con un String (forma D, E-009): no se convierte; su cadena de"
+                    + " comparaciones la rechaza TYPE_DISPATCH y la salida es un rol con un implementador por caso", name.toString());
         }
         String why = TypeCodeShape.whyNot(declared).orElse("no se reconoce su forma");
         throw new RejectedException(Rejection.of(RuleId.PRECONDITION_FAILED, name + " no es un código de tipo: " + why
@@ -566,7 +579,7 @@ final class StateReplacementRequest {
         method.getParameters().forEach(parameter -> names.add(parameter.getNameAsString()));
         method.findAll(VariableDeclarator.class).forEach(variable -> names.add(variable.getNameAsString()));
         method.getBody().ifPresent(body -> body.findAll(Parameter.class).forEach(parameter -> names.add(parameter.getNameAsString())));
-        method.findAll(com.github.javaparser.ast.expr.TypePatternExpr.class).forEach(pattern -> names.add(pattern.getNameAsString()));
+        method.findAll(TypePatternExpr.class).forEach(pattern -> names.add(pattern.getNameAsString()));
         return names;
     }
 
@@ -578,16 +591,16 @@ final class StateReplacementRequest {
     private static List<ClassName> mentioning(DomainSnapshot snapshot, ClassName code) {
         return snapshot.classNames().stream().filter(name -> !name.equals(code))
                 .filter(name -> snapshot.inspect(name, type -> type.findCompilationUnit().orElseThrow()
-                        .findFirst(Node.class, node -> node instanceof com.github.javaparser.ast.type.ClassOrInterfaceType type2
+                        .findFirst(Node.class, node -> node instanceof ClassOrInterfaceType type2
                                 && type2.getNameAsString().equals(code.toString())
                                 || node instanceof NameExpr name2 && name2.getNameAsString().equals(code.toString()))
                         .isPresent()).orElse(false))
                 .toList();
     }
 
-    private static List<com.github.javaparser.ast.ImportDeclaration> imports(TypeDeclaration<?> codeType,
+    private static List<ImportDeclaration> imports(TypeDeclaration<?> codeType,
             TypeDeclaration<?> ownerType) {
-        List<com.github.javaparser.ast.ImportDeclaration> imports = new ArrayList<>();
+        List<ImportDeclaration> imports = new ArrayList<>();
         for (TypeDeclaration<?> type : List.of(codeType, ownerType)) {
             type.findCompilationUnit().ifPresent(unit -> unit.getImports().stream().filter(found -> !found.isStatic())
                     .forEach(imports::add));

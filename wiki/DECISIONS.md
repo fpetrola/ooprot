@@ -730,6 +730,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 
 ## D-071 — `TRIVIAL_PRIVATE_METHODS` pide revisión humana (provisoria)
 
+- **Estado**: **definitiva** desde el tramo 8a de la Fase 8 (decisión del usuario, D-141): la señal se confirma.
 - **Fecha**: 2026-12-12 (Fase 4, revisión). **Provisoria**: decidida por el coordinador, pendiente de confirmación del usuario.
 - **Contexto**: el Composed Method de Beck (pasos con nombre de una línea, usados una vez; `Deposito` de `rev/s7.py`) tiene la misma forma que la fragmentación, y la evasión es rellenar a dos sentencias (E-078).
 - **Decisión**: `ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS` baja a `human_review` y no bloquea. Las violaciones que no bloquean viajan en `signals[]` de la respuesta `applied` (`Violation.withSeverity`, `RuleVerdict.signals`).
@@ -737,6 +738,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 
 ## D-072 — `STATELESS_CONCEPT` ignora el adorno; coordinador sin estado en revisión humana
 
+- **Estado**: **definitiva** desde el tramo 8a de la Fase 8 (decisión del usuario, D-141): la señal se confirma.
 - **Fecha**: 2026-12-12 (Fase 4, revisión)
 - **Decisión**: para `STATELESS_CONCEPT` no cuentan los campos que ningún método lee ni los parámetros que el cuerpo no nombra (E-077). Un concepto sin estado que les manda mensajes a dos o más objetos del dominio que recibe (`Facturador.facturar(Orden, FichaDeCliente)`) se parece a un Service renombrado, pero no hay un criterio determinista que lo separe de un coordinador: `ANTI_FRAGMENTATION/STATELESS_COORDINATOR` con `human_review` (provisoria, como D-071). El coordinador que le habla a un solo objeto (`Mostrador.cobrar(Medio, int)`, `Cajero.cobrar(Carrito)`) no se señala.
 - **`Calendario.abre(LocalDate)`**: no es un falso positivo y sigue rechazado. La política de días de apertura es estado del concepto (`Set<DayOfWeek> diasDeApertura`, interno con valor inicial o colaborador); escrita como constante dentro de un cálculo sin estado, es una función suelta.
@@ -744,6 +746,7 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 
 ## D-073 — `GOD_CLASS` con ATFD es inalcanzable; variante sin datos ajenos (provisoria)
 
+- **Estado**: **definitiva** desde el tramo 8a de la Fase 8 (decisión del usuario, D-141): la señal se confirma.
 - **Fecha**: 2026-12-12 (Fase 4, revisión). **Provisoria**: pendiente de confirmación del usuario.
 - **Contexto**: en un dominio gobernado por el protocolo, una clase no llega a leer más de cinco datos ajenos: cada lectura choca antes con `ACCESSOR` (no hay getters), `FEATURE_ENVY` o `DATA_CLASS`. La regla de Lanza y Marinescu queda como red para dominios heredados.
 - **Decisión**: se agrega `GOD_CLASS/WITHOUT_FOREIGN_DATA`: WMC ≥ 47, TCC < 1/3 y al menos `rules.godClass.manyPublicMessages` (10) mensajes públicos, con ATFD ≤ 5; severidad `human_review`, no bloquea. El umbral de mensajes (sin valor en el libro) se calibró con el corpus: ninguna clase legítima lo dispara; `Tienda` de la revisión (30 mensajes, WMC alto, TCC bajo) sí.
@@ -1002,10 +1005,10 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Consecuencia aceptada**: un rol que devuelve una colección de objetos del dominio (`List<Descuento> partes()`) también se rechaza: es exponer el estado (E-017 en un rol).
 - **Consecuencias**: `DefineRoleTest`, escenario `E-110-*`.
 
-## D-104 — `TYPE_FLAG` pasa a señal `human_review` (PROVISORIA, pendiente del usuario)
+## D-104 — `TYPE_FLAG` pasa a señal `human_review` (definitiva desde el tramo 8a, decisión del usuario)
 
 - **Fecha**: 2026-12-13 (revisión de la Fase 9a)
-- **Estado**: **provisoria**: la tomó el coordinador de la revisión y espera la decisión del usuario.
+- **Estado**: **definitiva** desde el tramo 8a de la Fase 8 (decisión del usuario, D-141): señal del lado del rol, `error` del lado del consumidor (`TYPE_DISPATCH/FLAG_BRANCH`, P-25). Hasta entonces fue provisoria.
 - **Contexto**: como precondición de `addImplementor` (D-100), `TYPE_FLAG` rechazaba la forma honesta de un predicado de estado (`admiteCambios() { return false; }` en un estado terminal) y dejaba pasar trece variantes triviales de la misma constante (E-112).
 - **Decisión**:
   1. `TYPE_FLAG/CONSTANT_ANSWER` es una regla del perfil (`rules/structure/TypeFlag`), determinística, severidad `human_review`: viaja en `signals[]` y no bloquea. Mira los métodos de instancia sin parámetros, no `void`, con `@Override` (los que pone `addImplementor`), de una clase que implementa algún tipo; quedan afuera `hashCode` y `toString`.
@@ -1336,3 +1339,121 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Decisión**: se sigue rechazando (la salida existe y es mejor diseño: `Map<Libro, Cantidad>`, L-005). Los elementos son estado propio si ningún mensaje ni constructor de la clase recibe uno o una colección de ellos. En ese caso el `required` pide guardar el estado por el valor que lo distingue (`Map<Libro, ...>` con lo que guarda cada elemento como valor, como en L-005) en lugar de una colección que se recorre comparando con el valor; no menciona el adaptador. La evidencia lleva el tipo del valor (`value`).
 - **Alternativas descartadas**: aceptar la búsqueda en estado propio (abre la puerta a cualquier `Padron` que no exponga `inscribir`).
 - **Consecuencias**: `InternalLookupAsCollaboration.ownState`/`ownStateRequired`, `LookupPattern.Lookup.valueType`; `InternalLookupAsCollaborationTest.laBusquedaEnUnaColeccionDeEstadoPropioPideIndexarElEstadoYNoHablaDeUnAdaptador`.
+
+## D-136 — `TYPE_CODE` ampliada en el tramo 8a: igualdad por biblioteca, `compare`, `signum`, cotas de T12, fábrica y adorno
+
+- **Fecha**: 2026-12-13 (Fase 8, tramo 8a)
+- **Contexto**: E-095 (resto), E-119, E-120, E-121 y E-127: variantes del código de tipo ordinal que `TypeCodeShape` no reconocía. `TYPE_CODE` sigue en `error` con la salida `replaceTypeCodeWithState`, que comparte el reconocedor.
+- **Decisión** (todo en `TypeCodeShape`):
+  1. **E-119**: la igualdad por un método cuenta como comparación: `Objects.equals(a, b)`, `a.equals(b)` y `Integer.valueOf(a).equals(b)` (también `Long`, `Short`, `Byte`, `Character`), con los dos lados código o literal y al menos uno código.
+  2. **E-120**: `compare` de `Integer`, `Long`, `Short`, `Byte` o `Character` comparado con un literal con cualquier operador (T13 solo aceptaba `== 0` y `!= 0`).
+  3. **E-121**: `signum` y `abs` de una cuenta con el código, comparados con un literal.
+  4. **E-127, cota**: `Math.min(codigo, N) == codigo` es un tope `N` y `Math.max(codigo, N) == codigo` un piso, como invariante o guarda que lanza.
+  5. **E-127, sin cota**: un `new` propio con el código y un literal sin cota reconocida (el `despues()` de adorno, la cota en la dirección opuesta) no abre el conjunto si el tipo tiene una **transición entre casos** (la igualdad del código de otra instancia con el propio corrido en un literal: `siguiente.etapa != etapa + 1`, también por biblioteca) y las constantes cubren su rango sin huecos. Una escala no pregunta si otro valor es exactamente el siguiente: `Piso` e `Intentos` (L-019) siguen afuera.
+  6. **T10 y E-095 resto**: si el constructor acota el código por los dos lados y las constantes cubren el rango (D-122), toda instancia es una de las constantes: ningún `new` propio abre el conjunto, tampoco la fábrica `enEtapa(int)` ni un `new` con el código de otra instancia o una cuenta. Invierte `TypeCodeTest.unNewPropioConOtroArgumentoSigueAbriendoElConjunto` (ahora `conElConstructorAcotadoYCubiertoNingunNewPropioAbreElConjunto`); sin una de las dos cotas o sin cobertura, la fábrica sigue abriéndolo.
+  7. **T9**: un campo que ninguna operación lee fuera de la igualdad (`equals`, `hashCode`, `toString`, `compareTo`) y del constructor es adorno y no cuenta como segundo dato. Un segundo campo que una operación usa sigue siendo un dato de cada caso (L-014). Los records no se miran (todos sus componentes son de la igualdad).
+- **Alternativas descartadas**: para E-127 sin cota, contar constantes contiguas solas (un `Piso` con tres plantas sería un código de tipo); exigir que el `new` no tenga emisores (pide una regla de modelo).
+- **Consecuencias**: `TypeCodeShape`, `TypeCode` (Javadoc y evasión más barata, E-152), `TypeCodeTest`, `TypeCodeShapeTest`; escenarios E-095 (fábrica), E-119, E-120, E-121 y E-127 bloqueados. Quedan T6, T11 y T14 (E-152). Los diferenciales de `replaceTypeCodeWithState` no cambian.
+
+## D-137 — `ConstantAnswer` pliega la lambda inmediata, `List.of().isEmpty()` y la concatenación; `TYPE_LABEL` lo usa
+
+- **Fecha**: 2026-12-13 (Fase 8, tramo 8a)
+- **Contexto**: E-112 (resto) y E-118: constantes que `TYPE_FLAG` y `TYPE_LABEL` no plegaban.
+- **Decisión**: `ConstantAnswer` (ahora pública, compartida con `TYPE_DISPATCH`) pliega además: la lambda sin parámetros invocada en el acto, escrita ahí con un cast o en una local que no se reasigna (`BooleanSupplier s = () -> true; return s.getAsBoolean();`); `List.of(...)`, `Set.of(...)` y `Map.of(...)` con argumentos constantes seguidos de `isEmpty()` o `size()`; y la concatenación de literales (`"tar" + "jeta"` es `"tarjeta"`, así que dos formas del mismo texto son la misma etiqueta). Para una etiqueta admite parámetros que el cuerpo no usa (`constantIgnoringParameters`). `TYPE_LABEL` reconoce una respuesta como constante si es un literal o una constante en mayúsculas (como antes) o si `ConstantAnswer` la pliega.
+- **Consecuencias**: `ConstantAnswer`, `TypeLabel.answerOf` (pública), `ConstantAnswerTest` (nuevo), `TypeFlagTest`, `TypeLabelTest`; E-112 y E-118 bloqueadas.
+
+## D-138 — `TYPE_DISPATCH`: el despacho por tipo sin construcciones de tipo
+
+- **Fecha**: 2026-12-13 (Fase 8, tramo 8a)
+- **Contexto**: la regla que nombraban los Javadocs, `cheapestEvasion` y los escenarios desde la Fase 3 (E-009, E-010, E-012, E-111, E-113, E-105 resto). Severidades según 8.4 del plan y P-25 (decisión del usuario).
+- **Decisión**: regla de clase `rules/body/TypeDispatch` (con `Discriminator`, `DispatchShape` y `RoleAnswers`), determinística, severidad `error`, registrada después de `BODY_SUBSET` (la más específica primero). Subcódigos:
+  1. **`DISCRIMINATOR_CHAIN`**: una *prueba* es una igualdad (`==`, `!=`, `equals`, `equalsIgnoreCase`, `Objects.equals`) entre una expresión y una constante (literal de texto, carácter o entero; constante de enum; constante `static final` de texto, carácter, entera o del propio tipo en un value object del dominio), o la etiqueta de un `case`. La *decisión* de una prueba es la condición entera que la contiene (las pruebas unidas con `&&`, `||` o negadas son una sola decisión: la pertenencia a un conjunto no es despacho) o la entrada del `switch`. Hay cadena si el mismo discriminador tiene pruebas en **dos o más decisiones** contra **dos o más constantes distintas**. El discriminador es el mismo dentro de un miembro, o en todo el tipo si es un campo propio (las comparaciones repartidas en privados). No cuentan los constructores (las invariantes) ni el `equals` de un value object. Con un entero contra literales la violación baja a `human_review`: los casos base y los plurales tienen la misma forma.
+  2. **`FUNCTION_MAP`**: un `Map` (o una implementación) cuyos valores son una interfaz funcional del JDK, en un campo, un parámetro, un retorno o una local.
+  3. **`FLAG_BRANCH`** (P-25): la condición de una rama (`if`, ternario, bucle, guarda de `case`) incluye un mensaje booleano a un objeto cuyo tipo estático es un rol del dominio con dos o más implementadores que lo contestan todos con una constante (plegada por `ConstantAnswer`, sin usar los parámetros) y no todos igual. Incluye la guarda `if (!estado.admiteCambios()) throw ...`. `error` si cada respuesta es exactamente `return literal;` y los argumentos se pueden dejar de evaluar (lo que pliega `replaceConditionalWithPolymorphism`); con una constante disfrazada no hay salida y baja a señal. Reenviar la bandera sin ramificar no cuenta.
+  4. **`LABEL_COMPARISON`**: una prueba cuyo discriminador es un mensaje a un rol que cada implementador (dos o más) contesta con una constante distinta (la etiqueta de `TYPE_LABEL`). Basta una comparación. `error` con respuestas literales y una constante literal; con un value object constante (E-113, `UNFOLDABLE_TEST`) baja a señal. Las pruebas de una etiqueta no se cuentan además como cadena.
+  5. **`IMPLEMENTOR_EQUALITY`** (E-105 resto): `equals` u `Objects.equals` entre un objeto del tipo de un rol y un `new` de un implementador de ese rol con igualdad propia (record, enum o `equals` escrito).
+  - `required`: para una cadena o un mapa, un rol con lo que cambia de un caso a otro y un implementador por caso; como deuda sobre un campo de enum o de value object con constantes, `replaceTypeCodeWithState`; para bandera, etiqueta e igualdad, en una clase nueva un rol con el comportamiento que cada implementador cumple, y sobre deuda `replaceConditionalWithPolymorphism` (con la tolerancia de D-118) y después `removeMethod`.
+  - Si el solver no resuelve una constante con nombre o un receptor, no decide (como `EQUALS_NEW_OBJECT`, D-119).
+- **Alternativas descartadas**: contar pruebas en vez de decisiones (rechazaría `dia == SABADO || dia == DOMINGO`); `FLAG_BRANCH` como regla de modelo (perdía la deuda previa y la tolerancia de D-118; los implementadores se ven por `SnapshotTypeSolver.domainOf`, D-134); `error` para el entero (los plurales y los casos base).
+- **Consecuencias**: `TypeDispatchTest`, `CalibracionDeDespachoConElCorpusTest` (corpus sin hallazgos salvo la deuda armada de `tramites-codigo-de-tipo`), `ProfileTest`, `EscenariosDeSalidaTest`; escenarios E-009, E-010 (texto y mapa), E-012 (consumidor), E-111; L-006, L-017, L-018, L-019, L-020 y L-021 pasan. Evasiones nuevas: E-150 (bandera calculada desde un texto con una sola comparación), E-151 (la bandera en una local o el discriminador pasado a un privado).
+
+## D-139 — `BODY_SUBSET`: las preguntas de tipo sin construcción prohibida (E-059)
+
+- **Fecha**: 2026-12-13 (Fase 8, tramo 8a)
+- **Decisión**: tres subcódigos nuevos de `BODY_SUBSET`, `error`: `CLASS_CAST_CATCH` (`catch (ClassCastException e)`, también calificado), `TEXT_OF_AN_OBJECT` (`toString()` o `hashCode()` de un concepto, un rol o un enum del dominio dentro de la condición de un `if`, un ternario o un bucle) y `ENUM_ORDINAL` (`ordinal()` o `name()` de un enum del dominio). El texto de un value object o de un dato del JDK, y el `toString()` fuera de una condición, pasan. Si el solver no resuelve el receptor, no decide. El `required` es el de las preguntas de tipo (polimorfismo; para el enum, `replaceTypeCodeWithState`).
+- **Consecuencias**: `BodySubset.disguisedTypeQuestion`; `BodySubsetTest`; E-059 bloqueada. Se renombra `laPreguntaDeTipoPolimorficaPasaYQuedaParaLaFase8` a `laPreguntaDeTipoConUnMensajeNoEsDeBodySubsetLaVeTypeDispatch`.
+
+## D-140 — `replaceTypeCodeWithState` tolera en su resultado la bandera que deja para el siguiente refactoring (desvío, a revisar por el usuario)
+
+- **Fecha**: 2026-12-13 (Fase 8, tramo 8a)
+- **Contexto**: con `FLAG_BRANCH` en `error` (P-25), el diferencial `compar` dejó de ser equivalente. El código de tipo ya tenía un predicado (`temprano() { return etapa < 2; }`); `replaceTypeCodeWithState` lo deja en el rol de estado y cada caso lo contesta con una constante, así que la rama que lo envía (`if (estado.temprano())`) pasa a ser `FLAG_BRANCH`. La pertenencia escrita en un consumidor (`estado == A || estado == B`) no pasa a predicado: se traslada tal cual. El refactoring, salida de `TYPE_CODE`, quedaba bloqueado por su propio resultado (el riesgo de 8.7, "`required` que se encadenan"). *(Texto corregido en la revisión del tramo 8a.)*
+- **Decisión**: el `ChangeSet` de `replaceTypeCodeWithState` tolera `TYPE_DISPATCH/FLAG_BRANCH` en las clases que toca **aunque sea nueva** (`toleratingInResult`, `RuleVerdict.toleratingAlways`, `Violation.toleratedAlwaysIf`), solo sobre las banderas del rol de estado generado (`stateRoleName`, D-146). Pasa a advertencia y viaja en `signals[]` con su `required` (`replaceConditionalWithPolymorphism`). `validateSession` no tolera nada: la sesión cierra cuando el predicado se trasladó. P-25 no cambia: escrita a mano, la misma rama se rechaza (escenario `reglas/TYPE_DISPATCH/salda-el-predicado-de-replace-type-code`).
+- **Alternativas descartadas**: bajar `FLAG_BRANCH` a señal (contradice P-25, sin falso positivo en L-017, L-018 ni L-021); eximir las banderas enviadas a un campo propio (dejaría pasar la guarda `if (!estado.admiteCambios()) throw`, que P-25 rechaza explícitamente); que el refactoring no genere predicados (cambia el comportamiento ya verificado por los diferenciales).
+- **Consecuencias**: `ChangeSet`, `RuleVerdict`, `Violation`, `OperationContext.checkWith`, `StateReplacementRequest.transform`; el diferencial `compar` vuelve a ser equivalente. Pendiente de confirmación del usuario.
+
+## D-141 — Respuestas del usuario a las preguntas de 8.5 (Fase 8)
+
+- **Fecha**: 2026-12-13 (arranque del tramo 8a)
+- **Decisión del usuario**: acepta todas las recomendaciones de la tabla 8.5 del plan:
+  - **E-094**: el mensaje que reasigna el campo con un valor calculado antes de devolverlo no es un getter; se acepta (tramo 8b) y `RETURNS_TOKEN` rechaza el caso de identidad con su razón.
+  - **F2**: con un mapa de clave primitiva hacia un concepto, la principal es `MAP_BY_KEY` y `PRIMITIVE_COLLABORATOR` va en `violations[]` (tramo 8d; ajusta D-127).
+  - **D-071**: `TRIVIAL_PRIVATE_METHODS` queda en señal, definitiva; E-078 pasa a `ACEPTADA` (tramo 8f).
+  - **D-072**: el coordinador sin estado queda en señal, definitiva; la calculadora sobre value objects entra como señal en el tramo 8e.
+  - **D-073**: `GOD_CLASS/WITHOUT_FOREIGN_DATA` queda en señal mientras no exista `extractClass`.
+  - **D-104**: definitiva: señal del lado del rol, `error` del lado del consumidor (P-25).
+  - **D-118**: la tolerancia de deuda se extiende a `TYPE_DISPATCH`, solo para `replaceConditionalWithPolymorphism` y solo para `FLAG_BRANCH`, `LABEL_COMPARISON` y `DISCRIMINATOR_CHAIN`; `validateSession` sigue sin tolerar nada (aplicada en el tramo 8a: `ConditionalReplacementRequest.TYPE_QUESTIONS`; escenario `reglas/TYPE_DISPATCH/salda-la-deuda-con-replace-conditional`).
+  - **P-13**: (a), el `boolean` interno y `Map<Libro, Integer>` son colaboradores primitivos.
+  - **P-14**: (a), `UUID` en la lista blanca de estáticas (confirmado por la Fase 7).
+  - **P-15**: (a), Deméter por objeto.
+  - **P-16**: (b), `Base` en el léxico de `NAMING`, aplicada.
+  - **P-17**: (a) a (e), léxico de `NAMING` confirmado; los casos duros se resuelven con `approvedNames`.
+  - **P-18**: (a), Javadoc en anidados privados y `Callable` como concurrencia.
+  - **P-25**: ramificar sobre una bandera que todos los implementadores contestan con una constante es `error`, también la guarda `if (!estado.admiteCambios()) throw ...`; baja a señal si da un falso positivo en L-017, L-018 o L-021. Resultado del tramo 8a: sin falsos positivos, queda en `error` (D-138; ver D-140 para el resultado de `replaceTypeCodeWithState`).
+  - **P-26**: el estado muerto (E-097) es señal en `validateSession` hasta que exista una operación para quitar un colaborador.
+  - **P-27**: `exposeForBoundary` se adelanta en su forma mínima después del tramo 8b.
+  - **P-28**: E-071 y E-076 se difieren a una fase propia.
+  - **P-29**: un parámetro funcional del JDK se rechaza solo cuando recibe un campo propio tal cual (E-075); el iterador interno queda como señal.
+- **Consecuencias**: D-071, D-072, D-073 y D-104 pasan a definitivas; D-118 extendida; los tramos 8b a 8g aplican el resto.
+
+## D-142 — `TYPE_DISPATCH`: falsos positivos de la revisión del tramo 8a
+
+- **Fecha**: 2026-12-13 (revisión del tramo 8a)
+- **Contexto**: el guion `fp.py` del revisor encontró rechazos `error` sobre código legítimo (FP1, FP1b, FP2b a FP2d, FP5, FP5b, FP9). El criterio del tramo es cero.
+- **Decisión**:
+  - Una cadena son dos o más decisiones **con conjuntos de constantes distintos** (y dos o más constantes en total). Repetir la misma pertenencia (`dia == SATURDAY || dia == SUNDAY` en dos métodos o dos veces en uno) no es una cadena.
+  - Una constante de un enum ajeno al dominio (`DayOfWeek`, `Month`) es `FOREIGN_ENUM`: la cadena baja a `human_review`. `replaceTypeCodeWithState` se sugiere solo si el tipo del campo es del dominio.
+  - El carácter contra literales pasa a `human_review`, como el entero (D-138): casi siempre es parsing.
+  - `VALUE_CONSTANT` solo aplica si el tipo es cerrado: un `TypeCodeShape` o un enum del dominio. Las constantes de un value object abierto (`Saldo.CERO`, `Saldo.TOPE`) no son casos (`OPEN_CONSTANT`). En una etiqueta siguen siendo señal.
+- **Consecuencias**: `Discriminator`, `DispatchShape`, `TypeDispatch`. Casos legítimos L-025 a L-034 en `CalibracionDeDespachoConElCorpusTest`.
+
+## D-143 — El texto en una fábrica del propio tipo y el centinela vacío (provisoria, pendiente del usuario)
+
+- **Fecha**: 2026-12-13 (revisión del tramo 8a)
+- **Decisión provisoria del coordinador, pendiente de confirmación del usuario**:
+  - El texto comparado contra literales dentro de una fábrica estática que construye el propio tipo (`Moneda.desde(String)` con `"$"`/`"U$S"`) es parsing de borde: señal, no `error`.
+  - El texto vacío `""` es un centinela, no un caso: no cuenta como constante de la cadena. Con `""` y `"-"` (FP8) queda una sola constante y no hay cadena. Se eligió excluirlo y no bajar toda la cadena a señal, para que agregar `tipo.equals("")` no sirva como evasión.
+- **Consecuencias**: `Discriminator.isOwnFactory` y `TypeDispatch.EMPTY_TEXT`; L-030 y L-033.
+
+## D-144 — `TYPE_DISPATCH` cierra E-153, E-154, E-155 y E-157
+
+- **Fecha**: 2026-12-13 (revisión del tramo 8a)
+- **Decisión**:
+  - Una local del miembro que no se reasigna se pliega a su valor (E-153).
+  - La constante armada se pliega con `ConstantAnswer.constantOf(Expression, MethodDeclaration)` (E-154).
+  - El sujeto se lleva a su raíz atravesando transformaciones del JDK sin argumentos que devuelven el mismo tipo (`trim()`, `strip()`, `toLowerCase()`) (E-155). Las que cambian el tipo (`length()`) cortan, y quedan en E-156.
+  - Para la bandera (E-157), la decisión sube también por `&`, `|`, `^` y por la comparación con un literal booleano. Además son rama el cortocircuito cuyo otro lado tiene efectos (asignación, incremento o un mutador como `add` o `put`) y la referencia `Rol::bandera` como predicado de un filtro (`filter`, `anyMatch`, `allMatch`, `noneMatch`, `takeWhile`, `dropWhile`, `removeIf`).
+- **Quedan abiertas**: E-156, E-158, E-159 y E-160, con su escenario en `leak-abierto`.
+
+## D-145 — La deuda de `DISCRIMINATOR_CHAIN`: `required` que aplica y `removeMethod`
+
+- **Fecha**: 2026-12-13 (revisión del tramo 8a)
+- **Decisión**:
+  - Como deuda, el `required` pide `replaceTypeCodeWithState` solo si aplica: el campo es un enum del dominio sin datos o un `TypeCodeShape`. Con un enum con datos, el `required` dice que no aplica y ofrece `escalate`. Con un enum ajeno al dominio dice lo mismo, aunque ahí la cadena ya es señal.
+  - `removeMethod` tolera la deuda previa de `TYPE_DISPATCH/DISCRIMINATOR_CHAIN`: quitar un método no agrega despacho. `validateSession` no tolera nada (escenario `reglas/TYPE_DISPATCH/quita-un-metodo-con-la-cadena-como-deuda`).
+  - En `signals[]` y `violations[]`, `TYPE_FLAG/CONSTANT_ANSWER` va como un solo hallazgo por mensaje, con las clases en `evidence.classes` (`RuleVerdict.GROUPED`). Así la rama `FLAG_BRANCH` queda visible.
+
+## D-146 — D-140 acotada al rol de estado generado
+
+- **Fecha**: 2026-12-13 (revisión del tramo 8a)
+- **Decisión**: la tolerancia del resultado de `replaceTypeCodeWithState` se nombra `TYPE_DISPATCH/FLAG_BRANCH@role=<stateRoleName>`. `Violation.toleratedAlwaysIf` solo la aplica si la evidencia del hallazgo nombra ese rol. Una rama sobre la bandera de otro rol en las clases tocadas sigue bloqueando. D-140 se mantiene, sigue pendiente del usuario y su texto queda corregido.
+

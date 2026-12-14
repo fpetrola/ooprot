@@ -148,7 +148,7 @@ final class OperationContext<I> {
         affected.addAll(mentioning.keySet());
         verdict = verdict.plus(RuleVerdict.combining(touched.entrySet().stream().map(entry -> entry.getValue()
                         .markingPreexistingFrom(previously.getOrDefault(entry.getKey(), RuleVerdict.clean()))
-                        .tolerating(changes.toleratedDebt())).toList()))
+                        .tolerating(changes.toleratedDebt()).toleratingAlways(changes.toleratedResult())).toList()))
                 .plus(after.inspectModel(rules::evaluateModel).aboutAny(affected));
         verdict.enforceBeforeCompiling();
     }

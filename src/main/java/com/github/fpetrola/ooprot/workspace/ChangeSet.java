@@ -1,10 +1,14 @@
 package com.github.fpetrola.ooprot.workspace;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 
 /**
@@ -15,16 +19,19 @@ public final class ChangeSet {
 
     private final Map<Path, FileChange> changes;
     private final List<Map<String, Object>> next;
-    private final java.util.Set<String> toleratedDebt;
+    private final Set<String> toleratedDebt;
+    private final Set<String> toleratedResult;
 
     private ChangeSet(Map<Path, FileChange> changes) {
-        this(changes, List.of(), java.util.Set.of());
+        this(changes, List.of(), Set.of(), Set.of());
     }
 
-    private ChangeSet(Map<Path, FileChange> changes, List<Map<String, Object>> next, java.util.Set<String> toleratedDebt) {
+    private ChangeSet(Map<Path, FileChange> changes, List<Map<String, Object>> next, Set<String> toleratedDebt,
+            Set<String> toleratedResult) {
         this.changes = Collections.unmodifiableMap(changes);
         this.next = List.copyOf(next);
-        this.toleratedDebt = java.util.Set.copyOf(toleratedDebt);
+        this.toleratedDebt = Set.copyOf(toleratedDebt);
+        this.toleratedResult = Set.copyOf(toleratedResult);
     }
 
     public static ChangeSet empty() {
@@ -36,9 +43,9 @@ public final class ChangeSet {
      * {@code applied}, 9b.3): sugerencias, no cambios. Se agregan a las que ya tenía.
      */
     public ChangeSet withNext(List<Map<String, Object>> suggestions) {
-        List<Map<String, Object>> all = new java.util.ArrayList<>(next);
+        List<Map<String, Object>> all = new ArrayList<>(next);
         all.addAll(suggestions);
-        return new ChangeSet(new LinkedHashMap<>(changes), all, toleratedDebt);
+        return new ChangeSet(new LinkedHashMap<>(changes), all, toleratedDebt, toleratedResult);
     }
 
     /**
@@ -46,15 +53,34 @@ public final class ChangeSet {
      * no bloquea y viaja como señal. Solo para el refactoring que salda ese tipo de deuda de a un método por vez
      * ({@code replaceConditionalWithPolymorphism} y los {@code instanceof} de otros métodos de la misma clase, D-118).
      */
-    public ChangeSet toleratingDebt(java.util.Set<String> findings) {
-        java.util.Set<String> all = new java.util.LinkedHashSet<>(toleratedDebt);
+    public ChangeSet toleratingDebt(Set<String> findings) {
+        Set<String> all = new LinkedHashSet<>(toleratedDebt);
         all.addAll(findings);
-        return new ChangeSet(new LinkedHashMap<>(changes), next, all);
+        return new ChangeSet(new LinkedHashMap<>(changes), next, all, toleratedResult);
     }
 
     /** Los hallazgos ({@code REGLA/SUBCÓDIGO}) cuya deuda anterior no bloquea en las clases que toca el conjunto. */
-    public java.util.Set<String> toleratedDebt() {
+    public Set<String> toleratedDebt() {
         return toleratedDebt;
+    }
+
+    /**
+     * El mismo conjunto, que tolera en las clases que toca esos hallazgos aunque los introduzca el cambio: no bloquean y
+     * viajan como señal. Solo para un refactoring cuyo resultado es la entrada del siguiente: {@code replaceTypeCodeWithState}
+     * deja en el rol de estado el predicado que el código de tipo ya tenía ({@code temprano()}), que cada caso contesta
+     * con una constante, y la rama que lo usa es {@code TYPE_DISPATCH/FLAG_BRANCH} hasta que
+     * {@code replaceConditionalWithPolymorphism} la traslade (D-140). Un hallazgo acotado a un rol se nombra
+     * {@code REGLA/SUBCÓDIGO@role=Rol} (D-146). {@code validateSession} no tolera nada.
+     */
+    public ChangeSet toleratingInResult(Set<String> findings) {
+        Set<String> all = new LinkedHashSet<>(toleratedResult);
+        all.addAll(findings);
+        return new ChangeSet(new LinkedHashMap<>(changes), next, toleratedDebt, all);
+    }
+
+    /** Los hallazgos que no bloquean en las clases que toca el conjunto, sean anteriores o nuevos. */
+    public Set<String> toleratedResult() {
+        return toleratedResult;
     }
 
     /** Lo que queda a criterio del agente después de aplicar el conjunto; vacío si no hay nada. */
@@ -75,13 +101,15 @@ public final class ChangeSet {
      * mismo archivo, queda la versión del segundo. Los archivos quedan ordenados por ruta.
      */
     public ChangeSet followedBy(ChangeSet later) {
-        Map<Path, FileChange> merged = new java.util.TreeMap<>(changes);
+        Map<Path, FileChange> merged = new TreeMap<>(changes);
         merged.putAll(later.changes);
-        List<Map<String, Object>> suggestions = new java.util.ArrayList<>(next);
+        List<Map<String, Object>> suggestions = new ArrayList<>(next);
         suggestions.addAll(later.next);
-        java.util.Set<String> tolerated = new java.util.LinkedHashSet<>(toleratedDebt);
+        Set<String> tolerated = new LinkedHashSet<>(toleratedDebt);
         tolerated.addAll(later.toleratedDebt);
-        return new ChangeSet(new LinkedHashMap<>(merged), suggestions, tolerated);
+        Set<String> result = new LinkedHashSet<>(toleratedResult);
+        result.addAll(later.toleratedResult);
+        return new ChangeSet(new LinkedHashMap<>(merged), suggestions, tolerated, result);
     }
 
     public boolean isEmpty() {
@@ -110,7 +138,7 @@ public final class ChangeSet {
         Map<Path, FileChange> extended = new LinkedHashMap<>(changes);
         extended.remove(change.file());
         extended.put(change.file(), change);
-        return new ChangeSet(extended, next, toleratedDebt);
+        return new ChangeSet(extended, next, toleratedDebt, toleratedResult);
     }
 
     @Override

@@ -35,7 +35,10 @@ class TypeLabelTest {
         "String | \"tarjeta\" | \"efectivo\"",
         "int | 1 | 2",
         "char | 't' | 'e'",
-        "Categoria | Categoria.TARJETA | Categoria.EFECTIVO"
+        "Categoria | Categoria.TARJETA | Categoria.EFECTIVO",
+        // tramo 8a (E-118, D-137): la constante armada se pliega con ConstantAnswer
+        "String | \"tar\" + \"jeta\" | \"efec\" + \"tivo\"",
+        "String | (\"tarjeta\") | String.valueOf(1).isEmpty() ? \"x\" : \"x\""
     })
     void unaRespuestaConstanteYDistintaEnCadaImplementadorEsUnaEtiqueta(String tipo, String una, String otra) {
         List<Violation> violaciones = DominioDePrueba.con(raiz, dominio(tipo, una, otra)).violacionesDelModelo(regla);
@@ -51,6 +54,7 @@ class TypeLabelTest {
         "boolean | true | false",
         "String | \"igual\" | \"igual\"",
         "String | \"tarjeta\" | importe.toString()",
+        "String | \"tarjeta\" | \"tar\" + \"jeta\"",
         "Dinero | importe | Dinero.CERO"
     })
     void unBooleanoUnaMismaRespuestaOUnaQueUsaElParametroNoEsEtiqueta(String tipo, String una, String otra) {

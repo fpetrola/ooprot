@@ -1,0 +1,2 @@
+{"op": "defineValueObject", "args": {"name": "Apodo", "fields": [{"name": "texto", "type": "String"}], "invariants": ["texto != null"], "operations": [{"selector": "mostrarCon", "params": [{"name": "nombre", "type": "String"}], "returnType": "String", "body": "if (texto.equals(\"\")) {\n return nombre;\n}\nif (texto.equals(\"-\")) {\n return nombre;\n}\nreturn nombre + \" (\" + texto + \")\";", "visibility": "public"}]}}
+{"op": "validateSession", "args": {}}

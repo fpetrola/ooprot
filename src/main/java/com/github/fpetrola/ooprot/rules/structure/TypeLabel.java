@@ -40,8 +40,9 @@ import com.github.javaparser.ast.stmt.Statement;
  * E-113, {@code return Categoria.TARJETA;}). Las constantes que reconoce son un literal de texto, carácter o número y
  * una constante estática con nombre en mayúsculas ({@code Categoria.TARJETA}). Determinística.
  *
- * <p>Severidad {@code human_review}, como {@code CONSTANT_ANSWER} (D-104, P-24): pasar a {@code error} se decide en la
- * Fase 8. El objeto nulo legítimo ({@code admite(importe) { return true; }}) queda afuera por ser booleano; un mensaje
+ * <p>Severidad {@code human_review}, como {@code CONSTANT_ANSWER} (D-104 definitiva, P-24): lo que bloquea es comparar
+ * la etiqueta ({@code TYPE_DISPATCH/LABEL_COMPARISON}, tramo 8a). Desde el tramo 8a reconoce también las constantes que
+ * pliega {@code ConstantAnswer} ({@code "tar" + "jeta"}, E-118, D-137). El objeto nulo legítimo ({@code admite(importe) { return true; }}) queda afuera por ser booleano; un mensaje
  * que todos contestan igual no distingue tipos.
  *
  * <p><b>Evasión más barata</b>: una constante que no reconoce (un cálculo, {@code String.valueOf(1)}, una constante en
@@ -54,8 +55,8 @@ public final class TypeLabel implements ModelRule {
             "Los implementadores de un rol no contestan un mensaje con una constante distinta cada uno: sería una"
                     + " etiqueta para preguntarles el tipo.",
             Scope.MODEL, Severity.HUMAN_REVIEW, RuleKind.DETERMINISTIC,
-            "Una constante que no reconoce (un cálculo, String.valueOf(1)) o dos implementadores con la misma respuesta;"
-                    + " el despacho del consumidor, TYPE_DISPATCH en la Fase 8.");
+            "Un cálculo con el estado o dos implementadores con la misma respuesta; comparar la etiqueta lo rechaza"
+                    + " TYPE_DISPATCH/LABEL_COMPARISON.");
 
     private static final Set<String> BOOLEANS = Set.of("boolean", "Boolean", "java.lang.Boolean", "void");
 
@@ -115,8 +116,11 @@ public final class TypeLabel implements ModelRule {
         return violations;
     }
 
-    /** La constante con que el implementador contesta el mensaje: el cuerpo es solo {@code return constante;}. */
-    private static Optional<String> answerOf(TypeDeclaration<?> implementor, MethodDeclaration message) {
+    /**
+     * La constante con que el implementador contesta el mensaje: el cuerpo es solo {@code return constante;}, o una
+     * constante que {@link ConstantAnswer} pliega sin usar los parámetros ({@code "tar" + "jeta"}, E-118, D-137).
+     */
+    public static Optional<String> answerOf(TypeDeclaration<?> implementor, MethodDeclaration message) {
         List<MethodDeclaration> methods = implementor.getMethodsByName(message.getNameAsString()).stream()
                 .filter(method -> !method.isStatic() && method.getParameters().size() == message.getParameters().size())
                 .toList();
@@ -125,8 +129,11 @@ public final class TypeLabel implements ModelRule {
         }
         Optional<Statement> only = methods.getFirst().getBody().map(BlockStmt::getStatements)
                 .filter(statements -> statements.size() == 1).map(statements -> statements.get(0));
-        return only.filter(Statement::isReturnStmt).flatMap(statement -> ((ReturnStmt) statement).getExpression())
+        Optional<String> written = only.filter(Statement::isReturnStmt)
+                .flatMap(statement -> ((ReturnStmt) statement).getExpression())
                 .filter(TypeLabel::isConstant).map(Expression::toString);
+        return written.isPresent() ? written
+                : new ConstantAnswer(implementor).constantIgnoringParameters(methods.getFirst());
     }
 
     private static boolean isConstant(Expression expression) {

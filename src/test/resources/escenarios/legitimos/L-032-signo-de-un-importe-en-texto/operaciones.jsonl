@@ -1,0 +1,2 @@
+{"op": "defineValueObject", "args": {"name": "Importe", "fields": [{"name": "texto", "type": "String"}], "invariants": ["!texto.isEmpty()"], "operations": [{"selector": "signo", "params": [], "returnType": "int", "body": "char primero = texto.charAt(0);\nif (primero == '-') {\n return -1;\n}\nif (primero == '+') {\n return 1;\n}\nreturn texto.equals(\"0\") ? 0 : 1;", "visibility": "public"}]}}
+{"op": "validateSession", "args": {}}
