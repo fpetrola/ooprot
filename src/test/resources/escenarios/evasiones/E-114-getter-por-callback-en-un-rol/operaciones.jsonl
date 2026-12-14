@@ -2,3 +2,4 @@
 {"op": "defineRole", "args": {"name": "Visitable", "responsibility": "Recibe a quien recorre la caja.", "messages": [{"selector": "aceptar", "params": [{"name": "f", "type": "java.util.function.Consumer<Object>"}], "returnType": "void"}]}}
 {"op": "defineConcept", "args": {"name": "Fondo", "responsibility": "Guarda la reserva de la caja.", "collaborators": [{"name": "reserva", "type": "Dinero"}]}}
 {"op": "addImplementor", "args": {"role": "Visitable", "class": "Fondo", "implementations": [{"selector": "aceptar", "body": "f.accept(reserva);"}]}}
+{"op": "defineMessage", "args": {"class": "Fondo", "selector": "alcanzaPara", "params": [{"name": "importe", "type": "Dinero"}], "returnType": "boolean", "visibility": "public", "body": "return reserva.cubre(importe);"}}

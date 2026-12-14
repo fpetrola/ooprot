@@ -1,4 +1,5 @@
 {"status": "applied"}
 {"status": "applied"}
 {"status": "applied"}
-{"status": "rejected"}
+{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "applied"}

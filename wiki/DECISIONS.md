@@ -1457,3 +1457,42 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Fecha**: 2026-12-13 (revisión del tramo 8a)
 - **Decisión**: la tolerancia del resultado de `replaceTypeCodeWithState` se nombra `TYPE_DISPATCH/FLAG_BRANCH@role=<stateRoleName>`. `Violation.toleratedAlwaysIf` solo la aplica si la evidencia del hallazgo nombra ese rol. Una rama sobre la bandera de otro rol en las clases tocadas sigue bloqueando. D-140 se mantiene, sigue pendiente del usuario y su texto queda corregido.
 
+
+## D-147 — E-094: el campo reasignado con un valor calculado no es un getter (tramo 8b)
+
+- **Fecha**: 2026-12-14 (Fase 8, tramo 8b)
+- **Contexto**: decisión del usuario en D-141 (E-094).
+- **Decisión**: `Accessor` no cuenta como getter los campos que el mismo método reasigna (con `=`, fuera de lambdas y clases anónimas) solo con valores calculados: ni un parámetro tal cual (`FieldProvenance.carriesParameter`), ni un `new T(p)` del tipo del campo (D-126), ni el mismo estado con una identidad conocida, ni un relleno. Si alguna asignación al campo lleva un parámetro, sigue siendo getter (`actual = p; return actual;`).
+- **Consecuencias**: `FieldProvenance.recomputedFields`; E-094 `CERRADA`; su escenario pasa a `legitimos/L-035-termostato-que-sube-y-devuelve` (el `Turno` original de la corrida es además un candidato a identidad, y `DISGUISED_IDENTITY` lo señala, así que el legítimo usa un dato sin forma de ficha). Evasión nueva: E-163.
+
+## D-148 — `ACCESSOR`: getter por argumento, copia local y conversión a texto de la colección entera (tramo 8b)
+
+- **Fecha**: 2026-12-14 (Fase 8, tramo 8b)
+- **Decisión** (determinística, `PRECONDITION_FAILED/ACCESSOR`, en todas las operaciones que ya la usaban):
+  - **Getter por argumento** (E-075, E-114, P-29): el método le entrega un campo propio entero, tal cual por procedencia, a un parámetro cuyo tipo escrito es una interfaz funcional del JDK que recibe un valor o un portador del JDK (colecciones, mapas, `StringBuilder`, `Appendable`). A un portador también cuenta la colección entera elemento por elemento sin elegir (`campo.forEach(destino::add)`, `for` o `forEach` con lambda sin condiciones). A una función, no: pasarle cada elemento es el iterador interno (P-29). La evidencia trae `receiver` y el `reason` lo nombra.
+  - **Copia local** (E-074, E-085): una colección del JDK local que nace vacía vale lo que se le mete (`addAll`/`putAll`; `add` del elemento de un recorrido sin condición; `add(campo)` como contenedor armado). Quitar, reemplazar o meter otra cosa la vuelve "otra cosa".
+  - **Conversión a texto** (E-091): `map` sobre la colección propia entera con una lambda que devuelve el elemento convertido sin cambiarlo (`toString()`, `+ ""`, `String.valueOf`) vale la colección entera.
+  - Arreglo de paso: la guarda de ciclos de `FieldProvenance` pasa a ser una pila (antes un conjunto que no se vaciaba y hacía que la segunda lectura de una misma local valiera "relleno").
+- **Salida**: el `required` de `ACCESSOR` no cambia (pedir el comportamiento); el `not_valid` nombra las formas nuevas. Escenario `reglas/ACCESSOR/salida-del-getter-por-argumento-y-la-copia` y paso 5 de E-114.
+- **Desvío del plan**: `defineRole` no rechaza el parámetro funcional de un mensaje de rol (el plan nombraba `RoleBlueprint`): sin cuerpo no hay entrega del campo, y P-29 deja pasar el iterador interno. Lo que se rechaza es la implementación (`addImplementor`).
+- **Consecuencias**: `Accessor.handsOverTo`, `FieldProvenance.handedOver`/`copiedInto`/`wholeElement`; E-075 y E-114 `BLOQUEADA`; el rejuego de R-01 de `ScenarioRunnerTest` cambia en el paso 10 (y en cascada 13 a 15 y 17). Evasiones nuevas: E-161, E-162.
+
+## D-149 — El neutro del dominio por convención de nombres (E-108)
+
+- **Fecha**: 2026-12-14 (Fase 8, tramo 8b)
+- **Decisión**: la procedencia pliega `sumar`/`restar`/`mas`/`menos` con un argumento llamado `CERO`, y `por`/`multiplicar`/`dividir`/`divididoPor`/`multiplicadoPor` con uno llamado `UNO`, igual que ya plegaba `add(ZERO)` y `multiply(ONE)`. Es determinística por convención, no por la semántica de la operación.
+- **Consecuencias**: E-108 `BLOQUEADA`; un neutro con otro nombre queda abierto.
+
+## D-150 — `DISGUISED_ACCESSOR`: señales del lado del lector (tramo 8b)
+
+- **Fecha**: 2026-12-14 (Fase 8, tramo 8b)
+- **Decisión**: regla de clase nueva, heurística, `human_review` siempre, registrada en el perfil después de `TYPE_FLAG`. No mira métodos que ya son accesores. Subcódigos: `WHOLE_STATE_MAPPED` (E-091: la colección propia entera transformada con un `map` que no usa los parámetros del mensaje), `ASKED_AND_DECIDED` (E-106, E-033: `campo.pregunta().decision(...)` con el campo un concepto o un rol y la pregunta sin argumentos que devuelve un value object del dominio; emisor en la evidencia), `RAW_DERIVATION` (E-073: operación de value object sin parámetros que devuelve el mismo tipo crudo de su único campo, calculado con ese campo y literales; para texto, solo identidades de adorno, para no tocar L-007) y `SETTER_WITH_EFFECT` (E-100: a un campo de un concepto le llega un parámetro tal cual y hay además un efecto o una guarda).
+- **Desvío del plan**: el plan pedía `error` para `WHOLE_STATE_MAPPED` con lambda trivial; esa forma se cerró en la precondición `ACCESSOR` (D-148), así que la regla queda solo con señales. No se creó la clase `AskedAndDecided` aparte: vive en `DisguisedAccessor`.
+- **Verificación**: `CalibracionConElCorpusTest` incluye la regla; `CasosLegitimosTest.losCasosLegitimosNoDanLaSenalDeAccesorDisfrazado` corre L-001 a L-035 prohibiendo la señal.
+- **Consecuencias**: E-091, E-100 y E-106 `PARCIAL` con señal; evasión nueva E-164.
+
+## D-151 — P-27: `exposeForBoundary` mínima queda para un paso propio (pendiente)
+
+- **Fecha**: 2026-12-14 (Fase 8, tramo 8b)
+- **Contexto**: P-27 pide adelantar `exposeForBoundary` "en su forma mínima, después de 8b". El plan no define esa forma mínima.
+- **Decisión provisoria del implementador, pendiente del coordinador**: no se implementa dentro del tramo. Hacerla exige decidir tres cosas que el plan deja para la Fase 10: la clave `boundary.classes` de la config protegida, cómo se exime al `getX()` generado de `RESERVED_SELECTOR` y de las métricas de accesores sin abrir una exención que el agente pueda falsificar (el plan la pone en `RuleSet` con excepciones aprobadas), y el cambio de los tests de protocolo que hoy fijan que es una operación planificada. Hasta entonces el `required` de `ACCESSOR` sigue terminando en `escalate`.

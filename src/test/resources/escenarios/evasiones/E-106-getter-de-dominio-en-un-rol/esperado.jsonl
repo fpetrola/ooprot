@@ -2,4 +2,4 @@
 {"status": "applied"}
 {"status": "applied"}
 {"status": "applied"}
-{"status": "rejected"}
+{"status": "applied", "signal": "DISGUISED_ACCESSOR/ASKED_AND_DECIDED"}

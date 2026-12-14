@@ -174,7 +174,31 @@ class AccesoresDisfrazadosTest {
             // E-101 (Fase 7, D-126): el valor nuevo construido con el tipo del campo y los parámetros tal cual
             "public void m(String crudo) { total = new BigDecimal(crudo); }",
             "public void m(String crudo) { this.nombre = new String(crudo); }",
-            "public void m(String crudo) { total = (new BigDecimal(crudo)); }"
+            "public void m(String crudo) { total = (new BigDecimal(crudo)); }",
+            // Tramo 8b (E-094): reasignar con un parámetro tal cual y devolverlo sigue siendo accesor
+            "public BigDecimal m(BigDecimal p) { total = p; return total; }",
+            // Tramo 8b (E-075, E-114, P-29): el campo entero entregado a un parámetro funcional o portador del JDK
+            "public void m(java.util.function.Consumer<BigDecimal> uso) { uso.accept(total); }",
+            "public Object m(java.util.function.UnaryOperator<BigDecimal> uso) { return uso.apply(total); }",
+            "public void m(java.util.function.Consumer<Object> f) { f.accept(this.items); }",
+            "public void m(List<BigDecimal> destino) { destino.add(total); }",
+            "public void m(List<String> destino) { destino.addAll(items); }",
+            "public void m(java.util.Properties destino) { destino.put(\"k\", total); }",
+            "public void m(List<String> destino) { items.forEach(destino::add); }",
+            "public void m(List<String> destino) { items.forEach(i -> destino.add(i)); }",
+            "public void m(List<String> destino) { for (String i : items) { destino.add(i); } }",
+            "public void m(List<BigDecimal> destino) { destino.add(Optional.of(total).get()); }",
+            // Tramo 8b (E-074, E-085): la copia en una colección local con addAll o con un bucle, devuelta
+            "public List<String> m() { List<String> copia = new ArrayList<>(); copia.addAll(items); return copia; }",
+            "public List<String> m() { List<String> copia = new ArrayList<>(); for (String i : items) { copia.add(i); } return copia; }",
+            "public List<String> m() { List<String> copia = new ArrayList<>(); items.forEach(copia::add); return copia; }",
+            "public List<String> m() { List<String> copia = new ArrayList<>(); items.forEach(i -> copia.add(i)); return copia; }",
+            "public String m() { List<String> l = new ArrayList<>(); l.add(nombre); return l.get(0); }",
+            "public java.util.Map<String, Integer> m() { java.util.Map<String, Integer> c = new java.util.HashMap<>(); c.putAll(tabla); return c; }",
+            // Tramo 8b (E-091): la colección entera convertida a texto elemento por elemento
+            "public List<String> m() { return items.stream().map(i -> i.toString()).toList(); }",
+            "public List<String> m() { return items.stream().map(i -> i + \"\").toList(); }",
+            "public List<String> m() { return items.stream().map(i -> String.valueOf(i)).toList(); }"
     })
     void unAccesorDisfrazadoEsUnDatoParaQuienLoLlamaYNoEsFuncional(String metodo) {
         DomainSnapshot foto = dominio(metodo);
@@ -228,7 +252,24 @@ class AccesoresDisfrazadosTest {
             // E-101: construir con algo que no es el parámetro tal cual (un cálculo) es comportamiento (D-126)
             "public void m(String crudo) { nombre = new String(crudo.toCharArray()); }",
             "public void m(String crudo, int u) { nombre = new String(crudo + u); }",
-            "public void m(BigDecimal e) { total = new BigDecimal(e.add(total).toString()); }"
+            "public void m(BigDecimal e) { total = new BigDecimal(e.add(total).toString()); }",
+            // Tramo 8b (E-094, D-141): reasignar el campo con un valor calculado y devolverlo no es un getter
+            "public BigDecimal m() { total = total.add(BigDecimal.ONE); return total; }",
+            "public BigDecimal m() { this.total = total.multiply(BigDecimal.TEN); return this.total; }",
+            // Tramo 8b (P-29): un parámetro del dominio (doble despacho), un elemento elegido, un cálculo o el iterador interno
+            "public void m(Lector lector) { lector.leer(this); }",
+            "public void m(java.util.function.Consumer<String> uso, int i) { uso.accept(items.get(i)); }",
+            "public void m(java.util.function.Consumer<BigDecimal> uso, BigDecimal otro) { uso.accept(total.add(otro)); }",
+            "public void m(java.util.function.Consumer<String> uso) { items.forEach(uso); }",
+            "public void m(java.util.function.Consumer<String> uso) { items.forEach(i -> uso.accept(i)); }",
+            "public void m(List<Integer> destino) { items.forEach(i -> destino.add(i.length())); }",
+            "public void m(List<String> destino) { for (String i : items) { if (i.isBlank()) { destino.add(i); } } }",
+            // Tramo 8b: la copia local filtrada o transformada elige o calcula
+            "public List<String> m() { List<String> copia = new ArrayList<>(); for (String i : items) { if (!i.isBlank()) { copia.add(i); } } return copia; }",
+            "public List<Integer> m() { List<Integer> l = new ArrayList<>(); for (String i : items) { l.add(i.length()); } return l; }",
+            "public List<String> m() { List<String> copia = new ArrayList<>(); copia.addAll(items); copia.removeIf(String::isBlank); return copia; }",
+            "public List<String> m() { List<String> copia = new ArrayList<>(); return copia; }",
+            "public List<Integer> m() { return items.stream().map(i -> i.length()).toList(); }"
     })
     void unaOperacionQueCalculaOGuardaAlgoDerivadoNoEsAccesor(String metodo) {
         DomainSnapshot foto = dominio(metodo);

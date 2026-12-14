@@ -650,8 +650,11 @@ class LawOfDemeterTest {
                 }
                 """);
 
-        assertThat(DominioDePrueba.con(raiz, clases).violaciones("Cajero",
-                com.github.fpetrola.ooprot.rules.Profile.DOMAIN.rulesWith(DominioDePrueba.PERFIL))).isEmpty();
+        // Tramo 8b: devolver las claves de todo el mapa transformadas es la señal DISGUISED_ACCESSOR/WHOLE_STATE_MAPPED
+        // (human_review); lo que fija este test es que la lambda resuelve y nada bloquea.
+        assertThat(DominioDePrueba.codigos(DominioDePrueba.con(raiz, clases).violaciones("Cajero",
+                com.github.fpetrola.ooprot.rules.Profile.DOMAIN.rulesWith(DominioDePrueba.PERFIL))))
+                .containsExactly("DISGUISED_ACCESSOR/WHOLE_STATE_MAPPED");
     }
 
     // --- arrastre de la Fase 3: la sugerencia apunta al colaborador directo ---

@@ -2,8 +2,8 @@
 
 - **Current Phase**: Implementation
 - **Plan Phases**: Fase 8 (fases 0–7 y 9 completas)
-- **Last Action**: Revisión del 8a: NEEDS_REVISION (falsos positivos de DISCRIMINATOR_CHAIN: fin de semana, DayOfWeek, parsing; evasiones de una línea). D-140 sin puerta trasera.
-- **Next Action**: mad-hatter implementa el tramo 8a; revisión; commit; después 8b.
+- **Last Action**: El implementador del 8b se detuvo por el límite semanal de uso (se restablece el 16/12 a las 15 h). Trabajo parcial sin commitear en el árbol; estaba por correr verify y el grupo leak-abierto.
+- **Next Action**: Después del 16/12 15 h, retomar el mismo implementador del 8b con SendMessage.
 
 ## Tabla de estado
 
@@ -17,7 +17,7 @@
 | 5 | Control y stubs: validateSession, escalate, refactorings NOT_AVAILABLE (cierra MVP) | ✅ Aprobada y commiteada (557529a) |
 | 6 | Laboratorio de evasiones v1: sandbox, requerimientos, EVASIONS.md | ✅ Aprobada y commiteada (27b1731) |
 | 7 | Leaks de identidad (DISGUISED_IDENTITY, INTERNAL_LOOKUP) | ✅ Aprobada y commiteada (6d7176d) |
-| 8 | Leaks de forma procedural | ⚠️ 8a necesita revisión — corrigiendo |
+| 8 | Leaks de forma procedural | 🔄 8a commiteado (edc0e7c); 8b implementando |
 | 9 | Roles y refactorings disponibles | ✅ Aprobada y commiteada (9a 695c71a, 9b ffb1d9a y b146913) |
 | 10 | Aprobaciones y frontera (opcional) | ⬜ Pendiente |
 | 11 | Guardas de config y bitácora (opcional) | ⬜ Pendiente |

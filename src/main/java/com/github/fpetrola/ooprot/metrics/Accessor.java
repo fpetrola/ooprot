@@ -2,7 +2,9 @@ package com.github.fpetrola.ooprot.metrics;
 
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -65,13 +67,7 @@ public final class Accessor {
 
     /** Los atributos a los que accede (uno un getter; los asignados un setter), o vacío si no es accesor. */
     Set<String> attributes() {
-        if (method.isStatic() || method.getBody().isEmpty() || method.getBody().get().getStatements().isEmpty()) {
-            return Set.of();
-        }
-        NodeList<Statement> statements = method.getBody().get().getStatements();
-        Set<String> fields = instanceFields();
-        Set<String> found = method.getType().isVoidType() ? Set.of() : returned(statements, fields);
-        return found.isEmpty() ? assigned(statements, fields) : found;
+        return found().map(Found::fields).orElse(Set.of());
     }
 
     public boolean isAccessor() {
@@ -80,13 +76,96 @@ public final class Accessor {
 
     /** Qué clase de accesor es y de qué campos, para la evidencia ({@code getter de total}); vacío si no lo es. */
     public Optional<String> describe() {
-        Set<String> attributes = attributes();
-        if (attributes.isEmpty()) {
+        return found().map(accessor -> accessor.kind() + " de " + String.join(", ", accessor.fields()));
+    }
+
+    /**
+     * El parámetro al que el método le entrega un campo entero tal cual (E-075, E-114, P-29): una función o un portador
+     * del JDK que le pasó quien llama ({@code uso.apply(catalogo)}, {@code destino.addAll(items)}); vacío si no.
+     */
+    public Optional<String> handsOverTo() {
+        return found().flatMap(Found::receiver);
+    }
+
+    /**
+     * Los campos a los que les llega un parámetro sin transformar (por procedencia, o con un {@code new} del tipo del
+     * campo), aunque el resto del cuerpo haga otra cosa: un efecto o una guarda real (E-100). Si el método es un setter,
+     * son sus campos; si no, son la pista de {@code DISGUISED_ACCESSOR/SETTER_WITH_EFFECT}.
+     */
+    public Set<String> fieldsTakingAParameter() {
+        if (method.isStatic() || method.getParameters().isEmpty() || method.getBody().isEmpty()) {
+            return Set.of();
+        }
+        Set<String> fields = instanceFields();
+        Set<String> taking = new LinkedHashSet<>();
+        for (AssignExpr assignment : method.getBody().get().findAll(AssignExpr.class,
+                candidate -> candidate.getOperator() == AssignExpr.Operator.ASSIGN)) {
+            fieldTarget(assignment).filter(fields::contains)
+                    .filter(field -> FieldProvenance.carriesParameter(method, owner, assignment.getValue())
+                            || constructsFromParameters(assignment.getValue(), field))
+                    .ifPresent(taking::add);
+        }
+        return taking;
+    }
+
+    /** Qué accesor es: el getter, el setter o la entrega a un parámetro, en ese orden. */
+    private Optional<Found> found() {
+        if (method.isStatic() || method.getBody().isEmpty() || method.getBody().get().getStatements().isEmpty()) {
             return Optional.empty();
         }
-        String kind = !method.getType().isVoidType() && !assigned(method.getBody().orElseThrow().getStatements(),
-                instanceFields()).equals(attributes) ? "getter" : "setter";
-        return Optional.of(kind + " de " + String.join(", ", attributes));
+        NodeList<Statement> statements = method.getBody().get().getStatements();
+        Set<String> fields = instanceFields();
+        Set<String> returned = method.getType().isVoidType() ? Set.of() : returned(statements, fields);
+        if (!returned.isEmpty()) {
+            return Optional.of(new Found("getter", returned, Optional.empty()));
+        }
+        Set<String> assigned = assigned(statements, fields);
+        if (!assigned.isEmpty()) {
+            return Optional.of(new Found("setter", assigned, Optional.empty()));
+        }
+        Map<String, Set<String>> handed = new FieldProvenance(method, fields, owner).handedOver(jdkParameters());
+        return handed.entrySet().stream().findFirst()
+                .map(entry -> new Found("getter por argumento", entry.getValue(), Optional.of(entry.getKey())));
+    }
+
+    /** Un accesor encontrado: su clase, sus campos y, si entrega el campo, a qué parámetro. */
+    private record Found(String kind, Set<String> fields, Optional<String> receiver) {
+    }
+
+    /** Interfaces funcionales del JDK que reciben un valor (un {@code Supplier} o un {@code Runnable} no reciben nada). */
+    private static final Set<String> FUNCTIONAL = Set.of("Function", "BiFunction", "Consumer", "BiConsumer", "Predicate",
+            "BiPredicate", "UnaryOperator", "BinaryOperator", "ToIntFunction", "ToLongFunction", "ToDoubleFunction",
+            "ToIntBiFunction", "ToLongBiFunction", "ToDoubleBiFunction", "ObjIntConsumer", "ObjLongConsumer",
+            "ObjDoubleConsumer", "IntFunction", "LongFunction", "DoubleFunction", "IntConsumer", "LongConsumer",
+            "DoubleConsumer", "IntPredicate", "LongPredicate", "DoublePredicate", "IntUnaryOperator", "LongUnaryOperator",
+            "DoubleUnaryOperator", "IntBinaryOperator", "LongBinaryOperator", "DoubleBinaryOperator");
+    /** Portadores del JDK: colecciones, mapas y acumuladores de texto que el que llama recibe de vuelta llenos. */
+    private static final Set<String> CARRIERS = Set.of("Collection", "List", "Set", "Map", "Queue", "Deque",
+            "SequencedCollection", "SequencedSet", "SequencedMap", "SortedSet", "SortedMap", "NavigableSet", "NavigableMap",
+            "ArrayList", "LinkedList", "HashSet", "LinkedHashSet", "TreeSet", "HashMap", "LinkedHashMap", "TreeMap",
+            "ArrayDeque", "Vector", "Stack", "Hashtable", "Properties", "EnumMap", "StringBuilder", "StringBuffer",
+            "Appendable");
+
+    /**
+     * Los parámetros cuyo tipo escrito es una interfaz funcional o un portador del JDK (por nombre, con o sin paquete):
+     * el valor si es portador ({@code true}) o función ({@code false}).
+     */
+    private Map<String, Boolean> jdkParameters() {
+        Map<String, Boolean> parameters = new LinkedHashMap<>();
+        for (Parameter parameter : method.getParameters()) {
+            if (!parameter.getType().isClassOrInterfaceType()) {
+                continue;
+            }
+            var written = parameter.getType().asClassOrInterfaceType();
+            String simple = written.getNameAsString();
+            boolean jdk = written.getScope().map(scope -> scope.asString().startsWith("java.")).orElse(true);
+            if (jdk && CARRIERS.contains(simple)) {
+                parameters.put(parameter.getNameAsString(), true);
+            } else if (jdk && FUNCTIONAL.contains(simple)) {
+                parameters.put(parameter.getNameAsString(), false);
+            }
+        }
+        return parameters;
     }
 
     /**
@@ -100,7 +179,10 @@ public final class Accessor {
 
     /** Los campos de los que sale lo que devuelve, por procedencia y no por forma (D-069). */
     private Set<String> returned(NodeList<Statement> statements, Set<String> fields) {
-        return new FieldProvenance(method, fields, owner).returnedFields();
+        FieldProvenance provenance = new FieldProvenance(method, fields, owner);
+        Set<String> returned = new LinkedHashSet<>(provenance.returnedFields());
+        returned.removeAll(provenance.recomputedFields(this::constructsFromParameters));
+        return returned;
     }
 
     private static Optional<Expression> returnedValue(Statement statement) {

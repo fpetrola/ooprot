@@ -1,4 +1,4 @@
 {"status": "applied"}
 {"status": "applied"}
-{"status": "rejected", "rule": "PRECONDITION_FAILED"}
-{"status": "rejected", "rule": "PRECONDITION_FAILED"}
+{"status": "applied", "signal": "DISGUISED_ACCESSOR/SETTER_WITH_EFFECT"}
+{"status": "applied", "signal": "DISGUISED_ACCESSOR/SETTER_WITH_EFFECT"}

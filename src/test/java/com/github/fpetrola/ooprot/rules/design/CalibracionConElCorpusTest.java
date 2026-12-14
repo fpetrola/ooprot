@@ -48,7 +48,7 @@ class CalibracionConElCorpusTest {
 
     private final List<ClassRule> reglas = List.of(new FeatureEnvy(DominioDePrueba.PERFIL),
             new DataClass(DominioDePrueba.PERFIL), new GodClass(DominioDePrueba.PERFIL),
-            new AntiFragmentation(DominioDePrueba.PERFIL));
+            new AntiFragmentation(DominioDePrueba.PERFIL), new DisguisedAccessor());
 
     @TempDir
     Path temporal;

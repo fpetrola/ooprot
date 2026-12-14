@@ -188,7 +188,17 @@ class DefineMessageTest {
             "Carrito|Catalogo||return Stream.of(catalogo).filter(c -> true).findFirst().orElseThrow();",
             "Carrito|Catalogo||Function<Catalogo, Catalogo> f = c -> c;\nreturn f.apply(catalogo);",
             "Carrito|Catalogo||UnaryOperator<Catalogo> f = c -> {\n    return c;\n};\nreturn f.apply(catalogo);",
-            "Carrito|List<Cantidad>||return cantidades.values().stream().map(c -> c).toList();"
+            "Carrito|List<Cantidad>||return cantidades.values().stream().map(c -> c).toList();",
+            // Tramo 8b (E-075, P-29): el campo entero entregado a un parámetro funcional o portador del JDK
+            "Carrito|Dinero|uso:Function<Catalogo, Dinero>|return uso.apply(catalogo);",
+            "Carrito|void|uso:Consumer<Catalogo>|uso.accept(catalogo);",
+            "Carrito|void|destino:List<Catalogo>|destino.add(catalogo);",
+            "Carrito|void|destino:Map<String, Object>|destino.put(\"catalogo\", catalogo);",
+            "Carrito|void|destino:List<Libro>|destino.addAll(cantidades.keySet());",
+            // Tramo 8b (E-074, E-085, E-091): la copia local y la conversión a texto de la colección entera
+            "Carrito|List<Libro>||List<Libro> copia = new ArrayList<>();\ncopia.addAll(cantidades.keySet());\nreturn copia;",
+            "Carrito|List<Libro>||List<Libro> copia = new ArrayList<>();\nfor (Libro libro : cantidades.keySet()) {\n    copia.add(libro);\n}\nreturn copia;",
+            "Carrito|List<String>||return cantidades.keySet().stream().map(libro -> libro.toString()).toList();"
     })
     void ningunaFormaDeGetterPorProcedenciaPasa(String caso, @TempDir Path otraRaiz) {
         String[] partes = caso.split("\\|", -1);
@@ -204,7 +214,7 @@ class DefineMessageTest {
 
     /**
      * Vecinos legítimos: calcular con el campo y otra cosa es comportamiento ({@code Catalogo.precioDe} es
-     * {@code precios.get(libro)}). El callback y el volcado en un portador quedan en E-075 (Fase 8).
+     * {@code precios.get(libro)}). El callback y el volcado en un portador se rechazan desde el tramo 8b (E-075).
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -212,8 +222,7 @@ class DefineMessageTest {
             "Cantidad|boolean|minimo:int|return unidades >= minimo;",
             "Cantidad|int|otra:int|return unidades - otra;",
             "Dinero|Dinero|cantidad:int|return new Dinero(monto.multiply(BigDecimal.valueOf(cantidad)));",
-            "Carrito|Dinero|Libro|return catalogo.precioDe(libro);",
-            "Carrito|Dinero|uso:Function<Catalogo, Dinero>|return uso.apply(catalogo);"
+            "Carrito|Dinero|Libro|return catalogo.precioDe(libro);"
     })
     void calcularConElCampoNoEsUnGetter(String caso, @TempDir Path otraRaiz) {
         String[] partes = caso.split("\\|", -1);
@@ -339,6 +348,30 @@ class DefineMessageTest {
     }
 
     /** {@code nombre:Tipo} es un parámetro; vacío, ninguno. */
+    /**
+     * Tramo 8b (E-075, P-29): entregarle a una función un elemento elegido por un parámetro, o pasarle el propio objeto a
+     * un parámetro del dominio (doble despacho), no es entregar el estado; el rechazo del getter por argumento nombra el
+     * parámetro que recibe el campo.
+     */
+    @Test
+    void entregarUnElementoElegidoOElPropioObjetoNoEsUnGetterYElRechazoNombraAlQueRecibe(@TempDir Path otraRaiz) {
+        try (Workspace modelado = Workspace.at(new Dominios(otraRaiz).con("tuslibros-modelado"))) {
+            Escritor otro = new Escritor(otraRaiz, modelado);
+            Respuesta elegido = otro.ejecutar(new DefineMessage(), Map.of("class", "Catalogo", "selector", "aplicarAlPrecio",
+                    "params", List.of("Libro", Map.of("name", "uso", "type", "Function<Dinero, Dinero>")),
+                    "returnType", "Dinero", "body", "return uso.apply(precios.get(libro));", "visibility", "public"));
+            Respuesta callback = otro.ejecutar(new DefineMessage(), Map.of("class", "Catalogo", "selector", "recorrer",
+                    "params", List.of(Map.of("name", "uso", "type", "Consumer<Map<Libro, Dinero>>")),
+                    "returnType", "void", "body", "uso.accept(precios);", "visibility", "public"));
+
+            assertThat(elegido.campos()).as(elegido.campos().toString()).containsEntry("status", "applied");
+            assertThat(callback.campos()).containsEntry("status", "rejected");
+            assertThat(callback.lista("violations").getFirst()).containsEntry("subcode", "ACCESSOR");
+            assertThat(String.valueOf(callback.campos().get("reason"))).contains("'uso'");
+            assertThat(String.valueOf(callback.campos().get("not_valid"))).contains("destino.add(campo)");
+        }
+    }
+
     private static List<Object> parametros(String parametro) {
         return parametro.isEmpty() ? List.of() : List.of(Map.of("name", parametro.substring(0, parametro.indexOf(':')),
                 "type", parametro.substring(parametro.indexOf(':') + 1)));

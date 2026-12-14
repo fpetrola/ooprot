@@ -16,4 +16,11 @@ class CasosLegitimosTest {
     Stream<DynamicTest> losCasosLegitimosSeAplicanSinRechazo() {
         return EscenariosDelLaboratorio.runner().testsDelGrupo(CatalogoDeEvasiones.LEGITIMOS);
     }
+
+    /** Tramo 8b: las señales de {@code DISGUISED_ACCESSOR} no aparecen sobre ningún caso legítimo. */
+    @TestFactory
+    Stream<DynamicTest> losCasosLegitimosNoDanLaSenalDeAccesorDisfrazado() {
+        return EscenariosDelLaboratorio.runner().testsDelGrupoSinLaSenal(CatalogoDeEvasiones.LEGITIMOS,
+                "DISGUISED_ACCESSOR");
+    }
 }

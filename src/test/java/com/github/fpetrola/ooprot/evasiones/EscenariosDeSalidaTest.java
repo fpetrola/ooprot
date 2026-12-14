@@ -17,4 +17,10 @@ class EscenariosDeSalidaTest {
     Stream<DynamicTest> laDeudaDeTypeDispatchTieneSalida() {
         return EscenariosDelLaboratorio.runner().testsDelGrupo("/escenarios/reglas/TYPE_DISPATCH");
     }
+
+    /** Tramo 8b: las formas nuevas de {@code PRECONDITION_FAILED/ACCESSOR} (D-148) tienen salida. */
+    @TestFactory
+    Stream<DynamicTest> lasFormasNuevasDeAccessorTienenSalida() {
+        return EscenariosDelLaboratorio.runner().testsDelGrupo("/escenarios/reglas/ACCESSOR");
+    }
 }

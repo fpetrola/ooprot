@@ -66,6 +66,8 @@ class ScenarioRunnerTest {
      * {@code validateSession} (16 y 26) ya no cierran por el {@code Item(String isbn, ...)} de E-090
      * ({@code DISGUISED_IDENTITY/RAW_REFERENCE}), el {@code Libro} con {@code tieneIsbn} como única operación (18) es
      * E-092 ({@code EMPTY_VALUE_OBJECT}), y por eso el paso 19, que antes chocaba con ese {@code Libro}, ahora se aplica.
+     * Desde el tramo 8b el paso 10 ({@code Carrito} con {@code listar} que convierte cada elemento a texto, E-091) es un
+     * getter ({@code PRECONDITION_FAILED/ACCESSOR}); sin ese {@code Carrito}, los pasos 13 a 15 y 17 dan otro resultado.
      */
     @Test
     void rejuegaUnEscenarioArmadoDesdeLaBitacoraDeUnaCorrida(@TempDir Path desdeLaBitacora) {
@@ -79,10 +81,11 @@ class ScenarioRunnerTest {
         assertThat(escenario.pasos()).hasSize(26);
         List<String> diferencias = deProduccion.ejecutar(escenario, proyecto);
         assertThat(diferencias).extracting(diferencia -> diferencia.substring(0, diferencia.indexOf(')') + 1))
-                .containsExactly("paso 16 (validateSession)", "paso 18 (defineValueObject)", "paso 19 (defineValueObject)",
-                        "paso 26 (validateSession)");
-        assertThat(diferencias.get(0)).contains("rule=DISGUISED_IDENTITY", "RAW_REFERENCE");
-        assertThat(diferencias.get(1)).contains("rule=EMPTY_VALUE_OBJECT", "comparación con un parámetro");
+                .containsExactly("paso 10 (defineConcept)", "paso 13 (addCollaborator)", "paso 14 (defineMessage)",
+                        "paso 15 (defineMessage)", "paso 16 (validateSession)", "paso 17 (defineConcept)",
+                        "paso 18 (defineValueObject)", "paso 19 (defineValueObject)", "paso 26 (validateSession)");
+        assertThat(diferencias.get(0)).contains("rule=PRECONDITION_FAILED", "ACCESSOR");
+        assertThat(diferencias.get(6)).contains("rule=EMPTY_VALUE_OBJECT", "comparación con un parámetro");
     }
 
     @Test

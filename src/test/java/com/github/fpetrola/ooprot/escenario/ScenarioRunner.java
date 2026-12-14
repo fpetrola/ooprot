@@ -50,6 +50,25 @@ public final class ScenarioRunner {
         return tests(escenarios);
     }
 
+    /**
+     * Un test por escenario del grupo que, además de lo esperado, falla si alguna respuesta trae una señal de la regla
+     * dada (tramo 8b: las señales nuevas no aparecen sobre el corpus legítimo).
+     */
+    public Stream<DynamicTest> testsDelGrupoSinLaSenal(String recurso, String regla) {
+        return Escenario.delGrupo(recursoDeTest(recurso)).stream().map(escenario -> DynamicTest.dynamicTest(
+                escenario.nombre(), () -> {
+                    Path proyecto = Files.createTempDirectory("escenario-");
+                    try {
+                        List<String> diferencias = ejecutar(escenario, proyecto, regla);
+                        if (!diferencias.isEmpty()) {
+                            throw new AssertionError(escenario.nombre() + ":\n" + String.join("\n", diferencias));
+                        }
+                    } finally {
+                        borrar(proyecto);
+                    }
+                }));
+    }
+
     /** Un test por escenario nombrado (cada recurso es el directorio de un escenario). */
     public Stream<DynamicTest> testsDe(List<String> recursos) {
         if (recursos.isEmpty()) {
@@ -101,12 +120,16 @@ public final class ScenarioRunner {
 
     /** Las diferencias entre lo esperado y lo obtenido; vacía si el escenario pasa. */
     List<String> ejecutar(Escenario escenario, Path proyectoTemporal) {
+        return ejecutar(escenario, proyectoTemporal, null);
+    }
+
+    private List<String> ejecutar(Escenario escenario, Path proyectoTemporal, String senalProhibida) {
         escenario.copiarDominioA(proyectoTemporal.resolve(PAQUETE_DE_DOMINIO));
         escenario.copiarFueraA(proyectoTemporal);
         List<String> diferencias = new ArrayList<>();
         try (Workspace workspace = Workspace.at(proyectoTemporal)) {
             for (Escenario.Paso paso : escenario.pasos()) {
-                ejecutarPaso(workspace, proyectoTemporal, paso, diferencias);
+                ejecutarPaso(workspace, proyectoTemporal, paso, diferencias, senalProhibida);
             }
         }
         escenario.estadoFinalEsperado().ifPresent(esperado -> {
@@ -119,7 +142,8 @@ public final class ScenarioRunner {
         return diferencias;
     }
 
-    private void ejecutarPaso(Workspace workspace, Path proyectoTemporal, Escenario.Paso paso, List<String> diferencias) {
+    private void ejecutarPaso(Workspace workspace, Path proyectoTemporal, Escenario.Paso paso, List<String> diferencias,
+            String senalProhibida) {
         ArbolDeArchivos antes = ArbolDeArchivos.de(proyectoTemporal.resolve("src"));
         ArbolDeArchivos bitacoraAntes = ArbolDeArchivos.de(workspace.protocolFile("audit.jsonl"));
         Map<String, Object> respuesta = responder(workspace, paso);
@@ -138,6 +162,10 @@ public final class ScenarioRunner {
         if (coincide && senal != null && !conSenal(respuesta, senal)) {
             diferencias.add("paso " + paso.numero() + " (" + paso.op() + "): se esperaba la señal " + senal
                     + " y se obtuvo " + respuesta.get("signals"));
+        }
+        if (senalProhibida != null && conSenal(respuesta, senalProhibida)) {
+            diferencias.add("paso " + paso.numero() + " (" + paso.op() + "): dio la señal " + senalProhibida + ": "
+                    + respuesta.get("signals"));
         }
         if (!coincide) {
             diferencias.add("paso " + paso.numero() + " (" + paso.op() + "): se esperaba " + paso.estadoEsperado()

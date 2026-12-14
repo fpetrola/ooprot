@@ -1,1 +1,0 @@
-{"op": "defineMessage", "args": {"class": "Turnero", "selector": "darTurno", "params": [], "returnType": "Turno", "body": "actual = actual.siguiente();\nreturn actual;", "visibility": "public"}}

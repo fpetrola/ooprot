@@ -29,6 +29,7 @@ import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.LiteralExpr;
 import com.github.javaparser.ast.expr.LongLiteralExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.MethodReferenceExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.NullLiteralExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
@@ -120,6 +121,13 @@ final class FieldProvenance {
     /** Mensajes con un argumento que es identidad: {@code add(ZERO)}, {@code multiply(ONE)}, {@code substring(0)}. */
     private static final Set<String> ZERO_ARGUMENT = Set.of("add", "subtract");
     private static final Set<String> ONE_ARGUMENT = Set.of("multiply", "divide");
+    /**
+     * Los mismos con el neutro del dominio, por convención de nombres como {@code ZERO} y {@code ONE} (E-108):
+     * {@code monto.sumar(Dinero.CERO)}, {@code cantidad.por(Cantidad.UNO)}.
+     */
+    private static final Set<String> DOMAIN_ZERO_ARGUMENT = Set.of("sumar", "restar", "mas", "menos");
+    private static final Set<String> DOMAIN_ONE_ARGUMENT = Set.of("por", "multiplicar", "dividir", "divididoPor",
+            "multiplicadoPor");
     private static final Set<String> COLLECTING = Set.of("Collectors.toList", "Collectors.toSet", "Collectors.toMap",
             "Collectors.toUnmodifiableList", "Collectors.toUnmodifiableSet", "Collectors.toUnmodifiableMap",
             "Collectors.toCollection");
@@ -170,6 +178,13 @@ final class FieldProvenance {
     private static final String PARAMETER = "\u00a7parametro:";
 
     /**
+     * Marca de cada elemento de una colección propia entera al seguir la lambda de un {@code map}: si lo que devuelve la
+     * lambda es el elemento convertido sin cambiarlo ({@code i -> i.toString()}, {@code i -> i + ""},
+     * {@code String.valueOf(i)}), el resultado es la colección entera con otra forma (E-091).
+     */
+    private static final String ELEMENT = "\u00a7elemento";
+
+    /**
      * Si el valor es un parámetro del método sin transformar (E-099, D-093): siguiendo alias locales, contenedores,
      * envoltorios, identidades y ramas, como para un getter; dentro de una lambda que es el argumento de
      * {@code forEach}, el parámetro de la lambda vale lo que vale el receptor ({@code varios.forEach(v -> f = v)}).
@@ -198,6 +213,182 @@ final class FieldProvenance {
     /** Los campos propios de los que sale el valor tal cual ({@code otro.total} con {@code otro} del propio tipo, E-102). */
     Set<String> fieldsCarriedBy(Expression value) {
         return originOf(value, Context.start()).fields();
+    }
+
+    /**
+     * Los campos que el método reasigna ({@code =}, fuera de lambdas y clases anónimas) solo con valores calculados: ni
+     * un parámetro tal cual, ni el mismo estado con una identidad, ni un relleno, ni lo que {@code settingLike} reconoce
+     * como un setter ({@code new T(p)}, D-126). Devolver un campo así es devolver el valor nuevo de una transición, no
+     * leer un dato (E-094, D-141).
+     */
+    Set<String> recomputedFields(java.util.function.BiPredicate<Expression, String> settingLike) {
+        Map<String, Boolean> calculated = new LinkedHashMap<>();
+        if (method.getBody().isEmpty()) {
+            return Set.of();
+        }
+        for (AssignExpr assignment : method.getBody().get().findAll(AssignExpr.class,
+                candidate -> candidate.getOperator() == AssignExpr.Operator.ASSIGN)) {
+            Optional<String> field = assignedField(assignment.getTarget());
+            if (field.isEmpty()) {
+                continue;
+            }
+            Expression value = assignment.getValue();
+            boolean computed = !isNested(assignment) && !carriesParameter(method, owner, value)
+                    && !settingLike.test(value, field.get()) && originOf(value, Context.start()).isOther();
+            calculated.merge(field.get(), computed, Boolean::logicalAnd);
+        }
+        Set<String> fields = new HashSet<>();
+        calculated.forEach((field, computed) -> {
+            if (computed) {
+                fields.add(field);
+            }
+        });
+        return fields;
+    }
+
+    /** El campo propio que es destino de una asignación ({@code f} o {@code this.f}), o vacío. */
+    private Optional<String> assignedField(Expression target) {
+        if (target instanceof FieldAccessExpr access && access.getScope() instanceof ThisExpr) {
+            return Optional.of(access.getNameAsString()).filter(instanceFields::contains);
+        }
+        if (target instanceof NameExpr name && instanceFields.contains(name.getNameAsString())
+                && method.findAll(VariableDeclarator.class, variable -> variable.getNameAsString().equals(name.getNameAsString()))
+                        .isEmpty()
+                && method.getParameterByName(name.getNameAsString()).isEmpty()
+                && !isLambdaParameter(name, name.getNameAsString())) {
+            return Optional.of(name.getNameAsString());
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Los campos enteros que el método le entrega tal cual a un parámetro funcional o portador del JDK (E-075, E-114,
+     * P-29), por parámetro: {@code uso.apply(catalogo)}, {@code f.accept(reserva)}, {@code destino.add(total)},
+     * {@code destino.addAll(items)}, {@code destino.put("k", total)}. A un portador también se le entrega la colección
+     * entera elemento por elemento, sin elegir ({@code items.forEach(destino::add)}, un {@code for} sin condición). A una
+     * función, no: pasarle cada elemento es el iterador interno, que queda afuera (P-29). Un elemento elegido por un
+     * parámetro ({@code uso.apply(precios.get(libro))}) o un cálculo no es el campo tal cual.
+     *
+     * @param receivers los parámetros funcionales o portadores: {@code true} si es portador
+     */
+    Map<String, Set<String>> handedOver(Map<String, Boolean> receivers) {
+        Map<String, Set<String>> handed = new LinkedHashMap<>();
+        if (method.getBody().isEmpty() || receivers.isEmpty()) {
+            return handed;
+        }
+        for (MethodCallExpr call : method.getBody().get().findAll(MethodCallExpr.class)) {
+            if (insideAnonymousClass(call)) {
+                continue;
+            }
+            if (call.getNameAsString().equals("forEach") && call.getArguments().size() == 1 && call.getScope().isPresent()
+                    && call.getArgument(0) instanceof MethodReferenceExpr reference
+                    && referenced(reference).filter(target -> Boolean.TRUE.equals(receivers.get(target))).isPresent()) {
+                ValueOrigin iterated = originOf(call.getScope().get(), Context.start());
+                if (iterated.isOwnState() && !iterated.isWrapped()) {
+                    handed.computeIfAbsent(referenced(reference).get(), key -> new java.util.LinkedHashSet<>())
+                            .addAll(iterated.fields());
+                }
+                continue;
+            }
+            Optional<String> receiver = call.getScope().filter(NameExpr.class::isInstance)
+                    .map(scope -> scope.asNameExpr().getNameAsString()).filter(receivers::containsKey);
+            if (receiver.isEmpty()) {
+                continue;
+            }
+            boolean carrier = receivers.get(receiver.get());
+            for (Expression argument : call.getArguments()) {
+                ValueOrigin origin = originOf(argument, Context.start());
+                if (!origin.isOwnState() && carrier) {
+                    origin = wholeElement(argument).orElse(origin);
+                }
+                if (origin.isOwnState()) {
+                    handed.computeIfAbsent(receiver.get(), key -> new java.util.LinkedHashSet<>()).addAll(origin.fields());
+                }
+            }
+        }
+        return handed;
+    }
+
+    /**
+     * La variable a la que apunta una referencia a método ({@code destino::add}); JavaParser lee el nombre ambiguo como
+     * un tipo, así que se acepta también un tipo simple sin paquete ni argumentos.
+     */
+    private static Optional<String> referenced(MethodReferenceExpr reference) {
+        Expression scope = reference.getScope();
+        if (scope instanceof NameExpr name) {
+            return Optional.of(name.getNameAsString());
+        }
+        if (scope instanceof com.github.javaparser.ast.expr.TypeExpr type && type.getType().isClassOrInterfaceType()
+                && type.getType().asClassOrInterfaceType().getScope().isEmpty()
+                && type.getType().asClassOrInterfaceType().getTypeArguments().isEmpty()) {
+            return Optional.of(type.getType().asClassOrInterfaceType().getNameAsString());
+        }
+        return Optional.empty();
+    }
+
+    private boolean insideAnonymousClass(Node node) {
+        Optional<Node> ancestor = node.getParentNode();
+        while (ancestor.isPresent() && ancestor.get() != method) {
+            if (ancestor.get() instanceof ObjectCreationExpr creation && creation.getAnonymousClassBody().isPresent()) {
+                return true;
+            }
+            ancestor = ancestor.get().getParentNode();
+        }
+        return false;
+    }
+
+    /**
+     * Si la expresión es la variable de un recorrido de toda una colección propia sin elegir (el {@code for} sobre el
+     * campo, o la lambda de {@code campo.forEach}, sin condiciones, cortes ni otros ciclos en el medio ni en el cuerpo),
+     * la colección entera: lo que se hace con cada elemento se hace con todos (E-074, E-085). Vacío si no.
+     */
+    private Optional<ValueOrigin> wholeElement(Expression expression) {
+        if (!(withoutParentheses(expression) instanceof NameExpr name)) {
+            return Optional.empty();
+        }
+        String identifier = name.getNameAsString();
+        Node child = expression;
+        Optional<Node> ancestor = expression.getParentNode();
+        while (ancestor.isPresent() && ancestor.get() != method) {
+            Node current = ancestor.get();
+            if (current instanceof IfStmt || current instanceof ConditionalExpr || current instanceof WhileStmt
+                    || current instanceof DoStmt || current instanceof ForStmt || current instanceof SwitchExpr
+                    || current instanceof com.github.javaparser.ast.stmt.SwitchStmt) {
+                return Optional.empty();
+            }
+            if (current instanceof ForEachStmt loop) {
+                boolean itsVariable = loop.getVariable().getVariables().stream()
+                        .anyMatch(variable -> variable.getNameAsString().equals(identifier));
+                return itsVariable && child == loop.getBody() && choosesNothing(loop.getBody())
+                        ? wholeCollection(loop.getIterable()) : Optional.empty();
+            }
+            if (current instanceof LambdaExpr lambda) {
+                boolean itsParameter = lambda.getParameters().size() == 1
+                        && lambda.getParameter(0).getNameAsString().equals(identifier);
+                return itsParameter && choosesNothing(lambda.getBody())
+                        && lambda.getParentNode().orElse(null) instanceof MethodCallExpr call
+                        && call.getNameAsString().equals("forEach") && call.getScope().isPresent()
+                        ? wholeCollection(call.getScope().get()) : Optional.empty();
+            }
+            child = current;
+            ancestor = current.getParentNode();
+        }
+        return Optional.empty();
+    }
+
+    private Optional<ValueOrigin> wholeCollection(Expression iterated) {
+        ValueOrigin origin = originOf(iterated, Context.start());
+        return origin.isOwnState() && !origin.isWrapped() ? Optional.of(origin) : Optional.empty();
+    }
+
+    /** Un cuerpo de recorrido sin condiciones, cortes, otros ciclos ni excepciones: no elige elementos. */
+    private static boolean choosesNothing(Node body) {
+        return body.findAll(Node.class, node -> node instanceof IfStmt || node instanceof ConditionalExpr
+                || node instanceof com.github.javaparser.ast.stmt.BreakStmt
+                || node instanceof com.github.javaparser.ast.stmt.ContinueStmt || node instanceof ReturnStmt
+                || node instanceof com.github.javaparser.ast.stmt.ThrowStmt || node instanceof WhileStmt
+                || node instanceof DoStmt || node instanceof ForStmt || node instanceof ForEachStmt
+                || node instanceof com.github.javaparser.ast.stmt.SwitchStmt || node instanceof SwitchExpr).isEmpty();
     }
 
     /** Lo que vale todo lo que devuelve el método, junto. */
@@ -260,7 +451,14 @@ final class FieldProvenance {
         Optional<VariableDeclarator> local = method.findAll(VariableDeclarator.class,
                 variable -> variable.getNameAsString().equals(identifier)).stream().findFirst();
         if (local.isPresent()) {
-            return context.visiting().add(local.get()) ? originOfLocal(local.get(), context) : ValueOrigin.filler();
+            if (!context.visiting().add(local.get())) {
+                return ValueOrigin.filler();
+            }
+            try {
+                return originOfLocal(local.get(), context);
+            } finally {
+                context.visiting().remove(local.get());
+            }
         }
         Optional<Parameter> parameter = method.getParameters().stream()
                 .filter(candidate -> candidate.getNameAsString().equals(identifier)).findFirst();
@@ -297,8 +495,11 @@ final class FieldProvenance {
         if (loop.isPresent()) {
             return originOf(loop.get().getIterable(), context).element();
         }
-        ValueOrigin origin = local.getInitializer().map(initial -> originOf(initial, context)).orElse(ValueOrigin.filler());
         String identifier = local.getNameAsString();
+        if (local.getInitializer().filter(FieldProvenance::isEmptyCollection).isPresent()) {
+            return copiedInto(identifier, context);
+        }
+        ValueOrigin origin = local.getInitializer().map(initial -> originOf(initial, context)).orElse(ValueOrigin.filler());
         for (AssignExpr assignment : method.findAll(AssignExpr.class, candidate -> candidate.getTarget().isNameExpr()
                 && candidate.getTarget().asNameExpr().getNameAsString().equals(identifier))) {
             origin = origin.joinedWith(originOfAssignment(assignment, context));
@@ -306,6 +507,65 @@ final class FieldProvenance {
         boolean stepped = !method.findAll(UnaryExpr.class, candidate -> INCREMENTS.contains(candidate.getOperator()) && candidate.getExpression().isNameExpr()
                 && candidate.getExpression().asNameExpr().getNameAsString().equals(identifier)).isEmpty();
         return stepped ? ValueOrigin.other() : origin;
+    }
+
+    /** Mensajes que meten en una colección local todo lo que reciben. */
+    private static final Set<String> ADDING_ALL = Set.of("addAll", "putAll");
+    /** Mensajes que meten en una colección local un elemento (el último argumento; en {@code put}, con clave fija). */
+    private static final Set<String> ADDING_ONE = Set.of("add", "addFirst", "addLast", "offer", "offerFirst", "offerLast",
+            "push", "put");
+    /** Mensajes a una colección local que no le cambian el contenido (ordenarla no descarta nada, D-088). */
+    private static final Set<String> READING = Set.of("size", "isEmpty", "contains", "containsKey", "containsValue", "get",
+            "getFirst", "getLast", "stream", "iterator", "forEach", "toString", "equals", "hashCode", "indexOf",
+            "lastIndexOf", "subList", "keySet", "values", "entrySet", "toArray", "sort", "reversed", "peek", "element",
+            "first", "last");
+
+    /** {@code new ArrayList<>()}, {@code new HashMap<>()}...: una colección del JDK vacía, para llenarla en el método. */
+    private static boolean isEmptyCollection(Expression initial) {
+        return initial instanceof ObjectCreationExpr creation && creation.getArguments().isEmpty()
+                && creation.getAnonymousClassBody().isEmpty() && !creation.getType().getNameAsString().equals("String")
+                && COPYING_COLLECTIONS.contains(creation.getType().getNameAsString());
+    }
+
+    /**
+     * Lo que vale una colección local que nace vacía, por lo que se le mete (E-074, E-085): {@code addAll(f)} la vuelve
+     * la colección {@code f}; {@code add(f)}, un contenedor armado con {@code f}; {@code add(e)} con {@code e} cada
+     * elemento de una colección propia recorrida sin elegir, o {@code f.forEach(copia::add)}, la colección entera. Un
+     * mensaje que quita o reemplaza elementos, o meter otra cosa, la vuelve otra cosa; sin nada adentro también.
+     */
+    private ValueOrigin copiedInto(String identifier, Context context) {
+        ValueOrigin origin = ValueOrigin.filler();
+        boolean filled = false;
+        for (MethodCallExpr call : method.findAll(MethodCallExpr.class, candidate -> candidate.getScope()
+                .filter(scope -> scope instanceof NameExpr name && name.getNameAsString().equals(identifier)).isPresent())) {
+            String name = call.getNameAsString();
+            if (ADDING_ALL.contains(name) && call.getArguments().size() == 1) {
+                origin = origin.joinedWith(originOf(call.getArgument(0), context));
+                filled = true;
+            } else if (ADDING_ONE.contains(name) && !call.getArguments().isEmpty()
+                    && (!name.equals("put") || call.getArguments().size() == 2
+                            && originOf(call.getArgument(0), context).isFiller())) {
+                Expression added = call.getArgument(call.getArguments().size() - 1);
+                ValueOrigin element = wholeElement(added).orElseGet(() -> originOf(added, context).wrapped());
+                origin = origin.joinedWith(element);
+                filled = true;
+            } else if (!READING.contains(name)) {
+                return ValueOrigin.other();
+            }
+        }
+        for (MethodReferenceExpr reference : method.findAll(MethodReferenceExpr.class,
+                candidate -> referenced(candidate).filter(identifier::equals).isPresent())) {
+            Optional<Expression> iterated = reference.getParentNode().filter(MethodCallExpr.class::isInstance)
+                    .map(MethodCallExpr.class::cast).filter(call -> call.getNameAsString().equals("forEach"))
+                    .flatMap(MethodCallExpr::getScope);
+            Optional<ValueOrigin> whole = iterated.flatMap(this::wholeCollection);
+            if (!ADDING_ONE.contains(reference.getIdentifier()) || whole.isEmpty()) {
+                return ValueOrigin.other();
+            }
+            origin = origin.joinedWith(whole.get());
+            filled = true;
+        }
+        return filled ? origin : ValueOrigin.other();
     }
 
     /** {@code a = f} vale lo que vale {@code f}; {@code u += f} fuera de un ciclo es {@code 0 + f}; en un ciclo, acumula. */
@@ -710,6 +970,8 @@ final class FieldProvenance {
             }
             if (call.getArguments().size() == 1 && (ZERO_ARGUMENT.contains(name) && names(call.getArgument(0), "ZERO")
                     || ONE_ARGUMENT.contains(name) && names(call.getArgument(0), "ONE")
+                    || DOMAIN_ZERO_ARGUMENT.contains(name) && names(call.getArgument(0), "CERO")
+                    || DOMAIN_ONE_ARGUMENT.contains(name) && names(call.getArgument(0), "UNO")
                     || name.equals("substring") && isNeutralLiteral(call.getArgument(0), "0")
                     || name.equals("concat") && isNeutralLiteral(call.getArgument(0), "\"\""))) {
                 return receiver;
@@ -763,6 +1025,12 @@ final class FieldProvenance {
         private ValueOrigin passedThrough(ValueOrigin receiver, String name, LambdaExpr lambda, Context context) {
             if (isIdentity(lambda)) {
                 return receiver;
+            }
+            if (name.equals("map") && receiver.isOwnState() && !receiver.isWrapped() && lambda.getParameters().size() == 1) {
+                ValueOrigin converted = resultOf(lambda, List.of(ValueOrigin.ownField(ELEMENT)), context);
+                if (converted.isOwnState() && !converted.isWrapped() && converted.fields().equals(Set.of(ELEMENT))) {
+                    return receiver;
+                }
             }
             ValueOrigin element = receiver.element();
             if (name.equals("filter")) {

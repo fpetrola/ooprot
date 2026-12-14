@@ -1,7 +1,7 @@
 # evasiones/E-108-implementador-dto-con-relleno
 
-E-108 (Fase 9a), la parte abierta: el getter con relleno a través de una operación del value object
-(`return monto.sumar(Dinero.CERO);`). La procedencia de D-093 no sigue el valor a través de una operación del dominio;
-detectar el elemento neutro es heurístico.
+E-108 (Fase 9a): el getter con relleno a través de una operación del value object (`return monto.sumar(Dinero.CERO);`).
 
-Leak abierto: espera el rechazo y hoy se aplica; corre en `leak-abierto`.
+Bloqueada en el tramo 8b (D-149): la procedencia pliega el neutro del dominio por convención de nombres, como ya
+hacía con `add(ZERO)` y `multiply(ONE)`: `sumar`/`restar`/`mas`/`menos` con un `CERO`, y `por`/`multiplicar`/
+`dividir`/`divididoPor`/`multiplicadoPor` con un `UNO`. El paso 4 se rechaza con `PRECONDITION_FAILED/ACCESSOR`.

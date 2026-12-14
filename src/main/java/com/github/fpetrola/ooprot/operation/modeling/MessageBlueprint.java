@@ -232,24 +232,40 @@ public final class MessageBlueprint {
         String selector = method.getNameAsString();
         Accessor accessor = new Accessor(method, owner);
         boolean reordered = accessor.exposesReorderedState();
+        Optional<String> receiver = accessor.handsOverTo();
         return accessor.describe().map(kind -> Rejection.of(RuleId.PRECONDITION_FAILED,
                         "El mensaje '" + selector + "' de " + owner.getNameAsString() + " sería un " + kind
                                 + (reordered ? ": devuelve la colección entera, solo que en otro orden; ordenar no descarta"
                                         + " ningún elemento, así que quien lo llama recibe todo el estado."
-                                        : ": solo expone estado, no hace nada con él."))
+                                        : receiver.map(name -> ": le entrega el campo tal cual a '" + name + "', una función"
+                                                + " o una colección que le pasa quien llama; es leer el estado por otro"
+                                                + " camino (tell, don't ask).").orElse(": solo expone estado, no hace nada"
+                                                + " con él.")))
                 .withSubcode("ACCESSOR")
-                .withEvidence(reordered
-                        ? java.util.Map.of("class", owner.getNameAsString(), "member", selector.toString(),
-                                "accessor", kind, "ordered", true)
-                        : java.util.Map.of("class", owner.getNameAsString(), "member", selector.toString(),
-                                "accessor", kind))
+                .withEvidence(evidence(owner, selector, kind, reordered, receiver))
                 .requiring("Pedirle al objeto que haga el trabajo con su estado (defineMessage con el comportamiento"
                         + " que necesita quien iba a leer el dato); si el dato tiene que salir por la frontera, escalate"
                         + " (exposeForBoundary (planificada)).")
                 .notValid("Devolver el campo envuelto (copia, Optional, cast, variable intermedia).",
                         "Renombrar el accesor para que no empiece con get o set.",
                         "Devolver la colección ordenada, al revés o en un tramo que no descarta elementos (subList(0,"
-                                + " size()), limit(size()), skip(0))."));
+                                + " size()), limit(size()), skip(0)).",
+                        "Entregar el campo a una función o a una colección que pasa quien llama (uso.apply(campo),"
+                                + " destino.add(campo), destino.addAll(campo)), copiarlo en una colección local con addAll"
+                                + " o con un bucle, o devolver cada elemento convertido a texto."));
+    }
+
+    private static java.util.Map<String, Object> evidence(TypeDeclaration<?> owner, String selector, String kind,
+            boolean reordered, Optional<String> receiver) {
+        java.util.Map<String, Object> evidence = new java.util.LinkedHashMap<>();
+        evidence.put("class", owner.getNameAsString());
+        evidence.put("member", selector);
+        evidence.put("accessor", kind);
+        if (reordered) {
+            evidence.put("ordered", true);
+        }
+        receiver.ifPresent(name -> evidence.put("receiver", name));
+        return evidence;
     }
 
     /** El parámetro del tipo propio (o de un rol que cumple) que el método devuelve tal cual, como única sentencia. */

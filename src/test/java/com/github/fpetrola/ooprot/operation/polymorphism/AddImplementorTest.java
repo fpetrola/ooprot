@@ -169,6 +169,24 @@ class AddImplementorTest {
         assertThat(subcodigo(respuesta)).isEqualTo("ACCESSOR");
     }
 
+    /**
+     * Tramo 8b (E-114, D-148): el implementador que le entrega su campo tal cual a la función del rol es un getter por
+     * argumento; el mismo rol cumplido con un cálculo, o pasándole cada elemento (iterador interno, P-29), se aplica.
+     */
+    @Test
+    void elCallbackQueEntregaElCampoEsUnGetterPorArgumento() {
+        rol("Visitable", "aceptar", List.of(Map.of("name", "f", "type", "java.util.function.Consumer<Object>")), "void");
+
+        Respuesta callback = implementar("Visitable", "Tarjeta", List.of(cuerpo("aceptar", "f.accept(limite);")));
+        Respuesta calculo = implementar("Visitable", "Tarjeta", List.of(cuerpo("aceptar",
+                "f.accept(limite.cubre(Dinero.CERO));")));
+
+        assertThat(callback.campos()).as(callback.campos().toString()).containsEntry("rule", "PRECONDITION_FAILED");
+        assertThat(subcodigo(callback)).isEqualTo("ACCESSOR");
+        assertThat(String.valueOf(callback.campos().get("reason"))).contains("'f'");
+        assertThat(calculo.campos()).as(calculo.campos().toString()).containsEntry("status", "applied");
+    }
+
     /** Un objeto nulo que devuelve el parámetro de otro tipo ({@code SinDescuento.aplicarA}) es legítimo. */
     @Test
     void unObjetoNuloQueDevuelveSuParametroDeOtroTipoSePuedeImplementar() {
