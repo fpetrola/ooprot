@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -40,6 +41,7 @@ public final class Session {
     private static final String DOMAIN_SCOPE = "domain";
 
     private final SortedSet<String> touched = new TreeSet<>();
+    private final List<Map<String, Object>> redefinitions = new ArrayList<>();
     private boolean known = true;
 
     private Session() {
@@ -75,6 +77,14 @@ public final class Session {
     }
 
     /**
+     * Las redefiniciones de la sesión ({@code redefineMessage}, D-158), en orden: {@code {class, method, intent, reason}}
+     * ({@code reason} solo si vino). Un {@code validateSession} exitoso las informa y las saca.
+     */
+    public synchronized List<Map<String, Object>> redefinitions() {
+        return List.copyOf(redefinitions);
+    }
+
+    /**
      * Lo que se informa al cliente: {@code open} (si hay algo que validar), {@code pending} (cuántas clases
      * tocadas faltan validar) y, si la sesión es desconocida, {@code known: false}.
      */
@@ -93,14 +103,28 @@ public final class Session {
         if ("applied".equals(line.get("status")) && line.get("metrics") instanceof Map<?, ?> metrics) {
             addClassesOf(metrics.get("before"));
             addClassesOf(metrics.get("after"));
+            if (line.get("redefinition") instanceof Map<?, ?> redefinition) {
+                redefinitions.add(summaryOf(redefinition));
+            }
         }
         if (VALIDATE_SESSION.equals(line.get("op")) && "ok".equals(line.get("status"))
                 && line.get("touched") instanceof Collection<?> validated) {
             validated.forEach(qualified -> touched.remove(String.valueOf(qualified)));
+            redefinitions.clear();
             if (DOMAIN_SCOPE.equals(line.get("scope"))) {
                 known = true;
             }
         }
+    }
+
+    private static Map<String, Object> summaryOf(Map<?, ?> redefinition) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        for (String field : List.of("class", "method", "intent", "reason")) {
+            if (redefinition.get(field) != null) {
+                summary.put(field, redefinition.get(field));
+            }
+        }
+        return Collections.unmodifiableMap(summary);
     }
 
     private void addClassesOf(Object measured) {

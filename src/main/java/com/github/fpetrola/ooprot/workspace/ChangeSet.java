@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -21,6 +22,8 @@ public final class ChangeSet {
     private final List<Map<String, Object>> next;
     private final Set<String> toleratedDebt;
     private final Set<String> toleratedResult;
+    private final Map<String, Object> report;
+    private final Optional<DebtConfinement> confinement;
 
     private ChangeSet(Map<Path, FileChange> changes) {
         this(changes, List.of(), Set.of(), Set.of());
@@ -28,10 +31,46 @@ public final class ChangeSet {
 
     private ChangeSet(Map<Path, FileChange> changes, List<Map<String, Object>> next, Set<String> toleratedDebt,
             Set<String> toleratedResult) {
+        this(changes, next, toleratedDebt, toleratedResult, Map.of(), Optional.empty());
+    }
+
+    private ChangeSet(Map<Path, FileChange> changes, List<Map<String, Object>> next, Set<String> toleratedDebt,
+            Set<String> toleratedResult, Map<String, Object> report, Optional<DebtConfinement> confinement) {
         this.changes = Collections.unmodifiableMap(changes);
         this.next = List.copyOf(next);
         this.toleratedDebt = Set.copyOf(toleratedDebt);
         this.toleratedResult = Set.copyOf(toleratedResult);
+        this.report = Collections.unmodifiableMap(new LinkedHashMap<>(report));
+        this.confinement = confinement;
+    }
+
+    /**
+     * El mismo conjunto con un campo más para la respuesta {@code applied} y su línea de bitácora (D-158: la
+     * {@code redefinition} de {@code redefineMessage}).
+     */
+    public ChangeSet reporting(String field, Object value) {
+        Map<String, Object> all = new LinkedHashMap<>(report);
+        all.put(field, value);
+        return new ChangeSet(new LinkedHashMap<>(changes), next, toleratedDebt, toleratedResult, all, confinement);
+    }
+
+    /** Los campos que el conjunto agrega a la respuesta {@code applied}; vacío si no hay ninguno. */
+    public Map<String, Object> report() {
+        return report;
+    }
+
+    /**
+     * El mismo conjunto, que solo admite la deuda anterior de la clase si está toda en ese miembro y el cambio la quita
+     * (D-156, {@code redefineMessage}): la deuda nunca se mueve, solo se quita.
+     */
+    public ChangeSet confiningDebtTo(DebtConfinement member) {
+        return new ChangeSet(new LinkedHashMap<>(changes), next, toleratedDebt, toleratedResult, report,
+                Optional.of(member));
+    }
+
+    /** El miembro al que el cambio confina la deuda anterior, si lo hace. */
+    public Optional<DebtConfinement> debtConfinement() {
+        return confinement;
     }
 
     public static ChangeSet empty() {
@@ -45,7 +84,7 @@ public final class ChangeSet {
     public ChangeSet withNext(List<Map<String, Object>> suggestions) {
         List<Map<String, Object>> all = new ArrayList<>(next);
         all.addAll(suggestions);
-        return new ChangeSet(new LinkedHashMap<>(changes), all, toleratedDebt, toleratedResult);
+        return new ChangeSet(new LinkedHashMap<>(changes), all, toleratedDebt, toleratedResult, report, confinement);
     }
 
     /**
@@ -56,7 +95,7 @@ public final class ChangeSet {
     public ChangeSet toleratingDebt(Set<String> findings) {
         Set<String> all = new LinkedHashSet<>(toleratedDebt);
         all.addAll(findings);
-        return new ChangeSet(new LinkedHashMap<>(changes), next, all, toleratedResult);
+        return new ChangeSet(new LinkedHashMap<>(changes), next, all, toleratedResult, report, confinement);
     }
 
     /** Los hallazgos ({@code REGLA/SUBCÓDIGO}) cuya deuda anterior no bloquea en las clases que toca el conjunto. */
@@ -75,7 +114,7 @@ public final class ChangeSet {
     public ChangeSet toleratingInResult(Set<String> findings) {
         Set<String> all = new LinkedHashSet<>(toleratedResult);
         all.addAll(findings);
-        return new ChangeSet(new LinkedHashMap<>(changes), next, toleratedDebt, all);
+        return new ChangeSet(new LinkedHashMap<>(changes), next, toleratedDebt, all, report, confinement);
     }
 
     /** Los hallazgos que no bloquean en las clases que toca el conjunto, sean anteriores o nuevos. */
@@ -109,7 +148,10 @@ public final class ChangeSet {
         tolerated.addAll(later.toleratedDebt);
         Set<String> result = new LinkedHashSet<>(toleratedResult);
         result.addAll(later.toleratedResult);
-        return new ChangeSet(new LinkedHashMap<>(merged), suggestions, tolerated, result);
+        Map<String, Object> reported = new LinkedHashMap<>(report);
+        reported.putAll(later.report);
+        return new ChangeSet(new LinkedHashMap<>(merged), suggestions, tolerated, result, reported,
+                later.confinement.or(() -> confinement));
     }
 
     public boolean isEmpty() {
@@ -138,7 +180,7 @@ public final class ChangeSet {
         Map<Path, FileChange> extended = new LinkedHashMap<>(changes);
         extended.remove(change.file());
         extended.put(change.file(), change);
-        return new ChangeSet(extended, next, toleratedDebt, toleratedResult);
+        return new ChangeSet(extended, next, toleratedDebt, toleratedResult, report, confinement);
     }
 
     @Override

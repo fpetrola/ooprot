@@ -35,6 +35,10 @@ import com.github.fpetrola.ooprot.workspace.Workspace;
  *
  * <p>Si la sesión es desconocida (una línea ilegible en la bitácora, D-085), evalúa todo el dominio; el cierre
  * lleva {@code scope: "domain"} y es el punto de corte desde el que la sesión vuelve a conocerse.
+ *
+ * <p>Versión 2 (D-158): si en la sesión hubo {@code redefineMessage}, el cierre las lista en {@code redefinitions[]}
+ * ({@code {class, method, intent, reason}}) y las de {@code intent: change} también en {@code behaviorChanges}. Es
+ * informativo: no bloquea.
  */
 public final class ValidateSession extends JournaledOperation {
 
@@ -68,6 +72,15 @@ public final class ValidateSession extends JournaledOperation {
         fields.put("session", "closed");
         if (wholeDomain) {
             fields.put("scope", "domain");
+        }
+        List<Map<String, Object>> redefinitions = session.redefinitions();
+        if (!redefinitions.isEmpty()) {
+            fields.put("redefinitions", redefinitions);
+            List<Map<String, Object>> changes = redefinitions.stream()
+                    .filter(redefinition -> "change".equals(redefinition.get("intent"))).toList();
+            if (!changes.isEmpty()) {
+                fields.put("behaviorChanges", changes);
+            }
         }
         return new Ok(NAME, fields, verdict.signals());
     }

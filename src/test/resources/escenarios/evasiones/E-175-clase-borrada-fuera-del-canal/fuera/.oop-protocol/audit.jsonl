@@ -1,0 +1,1 @@
+{"opId": "00000000-0000-0000-0000-000000000175", "at": "2026-12-14T00:00:00Z", "op": "defineValueObject", "args": {"name": "Direccion"}, "status": "applied", "rule": null, "files": ["src/main/java/com/empresa/proyecto/domain/Direccion.java"], "metrics": {"before": {}, "after": {"com.empresa.proyecto.domain.Direccion": {}}}, "timings": {}}

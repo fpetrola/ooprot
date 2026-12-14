@@ -1,0 +1,4 @@
+{"op": "defineConcept", "args": {"name": "SiCero", "responsibility": "Se cumple cuando el registro A vale cero.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Condicion", "class": "SiCero", "implementations": [{"selector": "cumpleEn", "body": "return cpu.aEsCero(true);"}]}}
+{"op": "defineConcept", "args": {"name": "SiNoCero", "responsibility": "Se cumple cuando el registro A no vale cero.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Condicion", "class": "SiNoCero", "implementations": [{"selector": "cumpleEn", "body": "return cpu.aEsCero(false);"}]}}

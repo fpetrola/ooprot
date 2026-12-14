@@ -92,6 +92,8 @@ class ServidorDeProduccionPorStdioTest {
             assertThat(guia).contains("replaceTypeCodeWithState", "replaceConditionalWithPolymorphism",
                     "replacePrimitiveWithObject", "TYPE_DISPATCH", "PRIMITIVE_RECOGNITION", "human_review");
             assertThat(guia).doesNotContain("exposeForBoundary");
+            // Tramo 12a (D-156): la guía enseña a corregir un cuerpo en lugar de agregar un mensaje paralelo (E-173).
+            assertThat(guia).contains("redefineMessage");
         });
     }
 
@@ -108,7 +110,7 @@ class ServidorDeProduccionPorStdioTest {
                 assertThat(herramienta.path("description").asString()).isNotBlank();
             });
             assertThat(nombres).containsExactlyInAnyOrder("describeModel", "readSource", "smells", "defineConcept",
-                    "defineValueObject", "addCollaborator", "defineMessage", "defineRole", "addImplementor",
+                    "defineValueObject", "addCollaborator", "defineMessage", "redefineMessage", "defineRole", "addImplementor",
                     "generalizeCollaborator", "removeMethod", "moveMethod", "extractClass",
                     "replaceConditionalWithPolymorphism", "replacePrimitiveWithObject", "replaceTypeCodeWithState",
                     "validateSession", "escalate");

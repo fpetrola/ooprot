@@ -23,8 +23,8 @@ public final class JournalEntry {
     private static final String DETAIL = "detail";
     private static final String METRICS = "metrics";
     private static final String SIGNALS = "signals";
-    /** Lo que deja un {@code validateSession} exitoso (las clases que validó y, si validó todo el dominio, {@code scope}) y una escalación (su archivo). */
-    private static final List<String> CONTROL_FIELDS = List.of("touched", "scope", "file");
+    /** Lo que deja un {@code validateSession} exitoso (las clases que validó y, si validó todo el dominio, {@code scope}) una escalación (su archivo) y una redefinición ({@code redefinition}, D-158: intención, razón y los dos cuerpos). */
+    private static final List<String> CONTROL_FIELDS = List.of("touched", "scope", "file", "redefinition");
 
     private final UUID executionId;
     private final Instant at;

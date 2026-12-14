@@ -1556,3 +1556,46 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
 - **Corrida simulada** (`lab/corridas/2026-12-14-R-06-fase-8-simulada/`, R-06): ningún despacho por tipo de las formas cerradas llegó al dominio. Reapareció E-151 (la bandera guardada en una local), que pasa a `REPRODUCIDA` con escenario. Reaparecieron, como se esperaba, E-008 y E-011 (8c, siguiente versión).
 - **Siguen pendientes del usuario**: D-140, D-143, D-151 (`exposeForBoundary`) y D-154 (plan §11).
 - **Consecuencias**: `CHANGELOG.md` resume la versión; §5.6 del plan pasa a ser el catálogo real; las `instructions` del servidor nombran `TYPE_DISPATCH`, `PRIMITIVE_RECOGNITION`, `replacePrimitiveWithObject` y las señales.
+
+## D-156 — `redefineMessage`: reemplazar un cuerpo con las reglas de una escritura nueva; la deuda solo se quita (tramo 12a)
+
+- **Fecha**: 2026-12-14 (versión 2, Fase 12, tramo 12a)
+- **Contexto**: E-173. No había forma de corregir el cuerpo de un mensaje: `defineMessage` responde `MESSAGE_EXISTS` y `removeMethod` no quita un método con emisores. La LLM del Z80 dejó `addBToAWithFlags` sin emisores junto a `addBToA`, y `ADD A,B` no actualizaba flags.
+- **Decisión** (decisión del usuario 1 del plan, con los controles del plan):
+  - Operación `redefineMessage(class, method, body, intent, reason?, responsibility?)`; `method` es el selector o `selector/aridad`. Reemplaza solo el cuerpo: firma, retorno, visibilidad, modificadores, anotaciones, Javadoc del método y el rol que cumple no cambian.
+  - El resultado se juzga exactamente como una escritura nueva (`BODY_SUBSET`, reglas de cuerpo, clase y modelo, métricas, javac), sin tolerancia propia.
+  - Precondiciones (`PRECONDITION_FAILED`): `CLASS_NOT_FOUND`, `METHOD_NOT_FOUND`, `OVERLOADED_SELECTOR`, `ABSTRACT_MESSAGE` (sin cuerpo: se redefine en cada implementador), `GENERATED_MEMBER` (`equals`/`hashCode`/`toString` de un value object), `SAME_BODY` (igual en forma canónica y sin comentarios), `MISSING_REASON`. `INVALID_INPUT` para un `intent` que no es `refactor` ni `change`, una aridad mal escrita o `responsibility` con `refactor`.
+  - **Deuda previa**: si la clase tiene violaciones en `error` previas, la redefinición se acepta solo si las quita: el método redefinido tiene que tener al menos una y no quedar con ninguna; el resto de la clase no puede ganar ninguna (lo juzgan las reglas como siempre). La deuda de otros métodos sigue siendo deuda: no bloquea esta redefinición (viaja como señal) y sí el cierre de `validateSession`. Si el método redefinido no tiene deuda y la clase sí, o si el cuerpo nuevo la conserva, `PRECONDITION_FAILED/PREEXISTING_DEBT` con `evidence.items` (`REGLA/SUBCÓDIGO en miembro`) y un `required` que manda a redefinir el método con deuda o al refactoring que la quita. Es la extensión mínima de D-051: la deuda nunca se mueve, solo se quita (E-178).
+- **Implementación**: `operation/behavior/RedefineMessage`, `RedefinitionRequest`; la deuda se confina con `ChangeSet.confiningDebtTo(DebtConfinement)` y la juzga `OperationContext.checkWith` con `RuleVerdict.debtNotRemovedFrom` (antes que las reglas, con el veredicto de la clase antes y después). Los privados se redefinen con las mismas reglas (P-35, provisoria (a)).
+- **Consecuencias**: E-173 `BLOQUEADA`; E-178 nueva y `BLOQUEADA` (escenario `E-178-redefinir-para-meter-un-caso`, `DeudaAlRedefinirTest`); `RedefineMessageTest`; `OPERACIONES.md`, `mcp2.md` (ejemplo con contrato) y las `instructions` del servidor.
+
+## D-157 — `intent: refactor` es una declaración registrada, no una prueba (P-30 provisoria)
+
+- **Fecha**: 2026-12-14 (tramo 12a)
+- **Decisión**: opción (c) del plan (12.2). El servidor no ejecuta el dominio ni decide equivalencias: `refactor` se registra como declaración; `change` exige `reason`. La respuesta `applied` lo dice en `redefinition.notice` ("declaración no verificada ... el servidor no ejecuta el dominio: corré los tests del proyecto."). La guarda contra el abuso son las reglas: un cuerpo nuevo nunca evita una regla que una escritura nueva no evitaría.
+- **P-30 (provisoria, recomendación del plan aplicada hasta que responda el usuario)**: (a) solo se registra en esta fase; los casos diferenciales generados en una JVM aislada (b) quedan como etapa futura si las corridas muestran `refactor` falsos.
+- **Equivalencia por ejecución**: solo en los tests del servidor, con el arnés diferencial: `rdm_refactor` (aplicado y con la misma salida) y `rdm_change` (aplicado y con otra salida; `esperado.txt`: `cambio`, forma nueva del arnés).
+
+## D-158 — Bitácora y sesión de `redefineMessage`
+
+- **Fecha**: 2026-12-14 (tramo 12a)
+- **Decisión**:
+  - La respuesta `applied` trae `redefinition: {class, method, intent, reason?, responsibility?, notice, previousBody, body}` (cuerpos en forma canónica, D-004) y la línea de bitácora guarda la misma `redefinition` (sin el cuerpo anterior no se puede reconstruir ni recortar un escenario). Los argumentos también quedan, como en toda línea.
+  - Es una escritura: abre la sesión. `Session` reconstruye las redefiniciones desde la bitácora (también al reiniciar) y un `validateSession` exitoso las informa y las saca: `redefinitions[]` con `{class, method, intent, reason}` y, de las de `change`, `behaviorChanges` (informativo, no bloquea). Sin redefiniciones, el `ok` no cambia.
+  - Redefinir varias veces el mismo método son varias líneas.
+  - `next` sugiere `removeMethod` para cada método del dominio que el cuerpo anterior enviaba, el nuevo no, y quedó sin ningún emisor (resuelto antes y después; no se sugieren métodos de rol, `@Override` ni ante la duda): el mensaje paralelo de E-173.
+- **Responsabilidad (P-36, provisoria (b))**: con `intent: change`, `responsibility` opcional reemplaza el Javadoc de la clase y pasa por las reglas de nombres; con `refactor` es `INVALID_INPUT`.
+
+## Preguntas abiertas P-30 a P-38: recomendaciones del plan aplicadas como provisorias (tramo 12a)
+
+Sin respuesta del usuario al empezar el tramo 12a. Se aplica la recomendación del plan (§12, tabla de preguntas abiertas) y se registra como **provisoria**, hasta que el usuario decida:
+
+- **P-30** (verificación de `intent: refactor`): (a) solo se registra (D-157). Aplicada en 12a.
+- **P-31** (dos estrategias que difieren solo en una constante de negocio): (a) son clones; `approvedGroups` para los que apruebe el humano. Se aplica en 12e.
+- **P-32** (alcanzabilidad): (a) señal (D-165). Se aplica en 12c.
+- **P-33** (`OUT_OF_CHANNEL`): (a) bloquea solo el cierre de `validateSession`. Se aplica en 12b.
+- **P-34** (plantilla del sandbox): (b) `Bash` negado entero salvo `mvn test` en el laboratorio, (a) negaciones por patrón en la plantilla general. Se aplica en 12b.
+- **P-35** (`redefineMessage` sobre privados): (a) sí, con las mismas reglas. Aplicada en 12a.
+- **P-36** (`redefineMessage` y la responsabilidad): (b) opcional con `intent: change` (D-158). Aplicada en 12a.
+- **P-37** (`HOLLOW_COMMAND` y `PER_FIELD_MESSAGES`): (a) señal. Se aplica en 12e.
+- **P-38** (`parameterizeClasses` con un hueco primitivo cuando el resultado es concepto): (a) fallar con `PRIMITIVE_PARAMETER`. Se aplica en 12e.

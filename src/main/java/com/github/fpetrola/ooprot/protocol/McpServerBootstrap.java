@@ -35,7 +35,9 @@ public final class McpServerBootstrap {
             (hallazgos y métricas).
             2. Modelar: defineValueObject para valores con operaciones reales; defineConcept para objetos con \
             responsabilidad, colaboradores y mensajes; addCollaborator para darle estado a un concepto existente; \
-            defineMessage para agregar comportamiento. No hay getters ni setters: pedirle al objeto que haga el trabajo. \
+            defineMessage para agregar comportamiento; redefineMessage reemplaza el cuerpo de un método existente \
+            (intent refactor o change con reason; las mismas reglas que una escritura nueva y, si la clase tiene \
+            deuda, solo si la quita). No hay getters ni setters: pedirle al objeto que haga el trabajo. \
             Un objeto conoce a otro por referencia, no por un id, un texto o una posición: no buscar objetos por un \
             valor recibido. Un texto que reconoce algo del dominio (una ciudad, un código) es un value object con esa \
             regla, no un String comparado (PRIMITIVE_RECOGNITION).

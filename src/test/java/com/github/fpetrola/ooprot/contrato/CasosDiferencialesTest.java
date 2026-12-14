@@ -37,7 +37,10 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code src/test/resources/diferenciales/}). {@code replaceTypeCodeWithState} termina de una de dos formas: aplicado y
  * equivalente (el {@code Driver} da la misma salida antes y después, en los cuatro estados), o rechazado sin escribir
  * nada. Nunca aplicado con otro comportamiento. Desde los pasos 8 en adelante también corre los 16 guiones {@code n_*} del
- * revisor y los casos {@code rcp_*} de {@code replaceConditionalWithPolymorphism}.
+ * revisor y los casos {@code rcp_*} de {@code replaceConditionalWithPolymorphism}. Desde el tramo 12a, los casos
+ * {@code rdm_*} de {@code redefineMessage}: un {@code refactor} equivalente y un {@code change} declarado
+ * ({@code esperado.txt}: {@code cambio}, aplicado y con otra salida; D-157: la prueba de equivalencia vive acá, en los
+ * tests del servidor, no en el servidor).
  */
 class CasosDiferencialesTest {
 
@@ -74,6 +77,10 @@ class CasosDiferencialesTest {
             assertThat(respuesta.campos()).as(caso + ": " + respuesta.campos()).containsEntry("status", "applied");
             assertThat(correr(fuentes, directorio.resolve("Driver.java"), raiz.resolve("despues")))
                     .as(caso + ": el comportamiento después del refactoring").isEqualTo(salidaAntes);
+        } else if (esperado[0].equals("cambio")) {
+            assertThat(respuesta.campos()).as(caso + ": " + respuesta.campos()).containsEntry("status", "applied");
+            assertThat(correr(fuentes, directorio.resolve("Driver.java"), raiz.resolve("despues")))
+                    .as(caso + ": un change declarado cambia el comportamiento").isNotEqualTo(salidaAntes);
         } else {
             assertThat(respuesta.campos()).as(caso + ": " + respuesta.campos()).containsEntry("status", "rejected");
             assertThat(arbol(fuentes)).as(caso + ": un rechazo no escribe nada").isEqualTo(antes);

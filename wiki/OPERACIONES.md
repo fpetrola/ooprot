@@ -15,6 +15,7 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 | [defineValueObject](#definevalueobject) | modelado | Fase 4 |
 | [addCollaborator](#addcollaborator) | modelado | Fase 4 |
 | [defineMessage](#definemessage) | comportamiento | Fase 4 |
+| [redefineMessage](#redefinemessage) | comportamiento | Versión 2, tramo 12a (D-156 a D-158) |
 | [exposeForBoundary](#exposeforboundary) | frontera | Fase 10 (opcional); no está en esta versión (D-151, pendiente del usuario) |
 | [defineRole](#definerole) | polimorfismo | Fase 9a |
 | [addImplementor](#addimplementor) | polimorfismo | Fase 9a |
@@ -295,6 +296,30 @@ Agrega un mensaje (método) a una clase. El cuerpo pasa por toda la validación.
   "body": "Dinero total = Dinero.CERO;\nfor (Libro libro : cantidades.keySet()) {\n    total = total.sumar(cantidades.get(libro).totalPara(catalogo.precioDe(libro)));\n}\nreturn total;" }
 ```
 
+### redefineMessage
+
+Reemplaza el cuerpo de un método existente del dominio. El cuerpo nuevo pasa por toda la validación, como una escritura nueva.
+
+Disponible desde la versión 2, tramo 12a (D-156 a D-158). Cierra la falta de E-173 (el mensaje paralelo `addBToAWithFlags` por no poder corregir `addBToA`).
+
+- **Entrada**:
+  - `class` — string — obligatorio.
+  - `method` — string — obligatorio — selector, o `selector/aridad` si está sobrecargado (`decode/1`).
+  - `body` — string — obligatorio — solo las sentencias del cuerpo nuevo.
+  - `intent` — `refactor` | `change` — obligatorio. `refactor` es una **declaración no verificada** de que el comportamiento no cambia (D-157, P-30 provisoria): el servidor no ejecuta el dominio; hay que correr los tests del proyecto. `change` declara un cambio de comportamiento.
+  - `reason` — string — obligatorio con `change`, opcional con `refactor`.
+  - `responsibility` — string — opcional, solo con `change`: la responsabilidad nueva de la clase (Javadoc), si el cambio la cambia (P-36, provisoria (b)). Con `refactor` es `INVALID_INPUT`.
+- **Semántica**: firma, tipo de retorno, visibilidad, modificadores, anotaciones, Javadoc del método y el rol que cumple no cambian. La clase resultante pasa por `BODY_SUBSET`, todas las reglas de cuerpo, clase y modelo, las métricas y javac, sin tolerancia propia: lo que el cuerpo nuevo viola es violación nueva. Los métodos privados se redefinen con las mismas reglas (P-35, provisoria (a)).
+- **Deuda previa (D-156)**: si la clase tiene violaciones en `error` previas, la redefinición solo se aplica si las quita: el método redefinido tiene que tener deuda y no quedar con ninguna (el resto de la clase no puede ganar ninguna, como en cualquier escritura; la deuda de otros métodos sigue y viaja como señal). Si el método no tiene deuda y la clase sí, o el cuerpo nuevo la conserva, `PREEXISTING_DEBT` con `evidence.items` (`REGLA/SUBCÓDIGO en miembro`). La deuda nunca se mueve, solo se quita (E-178).
+- **Salida**: `applied` con la clase modificada, `metrics` y `redefinition`: `{class, method, intent, reason, notice, previousBody, body}` (los cuerpos en forma canónica, D-004). La misma `redefinition` queda en la línea de bitácora (D-158). `next` sugiere `removeMethod` para cada método del dominio que el cuerpo anterior enviaba y quedó sin ningún emisor (resuelto, en el dominio y fuera de él; no se sugieren métodos de rol ni `@Override`).
+- **Sesión**: es una escritura: abre la sesión. `validateSession` agrega `redefinitions[]` (`{class, method, intent, reason}`) y, de las de `change`, `behaviorChanges` (informativo, no bloquea). Redefinir varias veces el mismo método son varias líneas.
+- **Rechazos típicos** (`PRECONDITION_FAILED`, subcódigos): `CLASS_NOT_FOUND`, `METHOD_NOT_FOUND`, `OVERLOADED_SELECTOR` (falta la aridad), `ABSTRACT_MESSAGE` (un mensaje sin cuerpo: se redefine en cada implementador), `GENERATED_MEMBER` (`equals`/`hashCode`/`toString` de un value object), `SAME_BODY` (el cuerpo nuevo, en forma canónica y sin comentarios, es el actual), `MISSING_REASON`, `PREEXISTING_DEBT`; `INVALID_INPUT` por un `intent` desconocido o una `responsibility` con `refactor`; y las reglas que rechazarían el mismo cuerpo en `defineMessage` (`BODY_SUBSET`, `TYPE_DISPATCH`, `COMPILE_FAILED`...). Un cuerpo vacío o trivial no sirve para cerrar la sesión (E-086): las mismas reglas aplican.
+
+```json
+{ "class": "Tarjeta", "method": "admite", "body": "return limite.cubre(importe.sumar(importe));", "intent": "change",
+  "reason": "el banco retiene el doble del importe" }
+```
+
 ### exposeForBoundary
 
 > **No está en esta versión** (cierre del tramo 8g, D-155): no se registra y no aparece en `tools/list`. Su forma mínima quedó pendiente del usuario (D-151, P-27). Mientras tanto, un dato que tiene que salir por la frontera se pide con `escalate`.
@@ -443,7 +468,7 @@ Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin compor
 - **Entrada**: ninguna (`{}`).
 - **Sesión desconocida** (una línea ilegible en la bitácora, D-085): evalúa todo el dominio; el cierre lleva `scope: "domain"` y desde ahí la sesión vuelve a conocerse.
 - **Qué evalúa**: sobre cada clase tocada desde el último cierre que sigue en el dominio, `PRECONDITION_FAILED/INCOMPLETE_CONCEPT` (un concepto sin ningún mensaje público de instancia; no se exige durante la sesión), todas las reglas del perfil y las reglas del dominio entero en lo que dicen de esas clases. Desde la Fase 9a, `SINGLE_IMPLEMENTOR_ROLE/TOO_FEW_IMPLEMENTORS` sobre los roles tocados: menos de 2 clases del dominio que lo implementan y no es un puerto aprobado (`evidence`: `role`, `implementors`; sugiere `addImplementor`). Durante la sesión un rol pendiente no bloquea (D-098).
-- **Salida**: `ok` con `touched` (clases calificadas validadas), `session: "closed"` y, si hay, `signals[]`; o `rejected` con todas las violaciones en `violations` (la sesión sigue abierta).
+- **Salida**: `ok` con `touched` (clases calificadas validadas), `session: "closed"` y, si hay, `signals[]`; o `rejected` con todas las violaciones en `violations` (la sesión sigue abierta). Versión 2 (D-158): si en la sesión hubo `redefineMessage`, el `ok` trae `redefinitions[]` (`{class, method, intent, reason}`) y, de las de `intent: change`, `behaviorChanges` (informativo, no bloquea); el cierre las saca.
 - **Bitácora**: el cierre queda con su `touched`; la sesión sobrevive a un reinicio del servidor.
 
 ```json

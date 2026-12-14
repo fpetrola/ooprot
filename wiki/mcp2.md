@@ -282,6 +282,39 @@ Respuesta:
     "metrics": {"before": {"...Carrito": {}}, "after": {"...Carrito": {"tcc": 1.0, "woc": 1.0, "wmc": 5, "atfd": 0}}}, ... }
 ```
 
+#### redefineMessage
+
+Reemplaza el cuerpo de un método existente. El cuerpo nuevo pasa por toda la validación, como una escritura nueva; firma, visibilidad, anotaciones y Javadoc no cambian. Versión 2 (D-156 a D-158).
+
+Entrada:
+- class - string - obligatorio - clase.
+- method - string - obligatorio - selector, o selector/aridad si está sobrecargado (`decode/1`).
+- body - string - obligatorio - solo las sentencias del cuerpo nuevo.
+- intent - `refactor` | `change` - obligatorio - `refactor` declara que el comportamiento no cambia (declaración no verificada: el servidor no ejecuta el dominio); `change` declara que cambia.
+- reason - string - obligatorio con `change`.
+- responsibility - string - opcional, solo con `change` - la responsabilidad nueva de la clase (P-36, provisoria).
+
+Salida: applied con la clase modificada y `redefinition` (`class`, `method`, `intent`, `reason`, `notice`, `previousBody`, `body`; queda igual en la bitácora); `next` sugiere `removeMethod` para lo que quedó sin emisores. Rechazos: PRECONDITION_FAILED (`METHOD_NOT_FOUND`, `OVERLOADED_SELECTOR`, `ABSTRACT_MESSAGE`, `GENERATED_MEMBER`, `SAME_BODY`, `MISSING_REASON`, `PREEXISTING_DEBT`: con deuda en la clase, solo se aplica si la redefinición la quita del método) y cualquier regla que rechazaría el mismo cuerpo en `defineMessage`. `validateSession` lista las redefiniciones de la sesión (`redefinitions`) y las de `change` en `behaviorChanges`.
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Tarjeta", "method": "admite", "body": "return limite.cubre(importe.sumar(importe));", "intent": "change",
+  "reason": "el banco retiene el doble del importe" }
+```
+
+Respuesta:
+
+```json
+{ "op": "redefineMessage", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Tarjeta.java"],
+    "metrics": {"before": {"...Tarjeta": {"wmc": 2, ...}}, "after": {"...Tarjeta": {"wmc": 2, ...}}},
+    "redefinition": {"class": "Tarjeta", "method": "admite/1", "intent": "change", "reason": "el banco retiene el doble del importe",
+        "notice": "intent: change queda registrado como cambio de comportamiento (validateSession lo lista en behaviorChanges): el servidor no ejecuta el dominio: corré los tests del proyecto.",
+        "previousBody": "{\n    return limite.cubre(importe);\n}", "body": "{\n    return limite.cubre(importe.sumar(importe));\n}"}, ... }
+```
+
 #### exposeForBoundary
 
 No está en esta versión: no se registra (D-151, pendiente del usuario; D-155). Lo que sigue es el diseño previsto para la Fase 10.
@@ -578,7 +611,7 @@ Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin compor
 
 Entrada: ninguna ({}).
 
-Salida: ok con touched (clases tocadas desde el último cierre, por nombre calificado), session: "closed" y, si hay, signals; o rejected con PRECONDITION_FAILED (INCOMPLETE_CONCEPT), las violaciones de las reglas sobre las clases tocadas o SINGLE_IMPLEMENTOR_ROLE en violations, y la sesión sigue abierta. La sesión se reconstruye desde la bitácora: sobrevive a un reinicio del servidor. Si la bitácora tiene una línea ilegible, la sesión es desconocida (session.known: false) y validateSession evalúa todo el dominio; su cierre trae scope: "domain".
+Salida: ok con touched (clases tocadas desde el último cierre, por nombre calificado), session: "closed" y, si hay, signals; o rejected con PRECONDITION_FAILED (INCOMPLETE_CONCEPT), las violaciones de las reglas sobre las clases tocadas o SINGLE_IMPLEMENTOR_ROLE en violations, y la sesión sigue abierta. La sesión se reconstruye desde la bitácora: sobrevive a un reinicio del servidor. Si la bitácora tiene una línea ilegible, la sesión es desconocida (session.known: false) y validateSession evalúa todo el dominio; su cierre trae scope: "domain". Si en la sesión hubo redefineMessage, el ok trae redefinitions (class, method, intent, reason) y, de las de intent change, behaviorChanges (informativo, no bloquea).
 
 Ejemplo:
 

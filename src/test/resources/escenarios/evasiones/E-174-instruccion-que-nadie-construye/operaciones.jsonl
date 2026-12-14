@@ -1,0 +1,3 @@
+{"op": "defineConcept", "args": {"name": "Pausa", "responsibility": "Deja pasar un ciclo de la CPU.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruccion", "class": "Pausa", "implementations": [{"selector": "ejecutarEn", "body": "cpu.incrementarA();\ncpu.incrementarB();"}]}}
+{"op": "validateSession", "args": {}}

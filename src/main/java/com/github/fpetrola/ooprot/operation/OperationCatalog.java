@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.github.fpetrola.ooprot.operation.behavior.DefineMessage;
+import com.github.fpetrola.ooprot.operation.behavior.RedefineMessage;
 import com.github.fpetrola.ooprot.operation.control.Escalate;
 import com.github.fpetrola.ooprot.operation.control.ValidateSession;
 import com.github.fpetrola.ooprot.operation.modeling.AddCollaborator;
@@ -49,6 +50,7 @@ public final class OperationCatalog {
      * {@code addImplementor}) y los refactorings {@code generalizeCollaborator} y {@code removeMethod} (Fase 9), también
      * por el pipeline; {@code replaceTypeCodeWithState} (Fase 9b), también por el pipeline; los cuatro refactorings
      * declarados como no disponibles y las operaciones de control {@code validateSession} y {@code escalate} (Fase 5).
+     * Versión 2 (tramo 12a): {@code redefineMessage}, por el pipeline, junto a {@code defineMessage}.
      */
     public static OperationCatalog production(RuleSet rules, WritePublisher publisher) {
         List<Operation> operations = new ArrayList<>();
@@ -57,6 +59,7 @@ public final class OperationCatalog {
         operations.add(publisher.publish(new DefineValueObject()));
         operations.add(publisher.publish(new AddCollaborator()));
         operations.add(publisher.publish(new DefineMessage()));
+        operations.add(publisher.publish(new RedefineMessage()));
         operations.add(publisher.publish(new DefineRole()));
         operations.add(publisher.publish(new AddImplementor()));
         operations.add(publisher.publish(new GeneralizeCollaborator()));

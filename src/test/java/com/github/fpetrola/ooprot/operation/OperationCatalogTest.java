@@ -73,7 +73,7 @@ class OperationCatalogTest {
 
         assertThat(nombres).containsExactly(DESCRIBE_MODEL, new OperationId("readSource"), new OperationId("smells"),
                 new OperationId("defineConcept"), new OperationId("defineValueObject"), new OperationId("addCollaborator"),
-                new OperationId("defineMessage"), new OperationId("defineRole"), new OperationId("addImplementor"),
+                new OperationId("defineMessage"), new OperationId("redefineMessage"), new OperationId("defineRole"), new OperationId("addImplementor"),
                 new OperationId("generalizeCollaborator"), new OperationId("removeMethod"), new OperationId("moveMethod"), new OperationId("extractClass"),
                 new OperationId("replaceConditionalWithPolymorphism"), new OperationId("replacePrimitiveWithObject"),
                 new OperationId("replaceTypeCodeWithState"), new OperationId("validateSession"), new OperationId("escalate"));

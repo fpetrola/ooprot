@@ -3,6 +3,7 @@ package com.github.fpetrola.ooprot.rules;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -10,6 +11,7 @@ import java.util.function.Function;
 import com.github.fpetrola.ooprot.metrics.UnresolvedSymbolException;
 import com.github.fpetrola.ooprot.outcome.RejectedException;
 import com.github.fpetrola.ooprot.outcome.Rejection;
+import com.github.fpetrola.ooprot.outcome.RuleId;
 
 /**
  * Lo que dicen las reglas (y, en una escritura, las métricas) sobre una foto: las violaciones
@@ -104,6 +106,65 @@ public final class RuleVerdict {
         return findings.isEmpty() ? this
                 : new RuleVerdict(violations.stream().map(violation -> violation.toleratedAlwaysIf(findings)).toList(),
                         unresolved);
+    }
+
+    /**
+     * D-156: con este veredicto como el de la clase antes de redefinir un miembro y {@code after} como el de después,
+     * {@code PRECONDITION_FAILED/PREEXISTING_DEBT} si la clase tenía deuda que bloquea y la redefinición no la quita:
+     * porque el miembro redefinido no tenía deuda (la de la clase está en otro lado y no se puede quitar desde acá) o
+     * porque sigue con alguna. Sin deuda anterior, nada: lo nuevo lo juzgan las reglas como en cualquier escritura.
+     */
+    public Optional<Rejection> debtNotRemovedFrom(String qualifiedClass, String member, RuleVerdict after) {
+        List<Violation> debt = debtOf(qualifiedClass);
+        if (debt.isEmpty()) {
+            return Optional.empty();
+        }
+        if (debt.stream().noneMatch(violation -> violation.member().equals(member))) {
+            return Optional.of(Rejection.of(RuleId.PRECONDITION_FAILED, "La clase tiene deuda anterior y " + member
+                            + " no tiene ninguna: redefinirlo no la quita, y con deuda solo se redefine para quitarla.")
+                    .withSubcode("PREEXISTING_DEBT")
+                    .withEvidence(Map.of("class", simpleName(qualifiedClass), "member", member, "items",
+                            located(debt)))
+                    .requiring("Quitar antes esa deuda: redefinir el método que la tiene (redefineMessage) o aplicar el"
+                            + " refactoring que la quita (replaceConditionalWithPolymorphism, replaceTypeCodeWithState,"
+                            + " replacePrimitiveWithObject). Si no se puede con el protocolo, escalate."));
+        }
+        List<Violation> remaining = after.violations.stream().filter(Violation::blocks)
+                .filter(violation -> violation.concerns(qualifiedClass) && violation.member().equals(member)).toList();
+        return remaining.isEmpty() ? Optional.empty() : Optional.of(Rejection.of(RuleId.PRECONDITION_FAILED, member
+                        + " tenía deuda y el cuerpo nuevo no la quita: una redefinición de un método con deuda tiene que"
+                        + " dejarlo sin ninguna.")
+                .withSubcode("PREEXISTING_DEBT")
+                .withEvidence(Map.of("class", simpleName(qualifiedClass), "member", member, "items", located(remaining)))
+                .requiring("Redefinir " + member + " con un cuerpo que no tenga la deuda (por ejemplo, que le envíe el"
+                        + " mensaje a un colaborador que ya sabe responderlo), o el refactoring que la quita.")
+                .notValid("agregar un caso a la cadena con deuda", "mover la deuda a otro método"));
+    }
+
+    /**
+     * D-156: los hallazgos ({@code REGLA/SUBCÓDIGO}) de la deuda anterior de la clase en otros miembros que el
+     * redefinido. Cuando la redefinición quita la deuda de su método, esa otra deuda sigue siendo deuda (no bloquea esta
+     * escritura, viaja como señal; {@code validateSession} no la tolera).
+     */
+    public Set<String> debtFindingsOutside(String qualifiedClass, String member) {
+        Set<String> findings = new java.util.LinkedHashSet<>();
+        debtOf(qualifiedClass).stream().filter(violation -> !violation.member().equals(member))
+                .forEach(violation -> findings.add(violation.finding()));
+        return findings;
+    }
+
+    private List<Violation> debtOf(String qualifiedClass) {
+        return violations.stream().filter(Violation::blocks).filter(violation -> violation.concerns(qualifiedClass))
+                .toList();
+    }
+
+    private static List<String> located(List<Violation> found) {
+        return found.stream().map(violation -> violation.finding() + " en "
+                + (violation.member().isEmpty() ? "la clase" : violation.member())).distinct().toList();
+    }
+
+    private static String simpleName(String qualifiedClass) {
+        return qualifiedClass.substring(qualifiedClass.lastIndexOf('.') + 1);
     }
 
     /** Solo las violaciones sobre una clase (nombre calificado). */

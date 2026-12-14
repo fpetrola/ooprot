@@ -1,0 +1,4 @@
+{"op": "defineConcept", "args": {"name": "IncrementoA", "responsibility": "Incrementa el registro A de la CPU.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruccion", "class": "IncrementoA", "implementations": [{"selector": "ejecutarEn", "body": "cpu.incrementarA();"}]}}
+{"op": "defineConcept", "args": {"name": "IncrementoB", "responsibility": "Incrementa el registro B de la CPU.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Instruccion", "class": "IncrementoB", "implementations": [{"selector": "ejecutarEn", "body": "cpu.incrementarB();"}]}}

@@ -70,3 +70,9 @@ El usuario aceptó todas las recomendaciones del apartado 8.5 del plan:
 1. `redefineMessage` entra en la siguiente versión, con controles: las mismas reglas que una escritura nueva, sin cambiar firma ni rol, y un `intent` que es refactor o cambio.
 2. `TYPE_DISPATCH/CODE_FACTORY` es `error` aunque el discriminador sea entero (revisa D-118/D-155 para ese caso).
 3. `PARAMETERIZABLE_CLONES` es `error` (rechazo) desde el inicio, con `parameterizeClasses` como salida.
+
+## Versión 2 — Fase 12
+
+- Plan: `wiki/plans/oop-protocol-mcp-plan.md`, sección "Versión 2 — Fase 12" (tramos 12a a 12g).
+- P-30 a P-38: se aplican las recomendaciones del plan como provisorias, pendientes del usuario.
+- 12a (`redefineMessage`): en curso.

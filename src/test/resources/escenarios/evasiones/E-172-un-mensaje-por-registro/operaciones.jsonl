@@ -1,0 +1,2 @@
+{"op": "defineMessage", "args": {"class": "Cpu", "selector": "reiniciarB", "params": [], "returnType": "void", "visibility": "public", "body": "b = new Octeto(0);"}}
+{"op": "defineMessage", "args": {"class": "Cpu", "selector": "reiniciarA", "params": [], "returnType": "void", "visibility": "public", "body": "a = new Octeto(0);"}}

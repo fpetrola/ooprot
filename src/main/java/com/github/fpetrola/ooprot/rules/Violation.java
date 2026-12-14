@@ -161,6 +161,11 @@ public final class Violation {
         return rule.equals(other.rule) && subcode.equals(other.subcode) && member.equals(other.member);
     }
 
+    /** El miembro donde está, como lo nombran las reglas ({@code selector/aridad}); vacío si es de la clase. */
+    String member() {
+        return member;
+    }
+
     /** {@code REGLA/SUBCÓDIGO}. */
     String finding() {
         return rule + "/" + subcode;

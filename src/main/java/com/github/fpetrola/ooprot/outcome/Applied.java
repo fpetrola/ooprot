@@ -20,6 +20,7 @@ public final class Applied implements Outcome {
     private final List<Rejection> signals;
     private final Map<String, Object> session;
     private final List<Map<String, Object>> next;
+    private final Map<String, Object> report;
 
     public Applied(OperationId operation, List<String> files, Timings timings) {
         this(operation, files, Map.of(), Map.of(), timings);
@@ -36,12 +37,13 @@ public final class Applied implements Outcome {
      */
     public Applied(OperationId operation, List<String> files, Map<String, Map<String, Object>> metricsBefore,
             Map<String, Map<String, Object>> metricsAfter, Timings timings, List<Rejection> signals) {
-        this(operation, files, metricsBefore, metricsAfter, timings, signals, Map.of(), List.of());
+        this(operation, files, metricsBefore, metricsAfter, timings, signals, Map.of(), List.of(), Map.of());
     }
 
     private Applied(OperationId operation, List<String> files, Map<String, Map<String, Object>> metricsBefore,
             Map<String, Map<String, Object>> metricsAfter, Timings timings, List<Rejection> signals,
-            Map<String, Object> session, List<Map<String, Object>> next) {
+            Map<String, Object> session, List<Map<String, Object>> next, Map<String, Object> report) {
+        this.report = Collections.unmodifiableMap(new LinkedHashMap<>(report));
         this.session = Map.copyOf(session);
         this.next = List.copyOf(next);
         this.signals = List.copyOf(signals);
@@ -54,7 +56,7 @@ public final class Applied implements Outcome {
 
     /** La misma escritura, informando el estado de la sesión después de ella ({@code session}, D-086). */
     public Applied withSession(Map<String, Object> status) {
-        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, status, next);
+        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, status, next, report);
     }
 
     /**
@@ -62,7 +64,15 @@ public final class Applied implements Outcome {
      * aplica solo, como quitar una bandera que quedó sin emisores o revisar un mensaje que lanza en casi todos los casos.
      */
     public Applied withNext(List<Map<String, Object>> suggestions) {
-        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, session, suggestions);
+        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, session, suggestions, report);
+    }
+
+    /**
+     * La misma escritura con campos propios de la operación (D-158: {@code redefinition}), que van en la respuesta y en la
+     * línea de bitácora.
+     */
+    public Applied withReport(Map<String, Object> fields) {
+        return new Applied(operation, files, metricsBefore, metricsAfter, timings, signals, session, next, fields);
     }
 
     @Override
@@ -76,6 +86,7 @@ public final class Applied implements Outcome {
         metrics.put("after", metricsAfter);
         response.put("metrics", Collections.unmodifiableMap(metrics));
         response.put("timings", timings.asJsonObject());
+        response.putAll(report);
         if (!signals.isEmpty()) {
             response.put("signals", signals.stream().map(Rejection::asViolation).toList());
         }

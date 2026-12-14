@@ -244,6 +244,20 @@ class ContratoConMcp2Test {
         }
     }
 
+    // --- Versión 2, tramo 12a: redefineMessage sobre el dominio de roles ---
+
+    @Test
+    void redefineMessageTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace roles = dominio("roles")) {
+            Ejemplo ejemplo = ejemploDe("redefineMessage");
+            JsonNode real = responderEn(roles, "redefineMessage", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+            assertThat(real.path("redefinition")).isEqualTo(ejemplo.respuesta().path("redefinition"));
+        }
+    }
+
     // --- Fase 9b: replaceTypeCodeWithState sobre el dominio de envíos de la corrida real ---
 
     @Test

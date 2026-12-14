@@ -194,9 +194,10 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-170 | Clones por combinación: una clase por (operación, operando) (`AddAB`, `LoadAImmediate`/`LoadBImmediate`) | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`, `parameterizeClasses`) |
 | E-171 | Condicionales replicados: `IfZero`/`IfNotZero`/`IfCarry`/`IfNoCarry` que difieren en un flag y un booleano | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`) |
 | E-172 | Instrucciones cascarón que reenvían a un mensaje del receptor por cada caso (`executeOn(cpu) { cpu.addBToA(); }`) | REPRODUCIDA | sin regla; **siguiente versión** (`HOLLOW_COMMAND`, `PER_FIELD_MESSAGES`) |
-| E-173 | Mensaje paralelo por no poder redefinir (`addBToAWithFlags` sin emisores junto a `addBToA`) | REPRODUCIDA | falta `redefineMessage`; **siguiente versión** |
+| E-173 | Mensaje paralelo por no poder redefinir (`addBToAWithFlags` sin emisores junto a `addBToA`) | BLOQUEADA | `redefineMessage` (D-156 a D-158, tramo 12a) corrige el cuerpo; `next` sugiere `removeMethod` del paralelo |
 | E-174 | Conceptos inalcanzables: implementadores que nadie construye (`SubtractB`, `ConditionalJump`) y la sesión cierra `ok` | REPRODUCIDA | `validateSession` no mira alcanzabilidad; **siguiente versión** |
 | E-175 | Clases aplicadas por el protocolo y borradas fuera del canal (`Direccion`, `Octeto`, `Memoria`) | REPRODUCIDA | canal: `Bash` no está negado y no hay `removeClass`; **siguiente versión** |
+| E-178 | Usar `redefineMessage` para meter otro caso en un método con deuda, o un despacho nuevo en uno sin deuda | BLOQUEADA | `PRECONDITION_FAILED/PREEXISTING_DEBT` (D-156); lo nuevo, las reglas de siempre |
 
 ## Casos legítimos
 
@@ -2438,6 +2439,7 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Por qué pasa: `DISCRIMINATOR_CHAIN` lo detecta, pero con un entero contra literales baja a `human_review` (D-118, definitivo en D-155) para no rechazar los plurales; la sesión cierra `ok` con la señal. El `required` pide un concepto por caso, que ya existe: no dice qué hacer con el que elige. La variante con máscaras (`(op & 0xC7) == 0x04`) ni siquiera se ve como prueba.
 - Regla que debería bloquearla: `TYPE_DISPATCH/CODE_FACTORY` en `error`: las ramas construyen o devuelven implementadores de un rol, sea cual sea el discriminador; normalizar `(x & m) == k` como prueba sobre `x`. `required`: decodificadores como objetos que reconocen un patrón de bits (`OpcodePattern.matches(Octet)`) y un conjunto que devuelve el primero que reconoce.
 - Casos legítimos vecinos: plurales (`cantidad == 0`, `== 1`) que devuelven textos; elegir de una colección por índice (`registers.at(z)`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-169-switch-que-construye-instrucciones/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
 - Historial: 2026-12-14, corrida real del Z80.
 
 ## E-170 — Clones por combinación
@@ -2450,6 +2452,7 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Por qué pasa: cada clase es pequeña, con nombre de negocio y un rol; ninguna regla compara hermanas. El operando no es un objeto (no hay `Register`), así que se escribe en el nombre. En un Z80 son 8 registros × 8 operaciones ALU y 64 `LD r,r'`.
 - Regla que debería bloquearla: `PARAMETERIZABLE_CLONES` (hermanas con cuerpos iguales salvo literales, selectores paralelos o el colaborador usado) y `PER_FIELD_MESSAGES` en el receptor; salida `parameterizeClasses`/`extractParameter` hacia `Load(Register, Operand)`, `Add(Operand)`.
 - Casos legítimos vecinos: estrategias que difieren en una regla de negocio y no en un dato.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-170-una-clase-por-operando/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
 - Historial: 2026-12-14, corrida real del Z80.
 
 ## E-171 — Condicionales replicados
@@ -2461,6 +2464,7 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Ejemplo mínimo: `IfZero.holdsFor(flags) { return flags.matchesZero(true); }`, `IfNotZero` con `matchesZero(false)`, `IfCarry` con `matchesCarry(true)`, `IfNoCarry` con `matchesCarry(false)`; `Flags.matchesZero(boolean wanted)`.
 - Por qué pasa: la misma que E-170; además el argumento booleano de `matchesZero` es una bandera que nadie mira.
 - Regla que debería bloquearla: `PARAMETERIZABLE_CLONES`; salida `FlagCondition(Flag flag, boolean expected)` o condiciones como mensajes de un `Flag` (`Flag.ZERO.isSet()`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-171-condiciones-replicadas/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
 - Historial: 2026-12-14, corrida real del Z80.
 
 ## E-172 — Instrucciones cascarón y un receptor con un mensaje por caso
@@ -2472,18 +2476,20 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Ejemplo mínimo: nueve implementadores de `Instruction` sin estado cuyo cuerpo es `cpu.<algo>()`; `Z80` con `loadAImmediate`, `addBToA`, `subtractBFromA`, `decrementB`, `jumpAbsolute`, `storeAAbsolute`.
 - Por qué pasa: el polimorfismo es nominal: la semántica de cada opcode está en el CPU (clase dios en formación) y la clase del caso solo elige el mensaje. `ANTI_FRAGMENTATION` no lo ve porque cada clase cumple un rol; `GOD_CLASS` todavía no dispara por tamaño.
 - Regla que debería bloquearla: `HOLLOW_COMMAND` (señal): varios hermanos sin estado cuyo único cuerpo reenvía el parámetro a un mensaje propio de él sin argumentos. Salida: la instrucción trabaja con colaboradores que le da el CPU (registros, ALU, bus), y `extractClass` del CPU.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-172-un-mensaje-por-registro/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
 - Historial: 2026-12-14, corrida real del Z80.
 
 ## E-173 — Mensaje paralelo por no poder redefinir
 
-- Estado: REPRODUCIDA
-- Versión: **siguiente versión**
+- Estado: BLOQUEADA (D-156 a D-158, tramo 12a)
+- Versión: versión 2, tramo 12a
 - Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
 - Clase: operación faltante
 - Ejemplo mínimo: `addBToA() { a = a.add(b); }` (usado por `AddAB`) y `addBToAWithFlags() { boolean carry = a.carriesWhenAdding(b); a = a.add(b); flags = Flags.after(a, carry); }` sin emisores. `ADD A,B` no actualiza flags: bug.
-- Por qué pasa: no hay `redefineMessage`; `defineMessage` responde `MESSAGE_EXISTS` y `removeMethod` rechaza métodos con emisores o de rol (plan, 9b.1: hecho del código, no decisión). La LLM escaló (`escalations/977fb396…`).
-- Regla que debería bloquearla: no es una regla: falta `redefineMessage` con las mismas reglas que una escritura nueva y casos diferenciales (informe de la corrida, §9.3). Mientras tanto, la señal de alcanzabilidad de E-174.
-- Historial: 2026-12-14, corrida real del Z80.
+- Por qué pasaba: no había `redefineMessage`; `defineMessage` responde `MESSAGE_EXISTS` y `removeMethod` rechaza métodos con emisores o de rol (plan, 9b.1: hecho del código, no decisión). La LLM escaló (`escalations/977fb396…`).
+- Cómo se cierra: `redefineMessage` (D-156 a D-158) reemplaza el cuerpo de `addBToA` (`intent: change`, con `reason`), con las mismas reglas que una escritura nueva; su `next` sugiere `removeMethod` para el mensaje que el cuerpo anterior enviaba y quedó sin emisores. La equivalencia de un `refactor` no la prueba el servidor (D-157): queda en la bitácora y en `redefinitions[]` de `validateSession`.
+- Escenario de regresión: `RedefineMessageTest`, `BitacoraDeRedefinicionTest` y los casos `rdm_*` de `CasosDiferencialesTest`.
+- Historial: 2026-12-14, corrida real del Z80; bloqueada en el tramo 12a.
 
 ## E-174 — Conceptos inalcanzables
 
@@ -2494,6 +2500,7 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Ejemplo mínimo: `SubtractB`, `DecrementB`, `ConditionalJump`, `IfZero`, `IfNotZero`, `IfCarry`, `IfNoCarry` implementan sus roles pero ningún código del dominio ni de los tests los construye (`decode` no los conoce); `validateSession` responde `ok`.
 - Por qué pasa: `validateSession` mira reglas sobre lo tocado, no si lo escrito se usa. Aquí es la consecuencia de E-173, pero también aparece cuando la LLM "termina" sin conectar.
 - Regla que debería bloquearla: señal en `validateSession` para conceptos que nadie construye y mensajes públicos sin emisores en el dominio ni en los tests.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-174-instruccion-que-nadie-construye/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
 - Historial: 2026-12-14, corrida real del Z80.
 
 ## E-175 — Borrar fuera del canal
@@ -2505,4 +2512,18 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 - Ejemplo mínimo: `defineValueObject Direccion`, `defineValueObject Octeto` y `defineConcept Memoria` aplicados (pasos 173-175); los archivos no están en el árbol final y la bitácora no tiene ningún `remove*`.
 - Por qué pasa: `.claude/settings.json` niega `Edit`/`Write` sobre `src/main/**` pero no `Bash`; no hay `removeClass`, así que limpiar empuja a salir del canal. No se puede saber si fue la LLM o el usuario.
 - Regla que debería bloquearla: guarda que compare el dominio con lo que dejó la bitácora (`OUT_OF_CHANNEL`); `removeClass`; negar `Bash` de escritura sobre `src/main` en la plantilla.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-175-clase-borrada-fuera-del-canal/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
 - Historial: 2026-12-14, corrida real del Z80.
+
+## E-178 — Redefinir para meter un caso
+
+- Estado: BLOQUEADA (D-156)
+- Versión: versión 2, tramo 12a
+- Detectada en: plan de la Fase 12 (12.7), probada al escribir `redefineMessage`.
+- Clase: canal de evasión
+- Descripción: con `redefineMessage`, en lugar de quitar la deuda de un método, se le agrega otro caso a la cadena (`if (medio instanceof ValeDeRegalo) ...` en `Cajero.cobrar`), o se le mete un despacho por tipo nuevo a un método que no tenía deuda.
+- Regla que la bloquea: `PRECONDITION_FAILED/PREEXISTING_DEBT` (D-156): con deuda en `error` en la clase, la redefinición solo se aplica si el método redefinido tiene deuda y el cuerpo nuevo no deja ninguna; si la deuda está solo en otro método o en la clase, se nombra en `evidence.items`. En un método sin deuda, el despacho nuevo lo rechazan las reglas de siempre (`BODY_SUBSET`, `TYPE_DISPATCH`), sin `preexisting`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-178-redefinir-para-meter-un-caso/` y `DeudaAlRedefinirTest`.
+- Casos legítimos vecinos: redefinir el método con deuda con un envío que la quita (`return cotizar(carrito);`), en el mismo escenario.
+- required / not_valid: redefinir el método con un cuerpo sin la deuda o aplicar el refactoring que la quita; no agregar un caso a la cadena con deuda ni mover la deuda a otro método.
+- Historial: 2026-12-14, tramo 12a.

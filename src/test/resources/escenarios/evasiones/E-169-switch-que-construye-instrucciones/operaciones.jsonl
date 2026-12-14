@@ -1,0 +1,1 @@
+{"op": "defineMessage", "args": {"class": "Octeto", "selector": "decodificar", "params": [], "returnType": "Instruccion", "visibility": "public", "body": "return switch (valor) {\n    case 0x3C -> new IncrementoA();\n    case 0x04 -> new IncrementoB();\n    default -> new IncrementoA();\n};"}}

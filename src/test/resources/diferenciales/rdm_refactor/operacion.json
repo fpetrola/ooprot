@@ -1,0 +1,9 @@
+{
+  "op": "redefineMessage",
+  "args": {
+    "class": "Tarjeta",
+    "method": "admite",
+    "body": "return importe.equals(limite) || !importe.cubre(limite);",
+    "intent": "refactor"
+  }
+}

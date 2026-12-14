@@ -1,0 +1,10 @@
+{
+  "op": "redefineMessage",
+  "args": {
+    "class": "Tarjeta",
+    "method": "admite",
+    "body": "return limite.cubre(importe.sumar(importe));",
+    "intent": "change",
+    "reason": "el banco retiene el doble del importe"
+  }
+}

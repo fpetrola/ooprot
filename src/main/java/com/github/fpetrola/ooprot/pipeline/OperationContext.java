@@ -132,7 +132,9 @@ final class OperationContext<I> {
      * las nombran o dependen de ellas solo cuenta lo que el cambio introduce (D-051, D-068: la deuda
      * preexistente de una clase no tocada no bloquea); y las reglas del dominio entero en lo que dicen de
      * esas clases (una violación preexistente en otra parte del dominio no bloquea esta escritura). Si todo resolvió y alguna violación bloquea, rechaza; si algo no
-     * resolvió, el veredicto espera a javac (D-042). Las reglas no miran la foto de partida.
+     * resolvió, el veredicto espera a javac (D-042). Las reglas no miran la foto de partida, salvo para la deuda
+     * confinada de una redefinición (D-156): si la clase tenía deuda y el cambio no la quita del miembro redefinido,
+     * {@code PRECONDITION_FAILED/PREEXISTING_DEBT} antes que cualquier otra violación.
      */
     void checkWith(RuleSet rules) {
         Map<String, RuleVerdict> touched = after.inspectTouched(changes, rules::evaluate);
@@ -142,13 +144,23 @@ final class OperationContext<I> {
         Set<String> evaluatedBefore = new LinkedHashSet<>(untouched.keySet());
         evaluatedBefore.addAll(touched.keySet());
         Map<String, RuleVerdict> previously = before.inspectQualified(evaluatedBefore, rules::evaluate);
+        Set<String> toleratedDebt = new LinkedHashSet<>(changes.toleratedDebt());
+        changes.debtConfinement().ifPresent(confined -> {
+            RuleVerdict debt = previously.getOrDefault(confined.qualifiedClass(), RuleVerdict.clean());
+            debt.debtNotRemovedFrom(confined.qualifiedClass(), confined.member(),
+                            touched.getOrDefault(confined.qualifiedClass(), RuleVerdict.clean()))
+                    .ifPresent(rejection -> {
+                        throw new RejectedException(List.of(rejection));
+                    });
+            toleratedDebt.addAll(debt.debtFindingsOutside(confined.qualifiedClass(), confined.member()));
+        });
         untouched.forEach((qualified, found) -> verdict = verdict.plus(
                 found.introducedSince(previously.getOrDefault(qualified, RuleVerdict.clean()))));
         Set<String> affected = new LinkedHashSet<>(touched.keySet());
         affected.addAll(mentioning.keySet());
         verdict = verdict.plus(RuleVerdict.combining(touched.entrySet().stream().map(entry -> entry.getValue()
                         .markingPreexistingFrom(previously.getOrDefault(entry.getKey(), RuleVerdict.clean()))
-                        .tolerating(changes.toleratedDebt()).toleratingAlways(changes.toleratedResult())).toList()))
+                        .tolerating(toleratedDebt).toleratingAlways(changes.toleratedResult())).toList()))
                 .plus(after.inspectModel(rules::evaluateModel).aboutAny(affected));
         verdict.enforceBeforeCompiling();
     }
@@ -171,7 +183,7 @@ final class OperationContext<I> {
 
     private Applied applied() {
         return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings, verdict.signals())
-                .withNext(changes.next());
+                .withNext(changes.next()).withReport(changes.report());
     }
 
     private Map<String, Map<String, Object>> metricsOf(DomainSnapshot snapshot, TypeInspector<Map<String, Object>> metrics) {
