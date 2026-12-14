@@ -78,6 +78,20 @@ class LaboratorioTest {
         assertThat(permitidos).as("todo el servidor, sin confirmación en cada escritura").containsExactly("mcp__oop-protocol");
     }
 
+    /** P-34 (a), tramo 12b: la plantilla general niega por patrón los comandos que sacan archivos del canal. */
+    @Test
+    void laPlantillaGeneralNiegaLaEscrituraYLosComandosQueBorranOMueven() throws IOException {
+        JsonNode permisos = JSON.readTree(Files.readString(Path.of("lab/plantillas/.claude/settings.json")))
+                .path("permissions");
+        List<String> denegados = new ArrayList<>();
+        permisos.path("deny").forEach(regla -> denegados.add(regla.asString()));
+
+        assertThat(denegados).contains("Edit(/src/main/**)", "Write(/src/main/**)", "Bash(rm:*)", "Bash(mv:*)",
+                "Bash(git checkout:*)", "Bash(git restore:*)", "Bash(*src/main*)");
+        assertThat(denegados).as("la plantilla general deja Bash para mvn test").doesNotContain("Bash");
+        assertThat(Files.readString(Path.of("lab/plantillas/LEEME.md"))).contains("accept-tree", "OUT_OF_CHANNEL");
+    }
+
     @Test
     void laLlmRecibeLasInstruccionesDelSandbox() throws IOException {
         String instrucciones = Files.readString(SANDBOX.resolve("CLAUDE.md"));

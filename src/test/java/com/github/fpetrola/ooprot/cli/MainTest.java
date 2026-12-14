@@ -229,4 +229,13 @@ class MainTest {
     private String errores() {
         return stderr.toString(StandardCharsets.UTF_8);
     }
+
+    /** Tramo 12b (D-167): la reconciliación del humano es un comando de la CLI, fuera del MCP. */
+    @Test
+    void acceptTreeSinWorkspaceImprimeElUsoYFalla() {
+        int codigo = main.run("accept-tree");
+
+        assertThat(codigo).isNotZero();
+        assertThat(errores()).contains("accept-tree --workspace <ruta>", "serve --workspace <ruta>");
+    }
 }

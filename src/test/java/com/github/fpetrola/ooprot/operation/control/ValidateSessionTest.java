@@ -85,7 +85,9 @@ class ValidateSessionTest {
         assertThat(primera.campos()).as(primera.campos().toString()).containsEntry("status", "ok")
                 .containsEntry("touched", List.of(PAQUETE + "Catalogo", PAQUETE + "Dinero"))
                 .containsEntry("session", "closed");
-        assertThat(primera.campos()).doesNotContainKey("signals");
+        // Tramo 12c (D-165): sin aplicación ni tests que los usen, Catalogo y Dinero.sumar son inalcanzables; solo eso.
+        assertThat(primera.lista("signals")).extracting(senal -> senal.get("rule") + "/" + senal.get("subcode"))
+                .containsExactly("UNREACHABLE/CONCEPT", "UNREACHABLE/MESSAGE");
         assertThat(segunda.campos()).containsEntry("touched", List.of());
         assertThat(workspace.journal().session().touched()).isEmpty();
     }
@@ -136,8 +138,9 @@ class ValidateSessionTest {
 
             assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "ok")
                     .containsEntry("touched", List.of(PAQUETE + "Deposito"));
+            // Tramo 12c (D-165): el fixture no tiene quien construya Deposito (UNREACHABLE es una señal aparte).
             assertThat(respuesta.lista("signals")).extracting(senal -> senal.get("rule") + "/" + senal.get("subcode"))
-                    .containsExactly("ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS");
+                    .containsExactly("ANTI_FRAGMENTATION/TRIVIAL_PRIVATE_METHODS", "UNREACHABLE/CONCEPT");
             assertThat(respuesta.lista("signals").getFirst()).containsEntry("severity", "human_review");
         }
     }

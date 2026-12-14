@@ -221,6 +221,53 @@ final class DomainType {
                 || !unit.findAll(NameExpr.class, expression -> simpleNames.contains(expression.getNameAsString())).isEmpty();
     }
 
+    /** Los nombres simples de los tipos que declara el archivo (el principal y los anidados). */
+    Set<String> declaredNames() {
+        Set<String> names = new java.util.LinkedHashSet<>();
+        unit.findAll(TypeDeclaration.class).forEach(declared -> names.add(declared.getNameAsString()));
+        return names;
+    }
+
+    /**
+     * Agrega cada lugar de este archivo que nombra alguno de esos tipos (como tipo, como nombre o en un import), como
+     * {@code Tipo:línea}, por nombre simple y sin resolver (falla cerrado). Tramo 12b, {@code removeClass}.
+     */
+    void addReferenceSitesOf(Set<String> simpleNames, List<String> sites) {
+        String label = name.map(ClassName::toString).orElse(file.getFileName().toString());
+        Set<Integer> lines = new java.util.TreeSet<>();
+        unit.findAll(ClassOrInterfaceType.class, type -> simpleNames.contains(type.getNameAsString()))
+                .forEach(type -> lines.add(lineOf(type)));
+        unit.findAll(NameExpr.class, expression -> simpleNames.contains(expression.getNameAsString()))
+                .forEach(expression -> lines.add(lineOf(expression)));
+        unit.getImports().stream().filter(imported -> java.util.Arrays.stream(imported.getNameAsString().split("\\."))
+                        .anyMatch(simpleNames::contains))
+                .forEach(imported -> lines.add(lineOf(imported)));
+        lines.forEach(line -> sites.add(label + ":" + line));
+    }
+
+    /** Agrega los tipos de este archivo que implementan el rol o lo extienden, por nombre simple (tramo 12b). */
+    void addImplementorsOf(String role, List<String> implementors) {
+        unit.findAll(ClassOrInterfaceDeclaration.class).forEach(declaration -> {
+            if (declaration.getImplementedTypes().stream().anyMatch(type -> type.getNameAsString().equals(role))
+                    || declaration.getExtendedTypes().stream().anyMatch(type -> type.getNameAsString().equals(role))) {
+                implementors.add(declaration.getNameAsString());
+            }
+        });
+        unit.findAll(com.github.javaparser.ast.body.EnumDeclaration.class).forEach(declaration -> {
+            if (declaration.getImplementedTypes().stream().anyMatch(type -> type.getNameAsString().equals(role))) {
+                implementors.add(declaration.getNameAsString());
+            }
+        });
+        unit.findAll(com.github.javaparser.ast.body.RecordDeclaration.class).forEach(declaration -> {
+            if (declaration.getImplementedTypes().stream().anyMatch(type -> type.getNameAsString().equals(role))) {
+                implementors.add(declaration.getNameAsString());
+            }
+        });
+        unit.findAll(ObjectCreationExpr.class, creation -> creation.getAnonymousClassBody().isPresent()
+                        && creation.getType().getNameAsString().equals(role))
+                .forEach(creation -> implementors.add(name.map(ClassName::toString).orElse("?") + ":" + lineOf(creation)));
+    }
+
     /** La declaración del tipo principal, para un inspector del modelo. */
     Optional<TypeDeclaration<?>> mainDeclaration() {
         return mainType();

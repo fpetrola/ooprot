@@ -25,7 +25,8 @@ public final class Main {
 
     /** Permite simular un entorno sin JDK: {@code systemCompiler} devuelve nulo si solo hay un JRE. */
     Main(InputStream in, OutputStream out, PrintStream err, Supplier<JavaCompiler> systemCompiler) {
-        this.commands = List.of(new ServeCommand(in, out, err, systemCompiler));
+        this.commands = List.of(new ServeCommand(in, out, err, systemCompiler), new AcceptTreeCommand(
+                new PrintStream(out, true, java.nio.charset.StandardCharsets.UTF_8), err));
         this.err = err;
     }
 

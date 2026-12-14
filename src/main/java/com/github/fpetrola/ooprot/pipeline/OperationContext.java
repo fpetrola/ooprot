@@ -30,6 +30,7 @@ import com.github.fpetrola.ooprot.outcome.ServerFault;
 import com.github.fpetrola.ooprot.outcome.Timings;
 import com.github.fpetrola.ooprot.rules.RuleSet;
 import com.github.fpetrola.ooprot.rules.RuleVerdict;
+import com.github.fpetrola.ooprot.rules.session.ChannelFingerprint;
 import com.github.fpetrola.ooprot.workspace.ChangeSet;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
 import com.github.fpetrola.ooprot.workspace.TypeInspector;
@@ -62,6 +63,7 @@ final class OperationContext<I> {
     private Map<String, Map<String, Object>> metricsBefore = Map.of();
     private Map<String, Map<String, Object>> metricsAfter = Map.of();
     private RuleVerdict verdict = RuleVerdict.clean();
+    private List<Rejection> outOfChannel = List.of();
 
     /**
      * @param operationId  el nombre con que la operación se describe (para el {@code op} de cada resultado)
@@ -82,6 +84,8 @@ final class OperationContext<I> {
     /** Recorre las etapas en orden y devuelve el resultado. Todo rechazo o falla queda en la bitácora. */
     Outcome runThrough(List<Stage> stages) {
         try {
+            outOfChannel = workspace.outOfChannel().map(difference -> List.of(ChannelFingerprint.signal(
+                    difference.missing(), difference.extra(), difference.changed()))).orElse(List.of());
             stages.forEach(this::timed);
             return applied().withSession(journal.session().status());
         } catch (RejectedException e) {
@@ -181,8 +185,11 @@ final class OperationContext<I> {
         workspace.commit(changes, () -> journal.append(entryFor(applied())));
     }
 
+    /** Con la señal {@code OUT_OF_CHANNEL} primero si el dominio había cambiado fuera del protocolo (D-167). */
     private Applied applied() {
-        return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings, verdict.signals())
+        List<Rejection> signals = new java.util.ArrayList<>(outOfChannel);
+        signals.addAll(verdict.signals());
+        return new Applied(operationId, changes.files(), metricsBefore, metricsAfter, timings, signals)
                 .withNext(changes.next()).withReport(changes.report());
     }
 

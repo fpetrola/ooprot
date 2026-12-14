@@ -24,6 +24,14 @@ public final class RejectedException extends RuntimeException {
         this.violations = List.copyOf(violations);
     }
 
+    /** El mismo rechazo con esa violación primero (la principal): {@code OUT_OF_CHANNEL} antes que las reglas (D-167). */
+    public RejectedException precededBy(Rejection first) {
+        List<Rejection> all = new ArrayList<>();
+        all.add(first);
+        all.addAll(violations);
+        return new RejectedException(all);
+    }
+
     public Rejected outcomeFor(OperationId operation) {
         return new Rejected(operation, violations);
     }

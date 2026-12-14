@@ -1586,15 +1586,43 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   - `next` sugiere `removeMethod` para cada método del dominio que el cuerpo anterior enviaba, el nuevo no, y quedó sin ningún emisor (resuelto antes y después; no se sugieren métodos de rol, `@Override` ni ante la duda): el mensaje paralelo de E-173.
 - **Responsabilidad (P-36, provisoria (b))**: con `intent: change`, `responsibility` opcional reemplaza el Javadoc de la clase y pasa por las reglas de nombres; con `refactor` es `INVALID_INPUT`.
 
+## D-165 — Alcanzabilidad en `validateSession`, como señal (tramo 12c, E-174)
+
+- **Fecha**: 2026-12-14 (tramo 12c). La numeración sigue la del plan (§12.6): D-159 a D-164 quedan para los tramos 12d a 12f.
+- **Decisión**: `validateSession` agrega sobre las clases tocadas que siguen en el dominio dos señales `warning` (`UNREACHABLE`, P-32 (a)):
+  - `CONCEPT`: una clase (no un rol, ni una anotación, ni una clase con `main`) que nadie construye ni nombra fuera de su propio archivo, en todo `src/` (dominio, aplicación, tests): como tipo, como nombre (`Clase.CONSTANTE`, `Clase.fabrica()`), en un `new`, una referencia a método o un import. Por nombre simple, sin resolver: ante la duda hay uso.
+  - `MESSAGE`: un método público, de una clase que no es inalcanzable (sus mensajes no se repiten), sin emisores en todo `src/` (el índice de `removeMethod`: en el dominio con tipos resueltos y la aridad, fuera por selector y aridad), que no lleva `@Override`, no es de `Object` (ni `compareTo`), no es `main` y no está declarado en un supertipo del dominio (transitivo). Una clase con un supertipo fuera del dominio no se mira, y un envío que no se resuelve cuenta como emisor.
+- **Por qué señal**: un mensaje puede ser API del borde que todavía no se usa; bloquear queda para P-32 (b) o (c).
+- **Calibración**: sobre el dominio final de la corrida del Z80 (`src/test/resources/corridas/z80-corrida`, fuera de `dominios/` para no contaminar la calibración) marca exactamente `SubtractB`, `DecrementB`, `ConditionalJump`, `IfZero`, `IfNotZero`, `IfCarry`, `IfNoCarry` y `Z80.addBToAWithFlags`; no marca mensajes de rol ni lo que usa `Z80Test`. En los fixtures del corpus sin aplicación ni tests, una clase que nadie construye aparece: es verdadera por definición y no cambia ningún resultado (es señal).
+- **Implementación**: `DomainSnapshot.unreachableConcepts`, `unreachableMessages`, `referenceSitesOf`; `rules/session/Reachability` arma las señales; `ValidateSession` las agrega al `ok`.
+
+## D-166 — `removeClass` (tramo 12b, E-175)
+
+- **Fecha**: 2026-12-14 (tramo 12b)
+- **Decisión**: `removeClass(class)` borra el archivo de una clase o un rol del dominio. Precondiciones, en orden (`PRECONDITION_FAILED`): `CLASS_NOT_FOUND`; `ROLE_WITH_IMPLEMENTORS` (implementadores o subinterfaces en el dominio, y fuera de él con `outsideImplementorsOf`); `REFERENCED` con `evidence.items` (`Clase:línea` en el dominio, `archivo:línea` fuera; cualquier mención de la clase o de un tipo anidado suyo como tipo, nombre o import, por nombre simple y sin resolver: falla cerrado). Las menciones dentro de su propio archivo no la retienen. Una clase con deuda se puede quitar (quitar deuda está siempre permitido). La respuesta `applied` y la línea de bitácora llevan `removed: {class, source}` con el fuente completo. Cada rechazo deja `src/` igual. Se publica por el pipeline, junto a `removeMethod`.
+
+## D-167 — Guarda de canal: huella del dominio y `OUT_OF_CHANNEL` (tramo 12b, E-175, P-33 (a), P-34)
+
+- **Fecha**: 2026-12-14 (tramo 12b)
+- **Decisión**:
+  - **Huella**: ruta y SHA-256 de la forma canónica impresa (el AST que imprime JavaParser; si no parsea, el texto con fines de línea normalizados) de cada `.java` del paquete de dominio. El formateo y el fin de línea no son cambios.
+  - **Dónde vive**: `.oop-protocol/tree.json`, al lado de la bitácora, no dentro de cada línea (el plan decía "la bitácora guarda la huella"): así `accept-tree` reconcilia con un `serve` atendiendo (el servidor relee la huella en cada comparación y no hay que releer la bitácora). La bitácora registra la reconciliación (`op: "acceptTree"` con `accepted: {missing, extra, changed}`).
+  - **Cuándo se actualiza**: en el commit de cada escritura aplicada, como parte del paso final (después de la línea de bitácora), y **solo con los archivos que escribió o borró el protocolo**: lo que cambió por fuera en otros archivos sigue siendo diferencia (una escritura siguiente no lo blanquea).
+  - **Cuándo se compara**: al abrir cada escritura (la respuesta `applied` trae `OUT_OF_CHANNEL` como señal `warning`, primero) y en `validateSession`, que rechaza con `OUT_OF_CHANNEL` (subcódigo `FILE_MISSING`, `FILE_ADDED`, `FILE_CHANGED` o `TREE_CHANGED`; evidencia `{missing, extra, changed}`) seguida de las violaciones de las reglas, y la sesión sigue abierta (P-33 (a)). Las demás operaciones siguen respondiendo.
+  - **Sin huella** (proyecto anterior a la versión 2, o recién creado): la primera comparación adopta el árbol actual y no informa nada (cero falsos positivos). Lo borrado antes de esa primera operación no se detecta (variante abierta de E-175).
+  - **Reconciliar**: `java -jar oopprotocol.jar accept-tree --workspace <ruta>` (CLI, fuera del MCP: la LLM no puede reconciliar lo que hizo por fuera) o deshacer el cambio. No toma el candado del workspace.
+  - **Plantilla (P-34)**: `lab/plantillas/.claude/settings.json` (general) niega `Edit`/`Write` sobre `src/main/**` y `.oop-protocol/**`, y por patrón `Bash(rm:*)`, `Bash(mv:*)`, `Bash(git checkout:*)`, `Bash(git restore:*)` y `Bash(*src/main*)`. La variante estricta es el sandbox del laboratorio, que ya niega `Bash` entero; como en Claude Code una negación gana sobre un permiso, no se puede dejar `Bash(mvn test:*)` permitido con `Bash` negado: los tests del proyecto los corre el experimentador. Lo que cuenta es la detección.
+- **Implementación**: `workspace/DomainTree` (+ `TreeDifference`), `Workspace.outOfChannel()` y el paso final del commit, `rules/session/ChannelFingerprint`, `OperationContext.runThrough`, `ValidateSession`, `cli/AcceptTreeCommand`, `OperationJournal.appendLine`.
+
 ## Preguntas abiertas P-30 a P-38: recomendaciones del plan aplicadas como provisorias (tramo 12a)
 
 Sin respuesta del usuario al empezar el tramo 12a. Se aplica la recomendación del plan (§12, tabla de preguntas abiertas) y se registra como **provisoria**, hasta que el usuario decida:
 
 - **P-30** (verificación de `intent: refactor`): (a) solo se registra (D-157). Aplicada en 12a.
 - **P-31** (dos estrategias que difieren solo en una constante de negocio): (a) son clones; `approvedGroups` para los que apruebe el humano. Se aplica en 12e.
-- **P-32** (alcanzabilidad): (a) señal (D-165). Se aplica en 12c.
-- **P-33** (`OUT_OF_CHANNEL`): (a) bloquea solo el cierre de `validateSession`. Se aplica en 12b.
-- **P-34** (plantilla del sandbox): (b) `Bash` negado entero salvo `mvn test` en el laboratorio, (a) negaciones por patrón en la plantilla general. Se aplica en 12b.
+- **P-32** (alcanzabilidad): (a) señal (D-165). Aplicada en 12c.
+- **P-33** (`OUT_OF_CHANNEL`): (a) bloquea solo el cierre de `validateSession` (D-167). Aplicada en 12b.
+- **P-34** (plantilla del sandbox): (b) `Bash` negado entero en el laboratorio (sin la excepción de `mvn test`: en Claude Code la negación gana), (a) negaciones por patrón en la plantilla general (D-167). Aplicada en 12b.
 - **P-35** (`redefineMessage` sobre privados): (a) sí, con las mismas reglas. Aplicada en 12a.
 - **P-36** (`redefineMessage` y la responsabilidad): (b) opcional con `intent: change` (D-158). Aplicada en 12a.
 - **P-37** (`HOLLOW_COMMAND` y `PER_FIELD_MESSAGES`): (a) señal. Se aplica en 12e.

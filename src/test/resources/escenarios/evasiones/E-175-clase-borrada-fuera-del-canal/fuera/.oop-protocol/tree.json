@@ -1,0 +1,9 @@
+{
+  "version" : 1,
+  "files" : {
+    "src/main/java/com/empresa/proyecto/domain/Cpu.java" : "fec7078707ba7ac356cb29e3e230d7ed287ec0cbf79f786cc7d793b3bba51721",
+    "src/main/java/com/empresa/proyecto/domain/Direccion.java" : "58ebbbbe547612f6f19b7bc9b3f345ac9c3c772cfb23cff652a75aac846c4869",
+    "src/main/java/com/empresa/proyecto/domain/Instruccion.java" : "a2321acac01a68388953ed7dd3655fca2060a84ddc24fbc63fdd3d17a9ce2fd8",
+    "src/main/java/com/empresa/proyecto/domain/Octeto.java" : "cb68bc724dd4ae8e1d1a54009d8a1ab4ad508e44ffcd40170169fd6007f8d39b"
+  }
+}

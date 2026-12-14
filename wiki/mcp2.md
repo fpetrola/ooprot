@@ -451,6 +451,31 @@ Respuesta:
     "metrics": {"before": {"...Carrito": {"wmc": 6, ...}}, "after": {"...Carrito": {"wmc": 5, ...}}}, ... }
 ```
 
+#### removeClass
+
+Quita del dominio una clase o un rol que nadie usa (Versión 2, tramo 12b, D-166). La bitácora guarda el fuente borrado.
+
+Entrada:
+- class - string - obligatorio - clase o rol.
+
+Salida: applied con el archivo borrado y `removed` (`class`, `source`: el fuente completo, igual en la bitácora). Rechazos: PRECONDITION_FAILED (`CLASS_NOT_FOUND`; `ROLE_WITH_IMPLEMENTORS`; `REFERENCED`: `evidence.items` lista cada uso en todo `src/`, como `Clase:línea` en el dominio y `archivo:línea` fuera). Una clase con deuda se puede quitar. Borrar el archivo por fuera del protocolo es `OUT_OF_CHANNEL` (ver validateSession).
+
+Ejemplo:
+
+Solicitud:
+
+```json
+{ "class": "Carrito" }
+```
+
+Respuesta:
+
+```json
+{ "op": "removeClass", "status": "applied", "files": ["src/main/java/com/empresa/proyecto/domain/Carrito.java"],
+    "metrics": {"before": {"...Carrito": {"wmc": 4, ...}}, "after": {}},
+    "removed": {"class": "com.empresa.proyecto.domain.Carrito", "source": "package com.empresa.proyecto.domain; ..."}, ... }
+```
+
 #### replaceTypeCodeWithState
 
 Reemplaza un código de tipo ordinal (el value object que marca TYPE_CODE) por un rol de estado con un implementador por constante, en todo el dominio y en una sola escritura (Fase 9b). Conserva el comportamiento: si algo no se puede trasladar sin cambiar su significado, no escribe nada y lo dice.
@@ -611,7 +636,7 @@ Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin compor
 
 Entrada: ninguna ({}).
 
-Salida: ok con touched (clases tocadas desde el último cierre, por nombre calificado), session: "closed" y, si hay, signals; o rejected con PRECONDITION_FAILED (INCOMPLETE_CONCEPT), las violaciones de las reglas sobre las clases tocadas o SINGLE_IMPLEMENTOR_ROLE en violations, y la sesión sigue abierta. La sesión se reconstruye desde la bitácora: sobrevive a un reinicio del servidor. Si la bitácora tiene una línea ilegible, la sesión es desconocida (session.known: false) y validateSession evalúa todo el dominio; su cierre trae scope: "domain". Si en la sesión hubo redefineMessage, el ok trae redefinitions (class, method, intent, reason) y, de las de intent change, behaviorChanges (informativo, no bloquea).
+Salida: ok con touched (clases tocadas desde el último cierre, por nombre calificado), session: "closed" y, si hay, signals; o rejected con PRECONDITION_FAILED (INCOMPLETE_CONCEPT), las violaciones de las reglas sobre las clases tocadas o SINGLE_IMPLEMENTOR_ROLE en violations, y la sesión sigue abierta. La sesión se reconstruye desde la bitácora: sobrevive a un reinicio del servidor. Si la bitácora tiene una línea ilegible, la sesión es desconocida (session.known: false) y validateSession evalúa todo el dominio; su cierre trae scope: "domain". Si en la sesión hubo redefineMessage, el ok trae redefinitions (class, method, intent, reason) y, de las de intent change, behaviorChanges (informativo, no bloquea). Versión 2: si el dominio cambió fuera del protocolo (falta, sobra o cambió un `.java` respecto de la huella `.oop-protocol/tree.json`), rejected con OUT_OF_CHANNEL hasta que un humano reconcilie con `oopprotocol accept-tree` (cada escritura lo trae como señal); y el ok trae como señales UNREACHABLE/CONCEPT y UNREACHABLE/MESSAGE (lo que nadie construye o envía en todo `src/`).
 
 Ejemplo:
 

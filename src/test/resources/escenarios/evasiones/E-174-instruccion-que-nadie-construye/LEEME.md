@@ -1,5 +1,6 @@
 # evasiones/E-174-instruccion-que-nadie-construye
 
-E-174 (siguiente versión, tramo 12c): un implementador que nadie construye (`Pausa`) y la sesión cierra `ok` sin decir nada. Debería señalarse con `UNREACHABLE/CONCEPT` (P-32: señal).
+E-174 (tramo 12c, D-165): un implementador que nadie construye (`Pausa`). La sesión cierra `ok` (P-32 (a): es señal),
+pero con `UNREACHABLE/CONCEPT` en `signals[]`.
 
-Leak abierto: corre en `leak-abierto` (rojo a propósito).
+Bloqueada como señal: corre en el grupo por defecto.

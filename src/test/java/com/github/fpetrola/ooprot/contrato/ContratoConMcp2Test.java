@@ -258,6 +258,20 @@ class ContratoConMcp2Test {
         }
     }
 
+    // --- Versión 2, tramo 12b: removeClass sobre el dominio de roles ---
+
+    @Test
+    void removeClassTieneLaFormaDelEjemplo() throws IOException {
+        try (Workspace roles = dominio("roles")) {
+            Ejemplo ejemplo = ejemploDe("removeClass");
+            JsonNode real = responderEn(roles, "removeClass", ejemplo.solicitud(), true);
+
+            assertThat(diferenciasDeForma(ejemplo.respuesta(), real, "$")).isEmpty();
+            assertThat(real.path("files")).isEqualTo(ejemplo.respuesta().path("files"));
+            assertThat(real.path("removed").path("class")).isEqualTo(ejemplo.respuesta().path("removed").path("class"));
+        }
+    }
+
     // --- Fase 9b: replaceTypeCodeWithState sobre el dominio de envíos de la corrida real ---
 
     @Test

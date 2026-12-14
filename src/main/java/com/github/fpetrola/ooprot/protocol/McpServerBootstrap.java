@@ -47,7 +47,8 @@ public final class McpServerBootstrap {
             del tipo del rol (initial: new EstadoInicial()) y lo cambia con estado = estado.siguiente(). No preguntar \
             el tipo (instanceof, códigos, textos o enums comparados en cadena, banderas como esTarjeta()): mandar el \
             mensaje; TYPE_DISPATCH rechaza el despacho por tipo. generalizeCollaborator pasa un colaborador de \
-            la clase concreta al rol; removeMethod quita un método que nadie envía.
+            la clase concreta al rol; removeMethod quita un método que nadie envía y removeClass una clase o un rol \
+            que nadie usa.
             4. Refactorings sobre código existente: replaceTypeCodeWithState reemplaza un código de tipo (un value \
             object con constantes que se comparan) por un rol de estado con un implementador por constante; \
             replaceConditionalWithPolymorphism pasa un instanceof, un switch por patrón o una bandera sobre un \
@@ -57,7 +58,9 @@ public final class McpServerBootstrap {
             5. Cerrar: validateSession reevalúa lo tocado en la sesión y la cierra; un concepto sin mensajes públicos \
             no cierra (INCOMPLETE_CONCEPT), ni un rol con menos de 2 implementadores que no sea un puerto aprobado \
             (SINGLE_IMPLEMENTOR_ROLE). describeModel y cada applied traen session (open, pending: cuántas clases \
-            tocadas faltan validar): el trabajo no está terminado mientras la sesión esté abierta.
+            tocadas faltan validar): el trabajo no está terminado mientras la sesión esté abierta. Los archivos del \
+            dominio no se borran, mueven ni editan por fuera del protocolo: el servidor lo detecta (OUT_OF_CHANNEL) y \
+            la sesión no cierra hasta que un humano lo reconcilie.
             6. Si el protocolo no alcanza (por ejemplo, un dato que tiene que salir por la frontera), escalate deja \
             una propuesta para revisión humana; no toca código.
 

@@ -3,5 +3,6 @@
 src/main/java/com/empresa/proyecto/domain/**/*.java
 .oop-protocol/audit.jsonl
 .oop-protocol/serve.lock
+.oop-protocol/tree.json
 .oop-protocol/escalations/
 .oop-protocol/recovered/

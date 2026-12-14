@@ -259,6 +259,153 @@ public final class DomainSnapshot {
         return outside.implementorsOf(roleNames, functional);
     }
 
+    /**
+     * Los lugares de todo {@code src/} que nombran la clase o alguno de sus tipos anidados, salvo su propio archivo: en el
+     * dominio como {@code Clase:línea}, fuera de él como {@code archivo:línea}. Por nombre simple y sin resolver (falla
+     * cerrado). Tramo 12b, {@code removeClass} y la alcanzabilidad de {@code validateSession}.
+     */
+    public List<String> referenceSitesOf(ClassName name) {
+        Optional<DomainType> own = typeNamed(name);
+        Set<String> names = own.map(DomainType::declaredNames).orElse(Set.of(name.toString()));
+        List<String> sites = new ArrayList<>();
+        types.values().stream().filter(type -> own.map(found -> found != type).orElse(true))
+                .forEach(type -> type.addReferenceSitesOf(names, sites));
+        names.forEach(simple -> outside.usesOf(simple, Set.of()).stream().filter(site -> !sites.contains(site))
+                .forEach(sites::add));
+        return List.copyOf(sites);
+    }
+
+    /** Los tipos del dominio y los lugares de fuera de él que implementan o extienden el rol (tramo 12b). */
+    public List<String> implementorsOf(ClassName role) {
+        List<String> implementors = new ArrayList<>();
+        types.values().forEach(type -> type.addImplementorsOf(role.toString(), implementors));
+        implementors.addAll(outside.implementorsOf(Set.of(role.toString()), false));
+        return List.copyOf(implementors);
+    }
+
+    /**
+     * {@code UNREACHABLE/CONCEPT} (D-165, tramo 12c): de esas clases (por nombre calificado), las que nadie construye ni
+     * nombra fuera de su propia declaración, en todo {@code src/}. Los roles y las clases con {@code main} no cuentan. Ante
+     * la duda (un nombre ambiguo), no se marca: es una señal y no tiene falsos positivos.
+     */
+    public List<String> unreachableConcepts(Collection<String> qualifiedNames) {
+        Set<String> wanted = Set.copyOf(qualifiedNames);
+        List<String> unreachable = new ArrayList<>();
+        types.values().forEach(type -> type.qualifiedName().filter(wanted::contains).ifPresent(qualified -> {
+            Optional<TypeDeclaration<?>> main = type.mainDeclaration();
+            if (main.isEmpty() || isRole(main.get()) || main.get().isAnnotationDeclaration() || hasMain(main.get())) {
+                return;
+            }
+            try {
+                if (referenceSitesOf(new ClassName(main.get().getNameAsString())).isEmpty()) {
+                    unreachable.add(qualified);
+                }
+            } catch (RejectedException | IllegalArgumentException e) {
+                // Ambiguo o sin nombre de clase válido: no se marca.
+            }
+        }));
+        return unreachable.stream().sorted().toList();
+    }
+
+    /**
+     * {@code UNREACHABLE/MESSAGE} (D-165, tramo 12c): de esas clases (salvo las inalcanzables), los métodos públicos sin
+     * emisores en todo {@code src/} (como {@code removeMethod}: en el dominio con tipos resueltos, fuera por selector y
+     * aridad), que no cumplen un mensaje de un rol o supertipo del dominio, no redefinen uno de {@code Object} ni llevan
+     * {@code @Override}. Una clase con un supertipo fuera del dominio no se mira (no se sabe qué mensajes cumple), y un
+     * envío que no se puede resolver cuenta como emisor: es una señal y no tiene falsos positivos.
+     */
+    public Map<String, List<String>> unreachableMessages(Collection<String> qualifiedNames) {
+        Set<String> concepts = Set.copyOf(unreachableConcepts(qualifiedNames));
+        Set<String> wanted = Set.copyOf(qualifiedNames);
+        Map<String, List<String>> unreachable = new TreeMap<>();
+        types.values().forEach(type -> type.qualifiedName().filter(wanted::contains)
+                .filter(qualified -> !concepts.contains(qualified)).ifPresent(qualified -> type.mainDeclaration()
+                        .filter(main -> !isRole(main) && !main.isAnnotationDeclaration())
+                        .flatMap(this::inheritedSignatures)
+                        .ifPresent(inherited -> {
+                            List<String> messages = unreachableMessagesOf(type.mainDeclaration().get(), inherited);
+                            if (!messages.isEmpty()) {
+                                unreachable.put(qualified, messages);
+                            }
+                        })));
+        return Collections.unmodifiableMap(unreachable);
+    }
+
+    private static final Set<String> OBJECT_METHODS = Set.of("equals/1", "hashCode/0", "toString/0", "clone/0",
+            "finalize/0", "compareTo/1");
+
+    private List<String> unreachableMessagesOf(TypeDeclaration<?> main, Set<String> inherited) {
+        List<String> messages = new ArrayList<>();
+        ClassName owner = new ClassName(main.getNameAsString());
+        for (com.github.javaparser.ast.body.MethodDeclaration method : main.getMethods()) {
+            String signature = method.getNameAsString() + "/" + method.getParameters().size();
+            if (!method.isPublic() || method.getAnnotationByName("Override").isPresent()
+                    || OBJECT_METHODS.contains(signature) || inherited.contains(signature)
+                    || method.getNameAsString().equals("main")) {
+                continue;
+            }
+            try {
+                List<String> sites = sendSitesOf(owner, new Selector(method.getNameAsString()),
+                        java.util.OptionalInt.of(method.getParameters().size()),
+                        node -> node.findAncestor(com.github.javaparser.ast.body.MethodDeclaration.class)
+                                .filter(enclosing -> enclosing == method).isPresent());
+                if (sites.isEmpty()) {
+                    messages.add(signature);
+                }
+            } catch (RejectedException | IllegalArgumentException e) {
+                // Un envío sin resolver o un nombre ambiguo cuenta como emisor.
+            }
+        }
+        return messages;
+    }
+
+    /**
+     * Las firmas ({@code selector/aridad}) que declaran los supertipos del dominio de la clase, transitivamente; vacío
+     * (sin respuesta) si algún supertipo está fuera del dominio.
+     */
+    private Optional<Set<String>> inheritedSignatures(TypeDeclaration<?> type) {
+        Set<String> signatures = new LinkedHashSet<>();
+        Set<String> visited = new LinkedHashSet<>();
+        List<TypeDeclaration<?>> pending = new ArrayList<>(List.of(type));
+        while (!pending.isEmpty()) {
+            TypeDeclaration<?> current = pending.removeFirst();
+            List<com.github.javaparser.ast.type.ClassOrInterfaceType> supertypes = new ArrayList<>();
+            if (current instanceof com.github.javaparser.ast.nodeTypes.NodeWithImplements<?> implementing) {
+                supertypes.addAll(implementing.getImplementedTypes());
+            }
+            if (current instanceof com.github.javaparser.ast.nodeTypes.NodeWithExtends<?> extending) {
+                supertypes.addAll(extending.getExtendedTypes());
+            }
+            for (com.github.javaparser.ast.type.ClassOrInterfaceType supertype : supertypes) {
+                String name = supertype.getNameAsString();
+                if (!visited.add(name)) {
+                    continue;
+                }
+                Optional<TypeDeclaration<?>> declared;
+                try {
+                    declared = typeNamed(new ClassName(name)).flatMap(DomainType::mainDeclaration);
+                } catch (RejectedException | IllegalArgumentException e) {
+                    return Optional.empty();
+                }
+                if (declared.isEmpty()) {
+                    return Optional.empty();
+                }
+                declared.get().getMethods().forEach(method -> signatures.add(method.getNameAsString() + "/"
+                        + method.getParameters().size()));
+                pending.add(declared.get());
+            }
+        }
+        return Optional.of(signatures);
+    }
+
+    private static boolean isRole(TypeDeclaration<?> type) {
+        return type instanceof ClassOrInterfaceDeclaration declaration && declaration.isInterface();
+    }
+
+    private static boolean hasMain(TypeDeclaration<?> type) {
+        return type.getMethods().stream().anyMatch(method -> method.isStatic() && method.getNameAsString().equals("main"));
+    }
+
     /** Propone borrar el archivo de una clase del dominio (Fase 9b). */
     public ChangeSet deleting(ClassName name) {
         return typeNamed(name).map(DomainType::deletion)

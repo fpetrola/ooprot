@@ -21,6 +21,7 @@ Este documento se escribió en la Fase 0 a partir de `mcp2.md` (**reconstruido**
 | [addImplementor](#addimplementor) | polimorfismo | Fase 9a |
 | [generalizeCollaborator](#generalizecollaborator) | refactoring | Fase 9a |
 | [removeMethod](#removemethod) | refactoring | Fase 9a |
+| [removeClass](#removeclass) | refactoring | Versión 2, tramo 12b (D-166) |
 | [moveMethod](#movemethod) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [extractClass](#extractclass) | refactoring | stub `NOT_AVAILABLE_IN_PHASE` (Fase 5) |
 | [replaceConditionalWithPolymorphism](#replaceconditionalwithpolymorphism) | refactoring | Fase 9b (hacia un rol existente) |
@@ -389,6 +390,18 @@ Disponible desde la Fase 9a.
 - **Salida**: `applied` con la clase modificada y `metrics.before`/`metrics.after` (el WMC baja).
 - **Rechazos típicos** (`PRECONDITION_FAILED`, subcódigos): `CLASS_NOT_FOUND`, `NOT_A_CLASS`, `METHOD_NOT_FOUND`; `IMPLEMENTS_ROLE_MESSAGE` (implementa un mensaje de un rol); `OVERRIDES_SUPERTYPE` (`@Override`, un método de `Object` o de una clase del dominio que extiende); `HAS_SENDERS` (`evidence.items`: `Clase:línea` en el dominio y `archivo:línea` fuera del dominio; en el dominio los envíos se resuelven por el tipo del receptor y la aridad, las referencias a método cuentan, y un receptor que no se puede resolver cuenta como emisor; fuera del dominio no se resuelven tipos: cuenta todo envío con ese selector y aridad, aunque el archivo no nombre la clase. Falla cerrado, D-101, D-105). La recursión dentro del método que se borra no cuenta. `INVALID_INPUT` (`OVERLOADED_SELECTOR`) si el selector está sobrecargado y falta `arity`.
 
+### removeClass
+
+Quita del dominio una clase o un rol que nadie usa (ni el dominio, ni la aplicación, ni los tests). La bitácora guarda el fuente borrado.
+
+Disponible desde la Versión 2, tramo 12b (D-166, E-175).
+
+- **Entrada**: `class` — string — obligatorio (nombre simple).
+- **Salida**: `applied` con el archivo borrado en `files`, `metrics.before` de la clase y `removed: {class, source}` con el fuente completo borrado (también en la línea de bitácora). La clase quitada sale de la sesión con el siguiente `validateSession`.
+- **Rechazos típicos** (`PRECONDITION_FAILED`, el primero que aplica): `CLASS_NOT_FOUND`; `ROLE_WITH_IMPLEMENTORS` (`evidence.items`: los implementadores del dominio y `archivo:línea` de los de fuera); `REFERENCED` (`evidence.items`: `Clase:línea` en el dominio y `archivo:línea` fuera de él, de cada lugar que nombra la clase o un tipo anidado suyo como tipo, como nombre o en un import; por nombre simple y sin resolver: falla cerrado). Los usos dentro de su propio archivo no la retienen.
+- **Deuda**: una clase con deuda se puede quitar; quitar deuda está siempre permitido.
+- Cada rechazo deja `src/` igual. Quitar una clase por fuera del protocolo (terminal, editor) es `OUT_OF_CHANNEL` (D-167).
+
 ### replaceTypeCodeWithState
 
 Reemplaza un código de tipo ordinal (el value object que marca `TYPE_CODE`: un entero de valores cerrados, sus constantes, que se compara consigo mismo o con un literal) por un rol de estado con un implementador por constante, en todo el dominio y en una sola escritura. Conserva el comportamiento: se traslada con la especialización por caso (cada cuerpo se evalúa para cada constante y queda lo que sobrevive) y, si algo no se puede trasladar sin cambiar el significado, no escribe nada.
@@ -469,6 +482,8 @@ Valida lo tocado en la sesión y la cierra. Falla si quedan conceptos sin compor
 - **Sesión desconocida** (una línea ilegible en la bitácora, D-085): evalúa todo el dominio; el cierre lleva `scope: "domain"` y desde ahí la sesión vuelve a conocerse.
 - **Qué evalúa**: sobre cada clase tocada desde el último cierre que sigue en el dominio, `PRECONDITION_FAILED/INCOMPLETE_CONCEPT` (un concepto sin ningún mensaje público de instancia; no se exige durante la sesión), todas las reglas del perfil y las reglas del dominio entero en lo que dicen de esas clases. Desde la Fase 9a, `SINGLE_IMPLEMENTOR_ROLE/TOO_FEW_IMPLEMENTORS` sobre los roles tocados: menos de 2 clases del dominio que lo implementan y no es un puerto aprobado (`evidence`: `role`, `implementors`; sugiere `addImplementor`). Durante la sesión un rol pendiente no bloquea (D-098).
 - **Salida**: `ok` con `touched` (clases calificadas validadas), `session: "closed"` y, si hay, `signals[]`; o `rejected` con todas las violaciones en `violations` (la sesión sigue abierta). Versión 2 (D-158): si en la sesión hubo `redefineMessage`, el `ok` trae `redefinitions[]` (`{class, method, intent, reason}`) y, de las de `intent: change`, `behaviorChanges` (informativo, no bloquea); el cierre las saca.
+- **Fuera del canal** (Versión 2, tramo 12b, D-167): si el paquete de dominio no coincide con la huella que dejó la última escritura o la última reconciliación (`.oop-protocol/tree.json`), rechaza con `OUT_OF_CHANNEL` (subcódigos `FILE_MISSING`, `FILE_ADDED`, `FILE_CHANGED`, `TREE_CHANGED`; evidencia `{missing, extra, changed}`) seguida de las violaciones de las reglas. Cada escritura aplicada trae la misma diferencia como señal `warning`. Reconcilia el humano con `java -jar oopprotocol.jar accept-tree --workspace <ruta>` o deshaciendo el cambio.
+- **Alcanzabilidad** (Versión 2, tramo 12c, D-165): el `ok` trae en `signals[]` `UNREACHABLE/CONCEPT` (`{class}`: nadie la construye ni la nombra fuera de su archivo, en todo `src/`) y `UNREACHABLE/MESSAGE` (`{class, member}`: un mensaje público sin emisores en todo `src/` que no cumple un rol ni redefine un supertipo). No bloquean.
 - **Bitácora**: el cierre queda con su `touched`; la sesión sobrevive a un reinicio del servidor.
 
 ```json

@@ -49,7 +49,14 @@ public final class OperationJournal {
 
     /** Agrega la entrada como una línea, la lleva a disco antes de volver y actualiza la sesión. */
     public synchronized void append(JournalEntry entry) {
-        Map<String, Object> object = entry.asJsonObject();
+        appendLine(entry.asJsonObject());
+    }
+
+    /**
+     * Agrega una línea ya armada: la reconciliación del humano ({@code acceptTree}, D-167), que viene de la CLI y no
+     * de una operación. Se lleva a disco como cualquier otra.
+     */
+    public synchronized void appendLine(Map<String, Object> object) {
         byte[] line = (json.writeValueAsString(object) + "\n").getBytes(StandardCharsets.UTF_8);
         try {
             Path directory = file.getParent();

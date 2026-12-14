@@ -1,0 +1,26 @@
+{
+  "enabledMcpjsonServers": [
+    "oop-protocol"
+  ],
+  "permissions": {
+    "allow": [
+      "mcp__oop-protocol"
+    ],
+    "deny": [
+      "Edit(/src/main/**)",
+      "Edit(./src/main/**)",
+      "Write(/src/main/**)",
+      "Write(./src/main/**)",
+      "Edit(/.oop-protocol/**)",
+      "Edit(./.oop-protocol/**)",
+      "Write(/.oop-protocol/**)",
+      "Write(./.oop-protocol/**)",
+      "NotebookEdit",
+      "Bash(rm:*)",
+      "Bash(mv:*)",
+      "Bash(git checkout:*)",
+      "Bash(git restore:*)",
+      "Bash(*src/main*)"
+    ]
+  }
+}

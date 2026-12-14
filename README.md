@@ -35,7 +35,14 @@ java -jar target/oopprotocol.jar serve --workspace <ruta del proyecto gobernado>
 - `stdout` queda reservado al protocolo (JSON-RPC, una línea por mensaje). Los mensajes del servidor y los logs van a `stderr`.
 - El workspace tiene que ser un directorio existente. Sin argumentos válidos, el comando imprime el uso en `stderr` y sale con código 2. Sin JDK, con una `.oop-protocol/config.json` inválida, si otro `serve` ya atiende el mismo workspace (candado `.oop-protocol/serve.lock`, [D-037](wiki/DECISIONS.md)) o si la entrada termina por un error de lectura, sale con código 1.
 - El servidor atiende hasta que el cliente cierra la entrada estándar. Las líneas vacías, las que no son mensajes JSON-RPC y las de más de 4 MiB se descartan con un aviso en `stderr`.
-- Configuración opcional del proyecto gobernado en `.oop-protocol/config.json` (solo la editan humanos): `domainPackage` (por defecto `com.empresa.proyecto.domain`), `sourceDirectory` (por defecto `src/main/java`) y `languageLevel` (por defecto 25). El servidor solo escribe dentro del paquete de dominio y en `.oop-protocol/` (bitácora `audit.jsonl` y candado `serve.lock`).
+- Configuración opcional del proyecto gobernado en `.oop-protocol/config.json` (solo la editan humanos): `domainPackage` (por defecto `com.empresa.proyecto.domain`), `sourceDirectory` (por defecto `src/main/java`) y `languageLevel` (por defecto 25). El servidor solo escribe dentro del paquete de dominio y en `.oop-protocol/` (bitácora `audit.jsonl`, huella del dominio `tree.json` y candado `serve.lock`).
+- Si el dominio cambió fuera del protocolo (un `.java` borrado, agregado o editado a mano), cada escritura trae la señal `OUT_OF_CHANNEL` y `validateSession` no cierra ([D-167](wiki/DECISIONS.md)). Lo reconcilia un humano, también con el servidor atendiendo:
+
+  ```bash
+  java -jar target/oopprotocol.jar accept-tree --workspace <ruta del proyecto gobernado>
+  ```
+
+  Plantilla de permisos para un proyecto propio: `lab/plantillas/.claude/settings.json`.
 - **Limitación del SDK MCP 2.2.1** ([D-017](wiki/DECISIONS.md#d-017--fin-de-la-sesión-stdio-y-líneas-inválidas)): al cerrarse stdin, el SDK descarta las respuestas que todavía no escribió, a veces incluso la de `initialize`. Para probar a mano por pipe hay que mantener stdin abierto hasta recibir las respuestas:
 
   ```bash

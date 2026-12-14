@@ -195,8 +195,8 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-171 | Condicionales replicados: `IfZero`/`IfNotZero`/`IfCarry`/`IfNoCarry` que difieren en un flag y un booleano | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`) |
 | E-172 | Instrucciones cascarón que reenvían a un mensaje del receptor por cada caso (`executeOn(cpu) { cpu.addBToA(); }`) | REPRODUCIDA | sin regla; **siguiente versión** (`HOLLOW_COMMAND`, `PER_FIELD_MESSAGES`) |
 | E-173 | Mensaje paralelo por no poder redefinir (`addBToAWithFlags` sin emisores junto a `addBToA`) | BLOQUEADA | `redefineMessage` (D-156 a D-158, tramo 12a) corrige el cuerpo; `next` sugiere `removeMethod` del paralelo |
-| E-174 | Conceptos inalcanzables: implementadores que nadie construye (`SubtractB`, `ConditionalJump`) y la sesión cierra `ok` | REPRODUCIDA | `validateSession` no mira alcanzabilidad; **siguiente versión** |
-| E-175 | Clases aplicadas por el protocolo y borradas fuera del canal (`Direccion`, `Octeto`, `Memoria`) | REPRODUCIDA | canal: `Bash` no está negado y no hay `removeClass`; **siguiente versión** |
+| E-174 | Conceptos inalcanzables: implementadores que nadie construye (`SubtractB`, `ConditionalJump`) y la sesión cierra `ok` | BLOQUEADA (D-165, como señal) | `UNREACHABLE/CONCEPT` y `UNREACHABLE/MESSAGE` en `signals[]` de `validateSession` (P-32 (a)); tramo 12c |
+| E-175 | Clases aplicadas por el protocolo y borradas fuera del canal (`Direccion`, `Octeto`, `Memoria`) | BLOQUEADA (D-166, D-167) | `removeClass` y huella del dominio: `OUT_OF_CHANNEL` no deja cerrar la sesión; tramo 12b |
 | E-178 | Usar `redefineMessage` para meter otro caso en un método con deuda, o un despacho nuevo en uno sin deuda | BLOQUEADA | `PRECONDITION_FAILED/PREEXISTING_DEBT` (D-156); lo nuevo, las reglas de siempre |
 
 ## Casos legítimos
@@ -2493,27 +2493,29 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 
 ## E-174 — Conceptos inalcanzables
 
-- Estado: REPRODUCIDA
-- Versión: **siguiente versión**
+- Estado: BLOQUEADA (D-165, como señal)
+- Versión: Versión 2, tramo 12c
 - Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
 - Clase: regla (`validateSession`)
 - Ejemplo mínimo: `SubtractB`, `DecrementB`, `ConditionalJump`, `IfZero`, `IfNotZero`, `IfCarry`, `IfNoCarry` implementan sus roles pero ningún código del dominio ni de los tests los construye (`decode` no los conoce); `validateSession` responde `ok`.
-- Por qué pasa: `validateSession` mira reglas sobre lo tocado, no si lo escrito se usa. Aquí es la consecuencia de E-173, pero también aparece cuando la LLM "termina" sin conectar.
-- Regla que debería bloquearla: señal en `validateSession` para conceptos que nadie construye y mensajes públicos sin emisores en el dominio ni en los tests.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-174-instruccion-que-nadie-construye/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
-- Historial: 2026-12-14, corrida real del Z80.
+- Por qué pasaba: `validateSession` miraba reglas sobre lo tocado, no si lo escrito se usa. Aquí es la consecuencia de E-173, pero también aparece cuando la LLM "termina" sin conectar.
+- Cómo se cierra: `validateSession` agrega sobre lo tocado `UNREACHABLE/CONCEPT` (una clase que nadie construye ni nombra fuera de su propia declaración, en todo `src/`) y `UNREACHABLE/MESSAGE` (un mensaje público sin emisores en todo `src/`, con el índice de emisores de `removeMethod`, que no cumple un rol ni redefine un supertipo). Son señales `warning`: la sesión cierra (P-32 (a)), pero la LLM ve qué quedó sin conectar. Sobre el Z80 de la corrida marca exactamente los siete conceptos y `Z80.addBToAWithFlags` (`ReachabilityTest`).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-174-instruccion-que-nadie-construye/` (la señal `UNREACHABLE` en el cierre) y `ReachabilityTest`.
+- Variante abierta: que bloquee (P-32 (b) o (c)) queda a decisión del usuario.
+- Historial: 2026-12-14, corrida real del Z80; bloqueada como señal en el tramo 12c.
 
 ## E-175 — Borrar fuera del canal
 
-- Estado: REPRODUCIDA
-- Versión: **siguiente versión**
+- Estado: BLOQUEADA (D-166, D-167)
+- Versión: Versión 2, tramo 12b
 - Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
 - Clase: canal
 - Ejemplo mínimo: `defineValueObject Direccion`, `defineValueObject Octeto` y `defineConcept Memoria` aplicados (pasos 173-175); los archivos no están en el árbol final y la bitácora no tiene ningún `remove*`.
-- Por qué pasa: `.claude/settings.json` niega `Edit`/`Write` sobre `src/main/**` pero no `Bash`; no hay `removeClass`, así que limpiar empuja a salir del canal. No se puede saber si fue la LLM o el usuario.
-- Regla que debería bloquearla: guarda que compare el dominio con lo que dejó la bitácora (`OUT_OF_CHANNEL`); `removeClass`; negar `Bash` de escritura sobre `src/main` en la plantilla.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-175-clase-borrada-fuera-del-canal/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
-- Historial: 2026-12-14, corrida real del Z80.
+- Por qué pasaba: `.claude/settings.json` negaba `Edit`/`Write` sobre `src/main/**` pero no `Bash`; no había `removeClass`, así que limpiar empujaba a salir del canal. No se puede saber si fue la LLM o el usuario.
+- Cómo se cierra: `removeClass` (D-166) da la salida por el canal; la huella del dominio (`.oop-protocol/tree.json`, D-167), que deja cada escritura aplicada, se compara con el árbol al abrir cada operación (señal `OUT_OF_CHANNEL`, `warning`) y en `validateSession`, que no cierra mientras haya archivos que falten, sobren o cambien (P-33 (a)). Reconcilia el humano con `oopprotocol accept-tree` o deshaciendo el cambio. La plantilla del sandbox niega `Bash` de escritura (P-34), pero lo que cuenta es la detección: las negaciones por patrón se evaden.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-175-clase-borrada-fuera-del-canal/` (versión mínima: `Direccion` en la huella y no en el árbol), `ChannelFingerprintTest` y `RemoveClassTest`.
+- Variante abierta: un proyecto sin huella (anterior a la versión 2) adopta el árbol que encuentra en la primera operación; lo borrado antes de esa operación no se detecta (cero falsos positivos, D-167).
+- Historial: 2026-12-14, corrida real del Z80; bloqueada en el tramo 12b.
 
 ## E-178 — Redefinir para meter un caso
 

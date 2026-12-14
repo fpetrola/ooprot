@@ -94,6 +94,8 @@ class ServidorDeProduccionPorStdioTest {
             assertThat(guia).doesNotContain("exposeForBoundary");
             // Tramo 12a (D-156): la guía enseña a corregir un cuerpo en lugar de agregar un mensaje paralelo (E-173).
             assertThat(guia).contains("redefineMessage");
+            // Tramo 12b (D-166, D-167): quitar una clase por el protocolo, y que el canal se vigila (E-175).
+            assertThat(guia).contains("removeClass", "OUT_OF_CHANNEL");
         });
     }
 
@@ -111,7 +113,7 @@ class ServidorDeProduccionPorStdioTest {
             });
             assertThat(nombres).containsExactlyInAnyOrder("describeModel", "readSource", "smells", "defineConcept",
                     "defineValueObject", "addCollaborator", "defineMessage", "redefineMessage", "defineRole", "addImplementor",
-                    "generalizeCollaborator", "removeMethod", "moveMethod", "extractClass",
+                    "generalizeCollaborator", "removeMethod", "removeClass", "moveMethod", "extractClass",
                     "replaceConditionalWithPolymorphism", "replacePrimitiveWithObject", "replaceTypeCodeWithState",
                     "validateSession", "escalate");
         });

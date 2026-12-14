@@ -12,6 +12,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -52,6 +53,7 @@ public final class Workspace implements AutoCloseable {
     private final FileLock processLock;
     private final ReadWriteLock diskLock = new ReentrantReadWriteLock(true);
     private final OperationJournal journal;
+    private final DomainTree tree;
 
     /** Con el candado ya tomado: lee la bitácora (y reconstruye la sesión) sin que otro proceso la esté escribiendo. */
     private Workspace(Path root, ProtectedConfig config, FileLock processLock) {
@@ -59,6 +61,7 @@ public final class Workspace implements AutoCloseable {
         this.config = config;
         this.processLock = processLock;
         this.journal = new OperationJournal(root.resolve(PROTOCOL_DIRECTORY).resolve(JOURNAL_FILE));
+        this.tree = DomainTree.of(root, config);
     }
 
     /**
@@ -184,9 +187,26 @@ public final class Workspace implements AutoCloseable {
         });
         diskLock.writeLock().lock();
         try {
-            new AtomicWriter(root).write(changes, finalStep);
+            new AtomicWriter(root).write(changes, () -> {
+                finalStep.run();
+                tree.record(changes);
+            });
         } finally {
             diskLock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Lo que cambió en el paquete de dominio fuera del protocolo desde la última escritura aplicada o la última
+     * reconciliación ({@code accept-tree}): archivos que faltan, sobran o cambiaron ({@code OUT_OF_CHANNEL}, D-167).
+     * Vacío si el árbol coincide con la huella, o si todavía no había huella (se adopta el árbol actual).
+     */
+    public Optional<DomainTree.TreeDifference> outOfChannel() {
+        diskLock.readLock().lock();
+        try {
+            return tree.differences();
+        } finally {
+            diskLock.readLock().unlock();
         }
     }
 
