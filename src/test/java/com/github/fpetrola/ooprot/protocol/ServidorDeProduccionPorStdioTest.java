@@ -115,7 +115,7 @@ class ServidorDeProduccionPorStdioTest {
                     "defineValueObject", "addCollaborator", "defineMessage", "redefineMessage", "defineRole", "addImplementor",
                     "generalizeCollaborator", "removeMethod", "removeClass", "moveMethod", "extractClass",
                     "replaceConditionalWithPolymorphism", "replacePrimitiveWithObject", "replaceTypeCodeWithState",
-                    "validateSession", "escalate");
+                    "parameterizeClasses", "validateSession", "escalate");
         });
     }
 

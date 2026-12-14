@@ -166,8 +166,23 @@ final class OperationContext<I> {
         verdict = verdict.plus(RuleVerdict.combining(touched.entrySet().stream().map(entry -> entry.getValue()
                         .markingPreexistingFrom(previously.getOrDefault(entry.getKey(), RuleVerdict.clean()))
                         .tolerating(toleratedDebt).toleratingAlways(changes.toleratedResult())).toList()))
-                .plus(after.inspectModel(rules::evaluateModel).aboutAny(affected));
+                .plus(modelVerdict(rules, affected));
         verdict.enforceBeforeCompiling();
+    }
+
+    /**
+     * Las reglas del dominio entero en lo que dicen de las clases afectadas. La deuda de modelo que no congela sus clases
+     * ({@link RuleVerdict#MODEL_DEBT_THAT_DOES_NOT_FREEZE}, D-163) se tolera si la clase ya la tenía antes de la escritura:
+     * la foto de partida solo se evalúa si hace falta.
+     */
+    private RuleVerdict modelVerdict(RuleSet rules, Set<String> affected) {
+        RuleVerdict model = after.inspectModel(rules::evaluateModel).aboutAny(affected);
+        if (!model.hasAny(RuleVerdict.MODEL_DEBT_THAT_DOES_NOT_FREEZE)) {
+            return model;
+        }
+        return model.toleratingPreexisting(RuleVerdict.MODEL_DEBT_THAT_DOES_NOT_FREEZE,
+                before.inspectModel(rules::evaluateModel).aboutAny(affected),
+                changes.debtConfinement().map(confined -> confined.qualifiedClass()), RuleVerdict.MODEL_DEBT_READY_FOR_EXIT);
     }
 
     /**

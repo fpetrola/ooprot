@@ -1,0 +1,13 @@
+{"op": "defineConcept", "args": {"name": "IfZeroAgain", "package": "com.empresa.proyecto.domain.z80", "responsibility": "Se cumple con la bandera de cero.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Condition", "class": "IfZeroAgain", "implementations": [{"selector": "holdsFor", "body": "return flags.matchesZero(true);"}]}}
+{"op": "removeClass", "args": {"class": "IfZeroAgain"}}
+{"op": "defineValueObject", "args": {"name": "Flag", "package": "com.empresa.proyecto.domain.z80", "fields": [{"name": "mask", "type": "int"}], "invariants": ["mask == 1 || mask == 2"], "constants": [{"name": "ZERO", "args": ["1"]}, {"name": "CARRY", "args": ["2"]}], "operations": [{"selector": "appearsIn", "params": [{"name": "bits", "type": "int"}], "returnType": "boolean", "body": "return (bits & mask) != 0;"}]}}
+{"op": "defineMessage", "args": {"class": "Flags", "selector": "matches", "params": [{"name": "flag", "type": "Flag"}, {"name": "wanted", "type": "boolean"}], "returnType": "boolean", "visibility": "public", "body": "return flag.appearsIn((zero ? 1 : 0) + (carry ? 2 : 0)) == wanted;"}}
+{"op": "parameterizeClasses", "args": {"classes": ["IfZero", "IfNotZero", "IfCarry", "IfNoCarry"], "newName": "FlagCondition", "parameters": [{"name": "flag"}, {"name": "expected"}], "responsibility": "Se cumple cuando una bandera tiene el valor esperado."}}
+{"op": "redefineMessage", "args": {"class": "IfZero", "method": "holdsFor", "intent": "refactor", "body": "return flags.matches(Flag.ZERO, true);"}}
+{"op": "redefineMessage", "args": {"class": "IfNotZero", "method": "holdsFor", "intent": "refactor", "body": "return flags.matches(Flag.ZERO, false);"}}
+{"op": "redefineMessage", "args": {"class": "IfCarry", "method": "holdsFor", "intent": "refactor", "body": "return flags.matches(Flag.CARRY, true);"}}
+{"op": "redefineMessage", "args": {"class": "IfNoCarry", "method": "holdsFor", "intent": "refactor", "body": "return flags.matches(Flag.CARRY, false);"}}
+{"op": "parameterizeClasses", "args": {"classes": ["IfZero", "IfNotZero", "IfCarry", "IfNoCarry"], "newName": "FlagCondition", "parameters": [{"name": "flag"}, {"name": "expected"}], "responsibility": "Se cumple cuando una bandera tiene el valor esperado."}}
+{"op": "removeMethod", "args": {"class": "Flags", "selector": "matchesZero"}}
+{"op": "removeMethod", "args": {"class": "Flags", "selector": "matchesCarry"}}

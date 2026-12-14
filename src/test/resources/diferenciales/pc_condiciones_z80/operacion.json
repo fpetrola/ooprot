@@ -1,0 +1,21 @@
+{
+  "op": "parameterizeClasses",
+  "args": {
+    "classes": [
+      "IfZero",
+      "IfNotZero",
+      "IfCarry",
+      "IfNoCarry"
+    ],
+    "newName": "FlagCondition",
+    "parameters": [
+      {
+        "name": "flag"
+      },
+      {
+        "name": "expected"
+      }
+    ],
+    "responsibility": "Se cumple cuando una bandera tiene el valor esperado."
+  }
+}

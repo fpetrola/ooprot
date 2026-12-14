@@ -76,6 +76,7 @@ class OperationCatalogTest {
                 new OperationId("defineMessage"), new OperationId("redefineMessage"), new OperationId("defineRole"), new OperationId("addImplementor"),
                 new OperationId("generalizeCollaborator"), new OperationId("removeMethod"), new OperationId("removeClass"), new OperationId("moveMethod"), new OperationId("extractClass"),
                 new OperationId("replaceConditionalWithPolymorphism"), new OperationId("replacePrimitiveWithObject"),
-                new OperationId("replaceTypeCodeWithState"), new OperationId("validateSession"), new OperationId("escalate"));
+                new OperationId("replaceTypeCodeWithState"), new OperationId("parameterizeClasses"),
+                new OperationId("validateSession"), new OperationId("escalate"));
     }
 }

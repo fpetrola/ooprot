@@ -23,6 +23,8 @@ import com.github.fpetrola.ooprot.rules.Profile;
 import com.github.fpetrola.ooprot.workspace.DomainSnapshot;
 import com.github.fpetrola.ooprot.workspace.Workspace;
 
+import tools.jackson.databind.json.JsonMapper;
+
 /**
  * Alcanzabilidad (D-165, tramo 12c, E-174): {@code UNREACHABLE/CONCEPT} es una clase que nadie construye ni nombra
  * fuera de su propia declaración (en el dominio, la aplicación o los tests); {@code UNREACHABLE/MESSAGE}, un mensaje
@@ -73,7 +75,11 @@ class ReachabilityTest {
         }
     }
 
-    /** Desde el tramo 12d, el Z80 de la corrida no cierra solo por la fábrica de {@code Octet.decode} (D-159). */
+    /**
+     * Desde el tramo 12d, el Z80 de la corrida no cierra por la fábrica de {@code Octet.decode} (D-159) y, desde el 12e,
+     * por sus clones (las cuatro condiciones y {@code LoadAImmediate}/{@code LoadBImmediate}, D-162): no por la
+     * alcanzabilidad, que es señal.
+     */
     @Test
     void validateSessionNoCierraElZ80SoloPorLaFabricaDeCodigo() throws IOException {
         try (Workspace workspace = z80()) {
@@ -85,11 +91,14 @@ class ReachabilityTest {
 
             assertThat(respuesta.lista("violations").stream().filter(violacion -> "error".equals(violacion.get("severity")))
                     .map(violacion -> violacion.get("rule") + "/" + violacion.get("subcode")))
-                    .containsOnly("TYPE_DISPATCH/CODE_FACTORY");
+                    .containsOnly("TYPE_DISPATCH/CODE_FACTORY", "PARAMETERIZABLE_CLONES/RECEIVER_HOLES");
         }
     }
 
-    /** Sin la fábrica (un {@code decode} que no elige), la sesión cierra y la alcanzabilidad viaja como señal. */
+    /**
+     * Sin la fábrica (un {@code decode} que no elige) y con los clones aprobados por un humano
+     * ({@code approvedGroups}, D-163), la sesión cierra y la alcanzabilidad viaja como señal.
+     */
     @Test
     void validateSessionLasDaComoSenalYCierra() throws IOException {
         try (Workspace workspace = z80()) {
@@ -100,11 +109,15 @@ class ReachabilityTest {
         int desde = fuente.indexOf("return switch(value)");
         Files.writeString(octet, fuente.substring(0, desde) + "return new Nop();"
                 + fuente.substring(fuente.indexOf("};", desde) + 2));
+
         try (Workspace workspace = Workspace.at(raiz)) {
             Files.writeString(workspace.protocolFile("audit.jsonl"), "{ilegible\n");
-            Respuesta respuesta = Respuesta.de(new ValidateSession(Profile.DOMAIN.rulesWith(RuleSettings.defaults()))
+            Respuesta respuesta = Respuesta.de(new ValidateSession(Profile.DOMAIN.rulesWith(RuleSettings.from(JsonMapper.builder().build().readTree(
+                    "{\"parameterizableClones\": {\"approvedGroups\": [\"IfZero,IfNotZero,IfCarry,IfNoCarry\","
+                            + " \"LoadAImmediate,LoadBImmediate\"]}}"))))
                     .execute(workspace, new OperationRequest(Map.of())));
 
+            assertThat(respuesta.campos()).as(respuesta.campos().toString()).containsEntry("status", "ok");
             List<String> senales = respuesta.lista("signals").stream()
                     .filter(senal -> "UNREACHABLE".equals(senal.get("rule")))
                     .map(senal -> senal.get("subcode") + " " + senal.get("evidence")).toList();

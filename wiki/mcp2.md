@@ -518,6 +518,37 @@ Respuesta:
 
 Queda `Envio` con `private EstadoEnvio estado = new Asignado();` y `estado = estado.retirar();`; `Asignado.retirar()` devuelve `new Retirado()` y los otros tres estados lanzan `IllegalStateException("Transición de estado inválida")`, como hacía `avanzarA`.
 
+#### parameterizeClasses
+
+Reemplaza un grupo de clones (los de PARAMETERIZABLE_CLONES) por una sola clase que recibe al construirse lo que cambiaba entre ellos (Versión 2, tramo 12f, D-168). Reescribe cada `new Clon()` del dominio y borra los clones, en una sola escritura.
+
+Entrada:
+- classes - [string] - obligatorio - las clases de `evidence.group`.
+- newName - string - obligatorio.
+- parameters - [{name, type?}] - obligatorio - uno por lugar de hueco, en el orden de `evidence.holes`.
+- responsibility - string - obligatorio.
+
+Salida: applied con la clase nueva (value object si los clones no tenían estado y todos los huecos son literales o constantes; concepto si no), las clases reescritas y los clones borrados, y `parameterized` (`class`, `stereotype`, `replaced`, `parameters`, `rewrittenIn`). Rechazos: PRECONDITION_FAILED, todos juntos (`NOT_A_CLONE_GROUP`, `PARALLEL_SELECTOR`, `COLLABORATOR_HOLE`, `PARAMETER_COUNT`, `NAME_COLLISION`, `TYPED_USE`, `CONSTRUCTOR_WITH_ARGUMENTS`, `EXTERNAL_USE`, `PRIMITIVE_PARAMETER`). Un selector paralelo se resuelve antes con el mensaje unificado del receptor (`defineMessage`) y `redefineMessage` en cada clon.
+
+Ejemplo (las condiciones del Z80 después de redefinirlas con `Flags.matches(Flag, boolean)`):
+
+Solicitud:
+
+```json
+{ "classes": ["IfZero", "IfNotZero", "IfCarry", "IfNoCarry"], "newName": "FlagCondition",
+  "parameters": [{"name": "flag"}, {"name": "expected"}],
+  "responsibility": "Se cumple cuando una bandera tiene el valor esperado." }
+```
+
+Respuesta:
+
+```json
+{ "op": "parameterizeClasses", "status": "applied",
+    "files": [".../z80/FlagCondition.java", ".../z80/IfZero.java", ".../z80/IfNotZero.java", ".../z80/IfCarry.java", ".../z80/IfNoCarry.java"],
+    "parameterized": {"class": "FlagCondition", "stereotype": "value_object",
+        "replaced": ["IfZero", "IfNotZero", "IfCarry", "IfNoCarry"], "parameters": ["flag", "expected"], "rewrittenIn": []}, ... }
+```
+
 #### replaceConditionalWithPolymorphism
 
 Reemplaza un condicional por el tipo de un discriminador (instanceof, switch por patrón, bandera de tipo) por un mensaje nuevo de su rol, con una versión por implementador, en una sola escritura. Hacia un rol existente: el tipo declarado del discriminador es un rol del dominio y sus implementadores son los casos (D-117).
@@ -727,6 +758,8 @@ Catálogo completo, con subcódigos, en el plan (§5.6) y en `CHANGELOG.md`. `er
 | LAW_OF_DEMETER | Mensajes a extraños | error |
 | DISGUISED_IDENTITY | Id encubierto en un value object, o guardado en lugar del objeto | error por puntaje (debajo del umbral: señal) |
 | PRIMITIVE_RECOGNITION | Un texto que reconoce algo del dominio comparado en un value object o pasado por parámetro | error |
+| PARAMETERIZABLE_CLONES | Hermanas iguales salvo un dato (literal, constante, colaborador o selector paralelo): `CONSTANT_HOLES`, `RECEIVER_HOLES`; salida `parameterizeClasses` | error (la deuda anterior no congela las clases, D-163) |
+| PER_FIELD_MESSAGES | Mensajes de una clase iguales salvo el campo propio que nombran (`loadAImmediate`/`loadBImmediate`) | señal |
 | PRECONDITION_FAILED/ACCESSOR | Un mensaje que solo devuelve o solo asigna estado, con cualquier nombre o forma | error |
 | INCOMPLETE_CONCEPT, SINGLE_IMPLEMENTOR_ROLE | Al cerrar la sesión: concepto sin mensajes públicos; rol con menos de dos implementadores | error |
 

@@ -1,0 +1,16 @@
+{
+  "op": "parameterizeClasses",
+  "args": {
+    "classes": [
+      "LoadAImmediate",
+      "LoadBImmediate"
+    ],
+    "newName": "LoadImmediate",
+    "parameters": [
+      {
+        "name": "register"
+      }
+    ],
+    "responsibility": "Carga un registro con el valor inmediato."
+  }
+}

@@ -166,6 +166,11 @@ public final class Violation {
         return member;
     }
 
+    /** La clase sobre la que es (nombre calificado). */
+    String qualifiedClass() {
+        return qualifiedClass;
+    }
+
     /** {@code REGLA/SUBCÓDIGO}. */
     String finding() {
         return rule + "/" + subcode;

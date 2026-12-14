@@ -1,0 +1,7 @@
+{"op": "defineValueObject", "args": {"name": "Monto", "fields": [{"name": "valor", "type": "BigDecimal"}], "invariants": ["valor.signum() >= 0"], "operations": [{"selector": "por", "params": [{"name": "factor", "type": "BigDecimal"}], "returnType": "Monto", "body": "return new Monto(valor.multiply(factor));"}, {"selector": "menos", "params": [{"name": "otro", "type": "Monto"}], "returnType": "Monto", "body": "return new Monto(valor.subtract(otro.valor).max(BigDecimal.ZERO));"}]}}
+{"op": "defineRole", "args": {"name": "Ajuste", "responsibility": "Ajusta el importe de una venta.", "messages": [{"selector": "aplicadoA", "params": [{"name": "monto", "type": "Monto"}], "returnType": "Monto"}]}}
+{"op": "defineConcept", "args": {"name": "RecargoConTarjeta", "responsibility": "Recarga el diez por ciento a los pagos con tarjeta.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Ajuste", "class": "RecargoConTarjeta", "implementations": [{"selector": "aplicadoA", "body": "return monto.por(new BigDecimal(\"1.10\"));"}]}}
+{"op": "defineConcept", "args": {"name": "DescuentoFijo", "responsibility": "Descuenta cinco pesos de cada venta.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "Ajuste", "class": "DescuentoFijo", "implementations": [{"selector": "aplicadoA", "body": "return monto.menos(new Monto(new BigDecimal(\"5\")));"}]}}
+{"op": "validateSession", "args": {}}

@@ -25,6 +25,7 @@ import com.github.fpetrola.ooprot.operation.refactoring.MoveMethod;
 import com.github.fpetrola.ooprot.operation.refactoring.RemoveMethod;
 import com.github.fpetrola.ooprot.operation.refactoring.ReplaceConditionalWithPolymorphism;
 import com.github.fpetrola.ooprot.operation.refactoring.ReplacePrimitiveWithObject;
+import com.github.fpetrola.ooprot.operation.refactoring.ParameterizeClasses;
 import com.github.fpetrola.ooprot.operation.refactoring.ReplaceTypeCodeWithState;
 import com.github.fpetrola.ooprot.outcome.OperationId;
 import com.github.fpetrola.ooprot.rules.RuleSet;
@@ -72,6 +73,7 @@ public final class OperationCatalog {
         operations.add(publisher.publish(new ReplaceConditionalWithPolymorphism()));
         operations.add(publisher.publish(new ReplacePrimitiveWithObject()));
         operations.add(publisher.publish(new ReplaceTypeCodeWithState()));
+        operations.add(publisher.publish(new ParameterizeClasses()));
         operations.add(new ValidateSession(rules));
         operations.add(new Escalate());
         return new OperationCatalog(operations);

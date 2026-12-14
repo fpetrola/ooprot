@@ -117,6 +117,40 @@ public final class RuleVerdict {
     public static final Set<String> DEBT_THAT_DOES_NOT_FREEZE = Set.of("TYPE_DISPATCH/CODE_FACTORY");
 
     /**
+     * D-163 (tramo 12e): la deuda de modelo que no congela sus clases. Un grupo de {@code PARAMETERIZABLE_CLONES} anterior
+     * a la escritura no bloquea a una clase que ya estaba en un grupo (la salida necesita redefinir cada clon antes de
+     * {@code parameterizeClasses}); una clase que pasa a ser clon sí, salvo que la escritura sea la redefinición de esa
+     * clase y la deje en un grupo listo para {@code parameterizeClasses} (solo literales y constantes: el último clon de la
+     * ruta, que al redefinir los otros quedó solo un momento). {@code validateSession} no la tolera.
+     */
+    public static final Set<String> MODEL_DEBT_THAT_DOES_NOT_FREEZE = Set.of("PARAMETERIZABLE_CLONES/CONSTANT_HOLES",
+            "PARAMETERIZABLE_CLONES/RECEIVER_HOLES");
+
+    /** D-163: lo que se tolera aunque sea nuevo en la clase que una redefinición deja lista para la salida. */
+    public static final Set<String> MODEL_DEBT_READY_FOR_EXIT = Set.of("PARAMETERIZABLE_CLONES/CONSTANT_HOLES");
+
+    /** Si alguna violación es de esos hallazgos ({@code REGLA/SUBCÓDIGO}). */
+    public boolean hasAny(Set<String> findings) {
+        return violations.stream().anyMatch(violation -> findings.contains(violation.finding()));
+    }
+
+    /**
+     * Las mismas violaciones, con las de esos hallazgos que la clase ya tenía en {@code earlier} (la misma regla sobre la
+     * misma clase, aunque cambien los huecos), o que son de {@code readyForExit} en la clase redefinida, como deuda
+     * anterior en advertencia (D-163).
+     */
+    public RuleVerdict toleratingPreexisting(Set<String> findings, RuleVerdict earlier, Optional<String> redefinedClass,
+            Set<String> readyForExit) {
+        return new RuleVerdict(violations.stream().map(violation -> findings.contains(violation.finding())
+                && (earlier.violations.stream().anyMatch(old -> findings.contains(old.finding())
+                        && old.concerns(violation.qualifiedClass()))
+                        || readyForExit.contains(violation.finding())
+                        && redefinedClass.filter(violation::concerns).isPresent())
+                ? violation.asPreexistingDebt().withSeverity(com.github.fpetrola.ooprot.outcome.Severity.WARNING)
+                : violation).toList(), unresolved);
+    }
+
+    /**
      * D-156: con este veredicto como el de la clase antes de redefinir un miembro y {@code after} como el de después,
      * {@code PRECONDITION_FAILED/PREEXISTING_DEBT} si la clase tenía deuda que bloquea y la redefinición no la quita:
      * porque el miembro redefinido no tenía deuda (la de la clase está en otro lado y no se puede quitar desde acá) o

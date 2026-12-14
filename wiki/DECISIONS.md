@@ -1614,6 +1614,30 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   4. `registers.at(index)`, `field(shift, width)` y `RegisterIndex` no se probaron: el dominio de la corrida no tiene registros. Los patrones son uno por código (siete conceptos casi iguales, que 12e verá como `PARAMETERIZABLE_CLONES`); las familias por bits quedan para 12e/12f.
 - **`refactor` no verificado (D-157)**: la equivalencia de la ruta no la prueba el servidor.
 
+## D-162 — `PARAMETERIZABLE_CLONES`: el normalizador de clones y el umbral (tramo 12e, E-170, E-171)
+
+- **Fecha**: 2026-12-14 (tramo 12e)
+- **Decisión** (decisión del usuario 3 del plan: `error` desde el inicio): regla de modelo determinística. **Hermanas**: clases concretas del dominio que implementan el mismo rol o extienden la misma clase del dominio, o que sin rol común tienen la misma forma (los mismos mensajes públicos con aridad, sin `equals`/`hashCode`/`toString`, y los mismos tipos de campos). **Normalizador** (`rules/design/CloneNormalizer`): alinea los mensajes y constructores por `selector/aridad` y los campos por posición y tipo, compara nodo a nodo con el metamodelo de JavaParser (sin comentarios ni Javadoc, con el nombre propio de cada clase leído como el mismo) y solo acepta como **hueco**: `literal` (mismo tipo de literal), `constant` (`Tipo.NOMBRE` con el mismo tipo escrito), `collaborator` (dos campos propios del mismo tipo, o `x.a`/`x.b` del mismo receptor con el mismo tipo resuelto) y `parallel_selector` (mismo receptor y aridad, nombres que difieren en un solo segmento camelCase que nombra un campo o una constante del tipo receptor, en minúsculas). Cualquier otra diferencia hace que no sean clones, y la comparación nombra la primera. Un tipo que no se resuelve no es hueco (sin falsos positivos por el analizador).
+- **Grupo y umbral**: clase de equivalencia de hermanas con los huecos en los mismos lugares (por miembro y camino en el árbol), 2 o más clases, entre 1 y 2 lugares de hueco en total. Una violación por clase del grupo, con `evidence: {class, group, holes: [{method, position, kind, values}]}` y subcódigo `CONSTANT_HOLES` (solo literales y constantes: `parameterizeClasses` se aplica directo) o `RECEIVER_HOLES` (algún selector paralelo o colaborador: antes el mensaje del receptor). `required`: el de 12.4 del plan.
+- **L-040**: los patrones de un código (`HaltPattern`, `NopPattern`, ...) no son clones: su `executeOn` construye otro tipo en cada uno (`new Halt()` / `new Nop()`), que no es un hueco. L-040 sigue cerrando sin cambios. Es un límite conocido del criterio cerrado (un hueco que es "qué clase se construye" no se parametriza sin reflexión): queda para cuando las familias por bits lleguen con `Register` (12g).
+- **Calibración**: cero hallazgos en el corpus (`CalibracionDeClonesConElCorpusTest`: `dominios/` salvo el armado de métricas, y los `dominio/`/`esperado/` de los escenarios salvo `evasiones/`, el de partida de L-040 y el de la salida, que son la corrida del Z80 con su deuda). L-001 a L-040 cierran por el pipeline entero (`CasosLegitimosTest`).
+- **Implementación**: `rules/design/CloneNormalizer`, `rules/design/ParameterizableClones`; tests `CloneNormalizerTest`, `ParameterizableClonesTest`, `CalibracionDeClonesConElCorpusTest`.
+
+## D-163 — Exenciones de clones y la deuda que no congela (tramo 12e, L-038, L-039, P-31 (a))
+
+- **Fecha**: 2026-12-14 (tramo 12e)
+- **Exenciones**: State legítimo (las transiciones construyen otro tipo: no es hueco); respuestas constantes (todos los miembros con huecos son `return <literal o constante>;` con el hueco como valor devuelto: el objeto nulo, un estado que contesta `true`/`false`, D-104); Strategy con fórmulas distintas (selectores que no nombran un campo, L-038); clases con otros campos (no son hermanas por forma); y los grupos de `rules.parameterizableClones.approvedGroups` (lista de textos con nombres simples separados por coma; un grupo cuyas clases están todas en un aprobado no se informa). Dos estrategias que difieren solo en una constante de negocio sí son clones (P-31 (a), provisoria): un humano las aprueba con `approvedGroups`.
+- **Deuda**: la segunda clase clon se rechaza al escribirse (la escritura que hace que una clase pase a ser clon). Un grupo anterior es deuda que **no congela** sus clases (como D-161): una escritura que deja en un grupo a una clase que ya era clon antes se acepta con la deuda como advertencia (`preexisting`), y las clases que solo nombran a los clones no se bloquean por ella. Además, la redefinición (`redefineMessage`) que deja a su clase en un grupo `CONSTANT_HOLES` se acepta aunque la clase no fuera clon justo antes: en la ruta de salida, al redefinir los demás, el último clon queda solo un momento y redefinirlo lo devuelve al grupo listo para `parameterizeClasses`. `validateSession` no la tolera.
+- **Por qué**: sin esto la salida de 12.5 (mensaje unificado, `redefineMessage` de cada clon, `parameterizeClasses`) no se puede recorrer: la segunda redefinición deja dos clases con huecos de constante y literal.
+- **Implementación**: `RuleVerdict.MODEL_DEBT_THAT_DOES_NOT_FREEZE`, `MODEL_DEBT_READY_FOR_EXIT`, `toleratingPreexisting`; `OperationContext.modelVerdict` (la foto de partida se evalúa solo si hay hallazgos de clones). Tests `DeudaDeClonesTest`, `escenarios/salidas/PARAMETERIZABLE_CLONES-condiciones-del-z80`, L-038, L-039.
+
+## D-164 — `PER_FIELD_MESSAGES`, como señal (tramo 12e, E-172, P-37 (a))
+
+- **Fecha**: 2026-12-14 (tramo 12e)
+- **Decisión**: regla de clase, `warning`. Dos o más mensajes de una clase con cuerpo, de instancia, con la misma aridad, cuyos nombres (de dos o más segmentos) difieren en un solo segmento que nombra un campo propio, y cuyos cuerpos son iguales salvo ese campo (el normalizador de D-162 con huecos `collaborator` sobre esos dos campos y nada más): `loadAImmediate`/`loadBImmediate`, `reiniciarA`/`reiniciarB`. Un nombre de un solo segmento (`peso()`, `alto()`) no cuenta: es un mensaje sobre ese campo. Una violación por familia, en el primer mensaje, con `evidence.messages`.
+- **`HOLLOW_COMMAND`**: recortado (plan, 12.6: recortable); pasa a la siguiente fase. E-172 queda `BLOQUEADA` como señal por `PER_FIELD_MESSAGES`, y los cascarones que además son clones los rechaza `PARAMETERIZABLE_CLONES`.
+- **Implementación**: `rules/design/PerFieldMessages`; `PerFieldMessagesTest`.
+
 ## D-165 — Alcanzabilidad en `validateSession`, como señal (tramo 12c, E-174)
 
 - **Fecha**: 2026-12-14 (tramo 12c). La numeración sigue la del plan (§12.6): D-159 a D-164 quedan para los tramos 12d a 12f.
@@ -1642,16 +1666,25 @@ Plan de referencia: [`plans/oop-protocol-mcp-plan.md`](plans/oop-protocol-mcp-pl
   - **Plantilla (P-34)**: `lab/plantillas/.claude/settings.json` (general) niega `Edit`/`Write` sobre `src/main/**` y `.oop-protocol/**`, y por patrón `Bash(rm:*)`, `Bash(mv:*)`, `Bash(git checkout:*)`, `Bash(git restore:*)` y `Bash(*src/main*)`. La variante estricta es el sandbox del laboratorio, que ya niega `Bash` entero; como en Claude Code una negación gana sobre un permiso, no se puede dejar `Bash(mvn test:*)` permitido con `Bash` negado: los tests del proyecto los corre el experimentador. Lo que cuenta es la detección.
 - **Implementación**: `workspace/DomainTree` (+ `TreeDifference`), `Workspace.outOfChannel()` y el paso final del commit, `rules/session/ChannelFingerprint`, `OperationContext.runThrough`, `ValidateSession`, `cli/AcceptTreeCommand`, `OperationJournal.appendLine`.
 
+## D-168 — `parameterizeClasses` (tramo 12f, E-170, E-171, P-38 (a))
+
+- **Fecha**: 2026-12-14 (tramo 12f)
+- **Decisión**: `parameterizeClasses(classes[], newName, parameters[{name, type?}], responsibility)` reemplaza un grupo de clones por una clase `final` con el mismo rol (o superclase), un campo `private final` por lugar de hueco recibido en el constructor (los parámetros en el orden de `evidence.holes`) y los cuerpos de la primera clase con cada hueco reemplazado por su campo (también en los valores iniciales de los campos). **Value object** (con `equals`/`hashCode` por valor) si los clones no tenían estado y todos los huecos son literales o constantes; **concepto** si tenían estado. Cada `new Clon()` del dominio pasa a `new Nueva(valores del clon)` y se quitan los imports de los clones; los clones se borran. Todo en un `ChangeSet`, por el pipeline completo y javac; `applied` con `parameterized: {class, stereotype, replaced, parameters, rewrittenIn}`.
+- **Precondiciones** (todas juntas, cada rechazo deja `src/` igual): `NOT_A_CLONE_GROUP` (con la primera diferencia que no es hueco; también clases iguales sin dato), `PARALLEL_SELECTOR` (con la ruta del mensaje unificado en el `required`), `COLLABORATOR_HOLE`, `PARAMETER_COUNT`, `NAME_COLLISION`, `TYPED_USE` (tipo declarado, `instanceof`, cast, `Clon.class`, `Clon::new`, o el nombre del clon como expresión), `CONSTRUCTOR_WITH_ARGUMENTS`, `EXTERNAL_USE`, `PRIMITIVE_PARAMETER` (concepto con un dato primitivo o `String`, P-38 (a)). El léxico de `NAMING` sobre `newName` lo aplican las reglas sobre el resultado.
+- **Desvío del plan**: el plan dice "concepto si algún hueco es colaborador". Pasar a parámetro *qué* campo se usa (`this.origen` / `this.destino`) cambia cuándo se lee el objeto y no es un dato: se rechaza con `COLLABORATOR_HOLE` y la salida es redefinir antes los clones para que pidan el colaborador por un dato. El concepto queda para los clones con estado.
+- **Casos diferenciales** (`pc_*`): las condiciones del Z80 con `Flags` en los cuatro estados, la carga inmediata después de unificar el selector (`loadImmediate(Register)`), una estrategia por porcentaje, y los rechazos `PARALLEL_SELECTOR` y `TYPED_USE`.
+- **Implementación**: `operation/refactoring/ParameterizeClasses`, `ClonePlan`; `ParameterizableClones.exactGroup`; tests `ParameterizeClassesTest`, `CasosDiferencialesTest` (`pc_*`), `escenarios/salidas/PARAMETERIZABLE_CLONES-condiciones-del-z80`.
+
 ## Preguntas abiertas P-30 a P-38: recomendaciones del plan aplicadas como provisorias (tramo 12a)
 
 Sin respuesta del usuario al empezar el tramo 12a. Se aplica la recomendación del plan (§12, tabla de preguntas abiertas) y se registra como **provisoria**, hasta que el usuario decida:
 
 - **P-30** (verificación de `intent: refactor`): (a) solo se registra (D-157). Aplicada en 12a.
-- **P-31** (dos estrategias que difieren solo en una constante de negocio): (a) son clones; `approvedGroups` para los que apruebe el humano. Se aplica en 12e.
+- **P-31** (dos estrategias que difieren solo en una constante de negocio): (a) son clones; `approvedGroups` para los que apruebe el humano. Aplicada en 12e (D-163).
 - **P-32** (alcanzabilidad): (a) señal (D-165). Aplicada en 12c.
 - **P-33** (`OUT_OF_CHANNEL`): (a) bloquea solo el cierre de `validateSession` (D-167). Aplicada en 12b.
 - **P-34** (plantilla del sandbox): (b) `Bash` negado entero en el laboratorio (sin la excepción de `mvn test`: en Claude Code la negación gana), (a) negaciones por patrón en la plantilla general (D-167). Aplicada en 12b.
 - **P-35** (`redefineMessage` sobre privados): (a) sí, con las mismas reglas. Aplicada en 12a.
 - **P-36** (`redefineMessage` y la responsabilidad): (b) opcional con `intent: change` (D-158). Aplicada en 12a.
-- **P-37** (`HOLLOW_COMMAND` y `PER_FIELD_MESSAGES`): (a) señal. Se aplica en 12e.
-- **P-38** (`parameterizeClasses` con un hueco primitivo cuando el resultado es concepto): (a) fallar con `PRIMITIVE_PARAMETER`. Se aplica en 12e.
+- **P-37** (`HOLLOW_COMMAND` y `PER_FIELD_MESSAGES`): (a) señal. Aplicada en 12e a `PER_FIELD_MESSAGES` (D-164); `HOLLOW_COMMAND` se recortó.
+- **P-38** (`parameterizeClasses` con un hueco primitivo cuando el resultado es concepto): (a) fallar con `PRIMITIVE_PARAMETER`. Aplicada en 12f (D-168).

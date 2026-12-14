@@ -1,0 +1,16 @@
+{
+  "op": "parameterizeClasses",
+  "args": {
+    "classes": [
+      "RecargoFinDeSemana",
+      "BonificacionJubilado"
+    ],
+    "newName": "AjustePorcentual",
+    "parameters": [
+      {
+        "name": "factor"
+      }
+    ],
+    "responsibility": "Ajusta el importe por un factor fijo."
+  }
+}

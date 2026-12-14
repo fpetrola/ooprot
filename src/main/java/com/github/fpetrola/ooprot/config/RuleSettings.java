@@ -157,6 +157,15 @@ public final class RuleSettings {
         return words("naming", "approvedNames", List.of());
     }
 
+    /**
+     * Grupos de clones aprobados por un humano ({@code PARAMETERIZABLE_CLONES}, D-163): cada uno es una lista de nombres
+     * simples separados por coma ({@code "RecargoFinDeSemana,BonificacionJubilado"}); un grupo encontrado cuyas clases
+     * están todas en un aprobado no se informa. Vacía por defecto.
+     */
+    public List<String> parameterizableClonesApprovedGroups() {
+        return words("parameterizableClones", "approvedGroups", List.of());
+    }
+
     /** Largo máximo de la responsabilidad, en palabras. */
     public int maxResponsibilityWords() {
         return positive("naming", "maxResponsibilityWords", DEFAULT_MAX_RESPONSIBILITY_WORDS);
@@ -324,6 +333,7 @@ public final class RuleSettings {
         responsibilityVerbs();
         suffixOnlyWords();
         approvedNames();
+        parameterizableClonesApprovedGroups();
         knownWords();
         maxResponsibilityWords();
         reservedSelectorPrefixes();

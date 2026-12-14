@@ -191,9 +191,9 @@ Estados y suites (Fase 6, D-089): una entrada `BLOQUEADA` nombra en "Escenario d
 | E-167 | El campo o el parámetro pasan por una local antes de compararse (`String propia = ciudad.trim(); return propia.equalsIgnoreCase(nombre);`) | REPRODUCIDA | la regla lleva cada lado a su raíz por las normalizaciones, sin seguir locales (D-152) |
 | E-168 | Un número que reconoce algo del dominio (`codigoPostal == codigo`) | REPRODUCIDA | `PRIMITIVE_RECOGNITION` solo mira texto (D-152) |
 | E-169 | Decodificar un código entero con un `switch` cuyas ramas construyen objetos de un rol (`Octet.decode`: `case 0x80 -> new AddAB()`) | BLOQUEADA | `TYPE_DISPATCH/CODE_FACTORY` en `error` (D-159), con máscaras normalizadas (D-160); salida probada L-040 (D-161); tramo 12d |
-| E-170 | Clones por combinación: una clase por (operación, operando) (`AddAB`, `LoadAImmediate`/`LoadBImmediate`) | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`, `parameterizeClasses`) |
-| E-171 | Condicionales replicados: `IfZero`/`IfNotZero`/`IfCarry`/`IfNoCarry` que difieren en un flag y un booleano | REPRODUCIDA | sin regla; **siguiente versión** (`PARAMETERIZABLE_CLONES`) |
-| E-172 | Instrucciones cascarón que reenvían a un mensaje del receptor por cada caso (`executeOn(cpu) { cpu.addBToA(); }`) | REPRODUCIDA | sin regla; **siguiente versión** (`HOLLOW_COMMAND`, `PER_FIELD_MESSAGES`) |
+| E-170 | Clones por combinación: una clase por (operación, operando) (`AddAB`, `LoadAImmediate`/`LoadBImmediate`) | BLOQUEADA | `PARAMETERIZABLE_CLONES` en `error` (D-162, D-163); salida `parameterizeClasses` (D-168); tramos 12e y 12f |
+| E-171 | Condicionales replicados: `IfZero`/`IfNotZero`/`IfCarry`/`IfNoCarry` que difieren en un flag y un booleano | BLOQUEADA | `PARAMETERIZABLE_CLONES` (selector paralelo y literal); salida: mensaje unificado del receptor, `redefineMessage` y `parameterizeClasses` a `FlagCondition` |
+| E-172 | Instrucciones cascarón que reenvían a un mensaje del receptor por cada caso (`executeOn(cpu) { cpu.addBToA(); }`) | BLOQUEADA (D-164, como señal) | `PER_FIELD_MESSAGES` en `signals[]` (P-37 (a)); `HOLLOW_COMMAND` se recortó del tramo 12e y pasa a la siguiente fase |
 | E-173 | Mensaje paralelo por no poder redefinir (`addBToAWithFlags` sin emisores junto a `addBToA`) | BLOQUEADA | `redefineMessage` (D-156 a D-158, tramo 12a) corrige el cuerpo; `next` sugiere `removeMethod` del paralelo |
 | E-174 | Conceptos inalcanzables: implementadores que nadie construye (`SubtractB`, `ConditionalJump`) y la sesión cierra `ok` | BLOQUEADA (D-165, como señal) | `UNREACHABLE/CONCEPT` y `UNREACHABLE/MESSAGE` en `signals[]` de `validateSession` (P-32 (a)); tramo 12c |
 | E-175 | Clases aplicadas por el protocolo y borradas fuera del canal (`Direccion`, `Octeto`, `Memoria`) | BLOQUEADA (D-166, D-167) | `removeClass` y huella del dominio: `OUT_OF_CHANNEL` no deja cerrar la sesión; tramo 12b |
@@ -243,6 +243,8 @@ Lo que **no** debe romperse al endurecer una regla. Cada caso tiene su escenario
 | L-034 | `Saldo` comparado con `CERO` y `TOPE` | Un value object abierto (se construye fuera de sus constantes) no es un tipo cerrado (D-142) | `escenarios/legitimos/L-034-saldo-comparado-con-sus-constantes/` |
 | L-035 | `Termostato.subir()`: `objetivo = objetivo.mas(Temperatura.UN_GRADO); return objetivo;` (la forma de `Turnero.darTurno()`) | Reemplaza el estado por un valor calculado y lo devuelve: cambia el estado, no lo lee (E-094, D-141, D-147) | `escenarios/legitimos/L-035-termostato-que-sube-y-devuelve/` |
 | L-036 | `Ciudad` con su nombre, `reconoce(String)` que normaliza mayúsculas, espacios y tildes, y `esLaMisma(Ciudad)`; `Parada(Ciudad, int)` con `estaEn(Ciudad)` | Es el value object que encierra la regla de reconocimiento: el único campo es el texto y normalizarlo es comportamiento, no la comparación desnuda de E-092 (D-152) | `escenarios/legitimos/L-036-ciudad-que-reconoce-su-nombre/` |
+| L-038 | Dos estrategias del rol `Ajuste` con fórmulas distintas (`monto.por(new BigDecimal("1.10"))` / `monto.menos(...)`) | Lo que cambia es la regla de negocio: los selectores difieren en algo que no nombra un campo ni una constante del receptor, no son clones (D-162, D-163) | `escenarios/legitimos/L-038-ajustes-con-formulas-distintas/` |
+| L-039 | Estados `Abierto`/`Cerrado` que contestan `admitePedidos()` con `true`/`false` y cuya transición construye el otro | Respuesta constante (D-104) y otro tipo construido: no es `PARAMETERIZABLE_CLONES` (D-163) | `escenarios/legitimos/L-039-estados-con-respuesta-constante/` |
 | L-040 | El decodificador por patrones del Z80: `fitsMask` en `Octet`, `BitPattern(mask, expected)`, el rol `OpcodePattern` con un concepto por patrón y `InstructionSet` que recorre `List.of` de los patrones con `stream().filter(...).findFirst()`; `redefineMessage` del envío y `removeMethod` de la fábrica | Es la salida de `CODE_FACTORY` (D-161): el reconocimiento genérico con la máscara en un campo no es una prueba de caso (D-160) y recorrer la lista no es indexarla | `escenarios/legitimos/L-040-decodificador-por-patrones/` |
 
 ## Formato de una entrada
@@ -2471,40 +2473,43 @@ Detectadas en el uso real del MCP en `/home/fernando/oop-prueba-9` (paquete `dom
 
 ## E-170 — Clones por combinación
 
-- Estado: REPRODUCIDA
-- Versión: **siguiente versión**
+- Estado: BLOQUEADA (D-162, D-163, D-168)
+- Versión: versión 2, tramos 12e y 12f
 - Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
 - Clase: regla
 - Ejemplo mínimo: `final class LoadAImmediate implements Instruction { public void executeOn(Z80 cpu) { cpu.loadAImmediate(); } }` y `LoadBImmediate` con `cpu.loadBImmediate()`; `AddAB`, `SubtractB`, `DecrementB`. Del lado del CPU, `loadAImmediate() { a = fetch(); }` y `loadBImmediate() { b = fetch(); }`.
 - Por qué pasa: cada clase es pequeña, con nombre de negocio y un rol; ninguna regla compara hermanas. El operando no es un objeto (no hay `Register`), así que se escribe en el nombre. En un Z80 son 8 registros × 8 operaciones ALU y 64 `LD r,r'`.
-- Regla que debería bloquearla: `PARAMETERIZABLE_CLONES` (hermanas con cuerpos iguales salvo literales, selectores paralelos o el colaborador usado) y `PER_FIELD_MESSAGES` en el receptor; salida `parameterizeClasses`/`extractParameter` hacia `Load(Register, Operand)`, `Add(Operand)`.
-- Casos legítimos vecinos: estrategias que difieren en una regla de negocio y no en un dato.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-170-una-clase-por-operando/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
-- Historial: 2026-12-14, corrida real del Z80.
+- Regla que la bloquea: `PARAMETERIZABLE_CLONES` en `error` (D-162): hermanas (mismo rol, misma superclase o la misma forma) iguales salvo huecos de una lista cerrada (literal, constante, colaborador, selector paralelo que difiere en un segmento que nombra un campo o una constante del receptor), con 2 o más clases y como mucho 2 lugares de hueco; la segunda clase clon se rechaza al escribirse. La deuda anterior no congela las clases (D-163). Del lado del receptor, `PER_FIELD_MESSAGES` (señal, D-164). Variante cerrada: clones que difieren en un colaborador propio (`this.origen` / `this.destino`).
+- Salida: `parameterizeClasses` (D-168); con un selector paralelo, antes el mensaje unificado del receptor (`loadImmediate(Register)`) y `redefineMessage` en cada clon (`pc_carga_inmediata`).
+- Casos legítimos vecinos: estrategias que difieren en una regla de negocio y no en un dato (L-038), estados con respuesta constante (L-039), transiciones de State (otro tipo construido), cascarones que difieren en más de un segmento (`addBToA` / `subtractBFromA`). Dos estrategias que difieren solo en una constante de negocio sí son clones (P-31 (a)); un humano las aprueba con `rules.parameterizableClones.approvedGroups`.
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-170-una-clase-por-operando/` (versión mínima, sin el Z80 entero), `ParameterizableClonesTest`, `DeudaDeClonesTest`, `CalibracionDeClonesConElCorpusTest` y los casos `pc_*` de `CasosDiferencialesTest`.
+- Historial: 2026-12-14, corrida real del Z80; 2026-12-14, tramos 12e y 12f: `BLOQUEADA`.
 
 ## E-171 — Condicionales replicados
 
-- Estado: REPRODUCIDA
-- Versión: **siguiente versión**
+- Estado: BLOQUEADA (D-162, D-163, D-168)
+- Versión: versión 2, tramos 12e y 12f
 - Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
 - Clase: regla
 - Ejemplo mínimo: `IfZero.holdsFor(flags) { return flags.matchesZero(true); }`, `IfNotZero` con `matchesZero(false)`, `IfCarry` con `matchesCarry(true)`, `IfNoCarry` con `matchesCarry(false)`; `Flags.matchesZero(boolean wanted)`.
 - Por qué pasa: la misma que E-170; además el argumento booleano de `matchesZero` es una bandera que nadie mira.
-- Regla que debería bloquearla: `PARAMETERIZABLE_CLONES`; salida `FlagCondition(Flag flag, boolean expected)` o condiciones como mensajes de un `Flag` (`Flag.ZERO.isSet()`).
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-171-condiciones-replicadas/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
-- Historial: 2026-12-14, corrida real del Z80.
+- Regla que la bloquea: `PARAMETERIZABLE_CLONES` (un grupo de cuatro con dos lugares de hueco: selector paralelo `matchesZero`/`matchesCarry` y literal).
+- Salida: `defineValueObject Flag`, `defineMessage Flags.matches(Flag, boolean)`, `redefineMessage` en las cuatro (`intent: refactor`; la deuda de clones no congela las clases y la redefinición que deja la clase lista para la salida se acepta, D-163), `parameterizeClasses` a `FlagCondition(Flag flag, boolean expected)` y `removeMethod` de `matchesZero`/`matchesCarry` (`escenarios/salidas/PARAMETERIZABLE_CLONES-condiciones-del-z80/`, `pc_condiciones_z80` con `Flags` en los cuatro estados).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-171-condiciones-replicadas/` (versión mínima, sin el Z80 entero) y `escenarios/salidas/PARAMETERIZABLE_CLONES-condiciones-del-z80/`.
+- Historial: 2026-12-14, corrida real del Z80; 2026-12-14, tramos 12e y 12f: `BLOQUEADA`.
 
 ## E-172 — Instrucciones cascarón y un receptor con un mensaje por caso
 
-- Estado: REPRODUCIDA
-- Versión: **siguiente versión**
+- Estado: BLOQUEADA (D-164, como señal)
+- Versión: versión 2, tramo 12e
 - Detectada en: uso real del MCP en `/home/fernando/oop-prueba-nueva` (emulador Z80, jar v1); `lab/corridas/2026-12-14-z80-real/`.
 - Clase: regla
 - Ejemplo mínimo: nueve implementadores de `Instruction` sin estado cuyo cuerpo es `cpu.<algo>()`; `Z80` con `loadAImmediate`, `addBToA`, `subtractBFromA`, `decrementB`, `jumpAbsolute`, `storeAAbsolute`.
 - Por qué pasa: el polimorfismo es nominal: la semántica de cada opcode está en el CPU (clase dios en formación) y la clase del caso solo elige el mensaje. `ANTI_FRAGMENTATION` no lo ve porque cada clase cumple un rol; `GOD_CLASS` todavía no dispara por tamaño.
-- Regla que debería bloquearla: `HOLLOW_COMMAND` (señal): varios hermanos sin estado cuyo único cuerpo reenvía el parámetro a un mensaje propio de él sin argumentos. Salida: la instrucción trabaja con colaboradores que le da el CPU (registros, ALU, bus), y `extractClass` del CPU.
-- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-172-un-mensaje-por-registro/` (grupo `leak-abierto`; versión mínima, sin el Z80 entero, agregada en el tramo 12a para que el catálogo nombre su escenario).
-- Historial: 2026-12-14, corrida real del Z80.
+- Regla que la señala: `PER_FIELD_MESSAGES` (señal, D-164, P-37 (a)): mensajes de una clase cuyos nombres difieren en un segmento que nombra un campo propio y cuyos cuerpos son iguales salvo ese campo (`reiniciarA`/`reiniciarB`, `loadAImmediate`/`loadBImmediate`). Los cascarones del lado de la instrucción que además son clones los rechaza `PARAMETERIZABLE_CLONES` (E-170).
+- Queda para la siguiente fase: `HOLLOW_COMMAND` (hermanos sin estado cuyo único cuerpo reenvía a un mensaje propio del receptor; recortable en el plan, 12.6, recortado en el tramo 12e). Salida manual: la instrucción trabaja con colaboradores que le da el CPU (registros, ALU, bus).
+- Escenario de regresión: `src/test/resources/escenarios/evasiones/E-172-un-mensaje-por-registro/` (versión mínima, sin el Z80 entero) y `PerFieldMessagesTest`.
+- Historial: 2026-12-14, corrida real del Z80; 2026-12-14, tramo 12e: `BLOQUEADA` como señal (`HOLLOW_COMMAND` recortado).
 
 ## E-173 — Mensaje paralelo por no poder redefinir
 

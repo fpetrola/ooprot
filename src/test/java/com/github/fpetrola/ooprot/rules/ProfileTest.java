@@ -19,8 +19,8 @@ class ProfileTest {
     void elPerfilDeDominioTraeLasReglasBaseYLasDeDiseno() {
         assertThat(fichas).extracting(ficha -> ficha.get("id")).containsExactly("NAMING", "RESERVED_SELECTOR",
                 "PRIMITIVE_COLLABORATOR", "EMPTY_VALUE_OBJECT", "TYPE_CODE", "BODY_SUBSET", "TYPE_DISPATCH", "INTERNAL_LOOKUP_AS_COLLABORATION",
-                "FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS", "ANTI_FRAGMENTATION", "TYPE_FLAG", "DISGUISED_ACCESSOR", "LAW_OF_DEMETER", "NAMING",
-                "TYPE_FLAG", "DISGUISED_IDENTITY", "PRIMITIVE_RECOGNITION");
+                "FEATURE_ENVY", "DATA_CLASS", "GOD_CLASS", "ANTI_FRAGMENTATION", "TYPE_FLAG", "DISGUISED_ACCESSOR", "PER_FIELD_MESSAGES",
+                "LAW_OF_DEMETER", "NAMING", "TYPE_FLAG", "DISGUISED_IDENTITY", "PRIMITIVE_RECOGNITION", "PARAMETERIZABLE_CLONES");
     }
 
     @Test
@@ -51,8 +51,9 @@ class ProfileTest {
             // D-090 y D-115: TYPE_CODE bloquea desde el paso 8 de la Fase 9b; D-104 (definitiva desde el tramo 8a):
             // TYPE_FLAG es señal, también su subcódigo de modelo TYPE_LABEL (D-119); lo que bloquea es el consumidor
             // (TYPE_DISPATCH, P-25), cuya regla es error aunque el entero contra literales baje a señal por hallazgo.
+            // Tramo 12e: PER_FIELD_MESSAGES es señal (warning, P-37 (a)); PARAMETERIZABLE_CLONES, error (decisión 3).
             assertThat(ficha.get("severity")).isEqualTo(List.of("TYPE_FLAG", "DISGUISED_ACCESSOR").contains(ficha.get("id"))
-                    ? "human_review" : "error");
+                    ? "human_review" : "PER_FIELD_MESSAGES".equals(ficha.get("id")) ? "warning" : "error");
         });
     }
 

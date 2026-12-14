@@ -1,0 +1,8 @@
+{"op": "defineRole", "args": {"name": "EstadoDelLocal", "responsibility": "Decide si el local atiende según su horario.", "messages": [{"selector": "admitePedidos", "params": [], "returnType": "boolean"}, {"selector": "alCambiarDeTurno", "params": [], "returnType": "EstadoDelLocal"}]}}
+{"op": "defineConcept", "args": {"name": "Abierto", "responsibility": "Es el estado del local mientras atiende.", "collaborators": []}}
+{"op": "defineConcept", "args": {"name": "Cerrado", "responsibility": "Es el estado del local fuera de horario.", "collaborators": []}}
+{"op": "addImplementor", "args": {"role": "EstadoDelLocal", "class": "Cerrado", "implementations": [{"selector": "admitePedidos", "body": "return false;"}, {"selector": "alCambiarDeTurno", "body": "return this;"}]}}
+{"op": "addImplementor", "args": {"role": "EstadoDelLocal", "class": "Abierto", "implementations": [{"selector": "admitePedidos", "body": "return true;"}, {"selector": "alCambiarDeTurno", "body": "return new Cerrado();"}]}}
+{"op": "redefineMessage", "args": {"class": "Cerrado", "method": "alCambiarDeTurno", "intent": "change", "reason": "Al abrir el turno, el local cerrado pasa a atender.", "body": "return new Abierto();"}}
+{"op": "defineConcept", "args": {"name": "Local", "responsibility": "Atiende pedidos durante su horario.", "collaborators": [{"name": "estado", "type": "EstadoDelLocal", "internal": true, "initial": "new Cerrado()"}], "messages": [{"selector": "cambiarDeTurno", "params": [], "returnType": "void", "body": "estado = estado.alCambiarDeTurno();"}]}}
+{"op": "validateSession", "args": {}}
